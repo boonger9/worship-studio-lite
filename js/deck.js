@@ -1,5 +1,6 @@
 // 예배 슬라이드 묶음(덱): 불러오기, 저장, 자동 나누기
 import { rtdb, ref, onValue, get, set } from "./firebase.js";
+import { mediaPath, pickPages } from "./media.js";
 
 /*
  덱 구조 (Realtime Database: decks/{YYYY-MM-DD})
@@ -14,13 +15,17 @@ import { rtdb, ref, onValue, get, set } from "./firebase.js";
  }
  화면에 띄우는 slides는 items를 expandItems()로 펼친 결과입니다.
  긴 본문은 화면에 들어가는 분량만큼 자동으로 여러 장으로 나뉩니다.
- (찬송가 악보·성시교독처럼 저작권이 있는 자료는 2주차에 각 교회 구글 드라이브에서 가져옵니다)
+ 찬송가·성시교독·복음송가는 교회 구글 드라이브에서 그림으로 바꿔 media/{날짜}/{mkey}/{쪽}에 올려 두고
+ 항목에는 { no 또는 title, mkey, pages(장 수), pick("1-2" 같은 쪽 고르기) }만 적습니다.
 */
 
 export const ITEM_TYPES = {
   cover: "표지",
   title: "제목 화면",
   text: "본문 (성경·광고 등, 길면 저절로 나눔)",
+  hymn: "찬송가 (드라이브 악보·PPT)",
+  responsive: "성시교독 (드라이브)",
+  gospel: "복음송가 악보 (드라이브)",
   lyrics: "찬양 가사 (빈 줄마다 다음 화면)",
   image: "그림 (인터넷 주소)",
   logo: "교회 로고",
@@ -72,8 +77,16 @@ export function lyricPages(text, max = 4) {
   return out.length ? out : [""];
 }
 
-/** items → slides (자동 나누기 포함) */
-export function expandItems(items = []) {
+/** 찬송·교독·복음송가 항목의 이름표 */
+export function itemLabel(it) {
+  if (it.type === "hymn") return `찬송가 ${it.no || "?"}장${it.title ? " " + it.title : ""}`;
+  if (it.type === "responsive") return `성시교독 ${it.no || "?"}번${it.title ? " " + it.title : ""}`;
+  if (it.type === "gospel") return `찬양 ${it.title || ""}`;
+  return it.title || "";
+}
+
+/** items → slides (자동 나누기 포함). deckId: 그림(media) 주소를 만들 때 씀 */
+export function expandItems(items = [], deckId = "") {
   const slides = [];
   (Array.isArray(items) ? items : Object.values(items || {})).forEach((it, i) => {
     if (!it) return;
@@ -89,6 +102,17 @@ export function expandItems(items = []) {
       const pages = lyricPages(it.body);
       pages.forEach((body, p) => slides.push({ ...base, type: "lyric", title: it.title || "", body,
         page: pages.length > 1 ? `${p + 1}/${pages.length}` : "" }));
+      return;
+    }
+    if (it.type === "hymn" || it.type === "responsive" || it.type === "gospel") {
+      const label = itemLabel(it);
+      if (!it.mkey || !it.pages) {
+        slides.push({ ...base, type: "title", title: label, subtitle: "⚠ 아직 그림을 준비하지 않았습니다 (예배 준비에서 [저장])", warn: true });
+        return;
+      }
+      const idx = pickPages(it.pick, +it.pages);
+      idx.forEach((n, p) => slides.push({ ...base, type: "image", score: true, title: label,
+        image: "rtdb:" + mediaPath(deckId, it.mkey, n), page: idx.length > 1 ? `${p + 1}/${idx.length}` : "" }));
       return;
     }
     if (it.type === "image") {
@@ -141,7 +165,10 @@ export async function saveDeck(id, deck) {
   const clean = { date: id, title: String(deck.title || "").slice(0, 80), updatedAt: Date.now(),
     items: (deck.items || []).map((it) => {
       const o = { type: it.type || "title" };
-      for (const k of ["section", "title", "subtitle", "body"]) if (it[k]) o[k] = String(it[k]);
+      for (const k of ["section", "title", "subtitle", "body", "pick", "mkey"]) if (it[k]) o[k] = String(it[k]);
+      if (!["text", "lyrics", "image"].includes(o.type)) delete o.body;   // 종류를 바꾸면 남은 본문은 버림
+      if (+it.no > 0) o.no = Math.min(999, Math.floor(+it.no));
+      if (+it.pages > 0) o.pages = Math.min(200, Math.floor(+it.pages));
       return o;
     }) };
   await set(ref(rtdb, "decks/" + id), clean);
@@ -166,13 +193,13 @@ export function starterItems(date) {
     { section: "예배 전", type: "cover", title: "주일 오전 예배", subtitle: date },
     { section: "예배 전 찬양", type: "lyrics", title: "찬양 제목", body: "가사 첫째 줄\n가사 둘째 줄\n\n빈 줄을 넣으면 다음 화면으로 넘어갑니다" },
     { section: "묵도", type: "title", title: "묵도" },
-    { section: "찬송", type: "title", title: "찬송", subtitle: "○○장" },
-    { section: "성시교독", type: "title", title: "성시교독", subtitle: "○○번" },
+    { section: "찬송", type: "hymn", no: 1 },
+    { section: "성시교독", type: "responsive", no: 1 },
     { section: "신앙고백", type: "title", title: "신앙고백", subtitle: "사도신경" },
     { section: "대표기도", type: "title", title: "대표기도", subtitle: "○○○ 장로" },
     { section: "성경봉독", type: "text", title: "본문", body: "성경 앱에서 본문을 복사해 여기에 붙여 넣으세요.\n길면 화면에 맞게 저절로 나뉩니다." },
     { section: "설교", type: "title", title: "설교 제목", subtitle: "○○○ 목사" },
-    { section: "찬송", type: "title", title: "찬송", subtitle: "○○장" },
+    { section: "찬송", type: "hymn", no: 2 },
     { section: "교회 소식", type: "text", title: "교회 소식", body: "1. 소식 하나\n2. 소식 둘" },
     { section: "축도", type: "title", title: "축도" },
     { section: "예배 후", type: "logo" },

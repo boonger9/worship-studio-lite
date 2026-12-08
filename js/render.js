@@ -1,5 +1,6 @@
 // 슬라이드 그리기: 1920×1080 무대를 그려서 담는 칸 크기에 맞게 확대/축소
 import { getChurch } from "./church.js";
+import { getMedia } from "./media.js";
 
 const W = 1920, H = 1080;
 
@@ -41,7 +42,10 @@ function slideHTML(s) {
         <div class="ly-head"><span>${esc(s.title || "")}</span><span>${esc(s.page || "")}</span></div>
         <div class="ly-body fit" data-max="96" data-min="48">${String(s.body || "").split("\n").map((l) => `<div>${esc(l)}</div>`).join("")}</div></div>`;
     case "image":
-      return `<div class="sl sl-image"><img src="${esc(s.image)}" alt="" referrerpolicy="no-referrer"></div>`;
+      // rtdb: 로 시작하면 데이터베이스에 올려 둔 악보 그림 (그린 뒤 따로 채움)
+      return String(s.image).startsWith("rtdb:")
+        ? `<div class="sl sl-image${s.score ? " sl-score" : ""}"><img data-rtdb="${esc(s.image.slice(5))}" alt="${esc(s.title || "")}"></div>`
+        : `<div class="sl sl-image"><img src="${esc(s.image)}" alt="" referrerpolicy="no-referrer"></div>`;
     default:
       return `<div class="sl sl-title"><div class="t-main">${esc(s.title || "")}</div></div>`;
   }
@@ -84,6 +88,7 @@ export function mountStage(container) {
   const draw = function (slide) {
     last = slide;
     stage.innerHTML = slideHTML(slide);
+    stage.querySelectorAll("img[data-rtdb]").forEach((img) => getMedia(img.dataset.rtdb).then((u) => { if (u && img.isConnected) img.src = u; }));
     fitAll(stage);
     // 웹폰트가 늦게 오면 크기가 바뀌므로 폰트 준비 후 한 번 더 맞춤
     if (document.fonts && document.fonts.status !== "loaded") document.fonts.ready.then(() => fitAll(stage));
@@ -97,14 +102,17 @@ const preloaded = new Set();
 export function preloadSlides(slides) {
   slides.forEach((s) => {
     const url = s && s.image;
-    if (url && !preloaded.has(url)) { preloaded.add(url); const im = new Image(); im.referrerPolicy = "no-referrer"; im.src = url; }
+    if (!url || preloaded.has(url)) return;
+    preloaded.add(url);
+    if (url.startsWith("rtdb:")) { getMedia(url.slice(5)); return; }
+    const im = new Image(); im.referrerPolicy = "no-referrer"; im.src = url;
   });
 }
 
 export function slideLabel(s) {
   if (!s) return "";
   if (s.type === "lyric") return `찬양 ${s.title || ""} · “${String(s.body || "").split("\n")[0].slice(0, 24)}”${s.page ? " (" + s.page + ")" : ""}`;
-  if (s.type === "image") return `그림 ${s.title || ""}${s.page ? " (" + s.page + ")" : ""}`;
+  if (s.type === "image") return `${s.score ? "" : "그림 "}${s.title || ""}${s.page ? " (" + s.page + ")" : ""}`;
   if (s.type === "logo") return "교회 로고";
   if (s.type === "black") return "검은 화면";
   return `${s.title || s.section || ""}${s.page ? " (" + s.page + ")" : ""}`;

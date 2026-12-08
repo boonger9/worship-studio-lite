@@ -54,7 +54,7 @@ function useDeck(id) {
   if (!id || id === deckId) return;
   deckId = id;
   if (unwatch) unwatch();
-  unwatch = watchDeck(id, (deck) => { slides = deck ? expandItems(deck.items) : []; render(); });
+  unwatch = watchDeck(id, (deck) => { slides = deck ? expandItems(deck.items, id) : []; render(); });
 }
 live.onState((s) => { if (s.deckId) useDeck(s.deckId); render(); });
 

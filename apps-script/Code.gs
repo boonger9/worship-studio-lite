@@ -1,0 +1,150 @@
+/**
+ * 예배 스튜디오 라이트 · 구글 드라이브 다리 (Apps Script, 무료)
+ *
+ * 하는 일: 교회 구글 드라이브의 '예배스튜디오' 폴더에서 찬송가 악보·PPT, 복음송가 악보, 성시교독을 읽어
+ *          예배 스튜디오에 건네 주고, 콘티 PDF를 '콘티PDF' 폴더에 저장합니다.
+ *          파일은 공개 링크로 바꾸지 않습니다. (이 스크립트가 교회 계정으로 대신 읽어 줌)
+ *
+ * 설치 (한 번만, 고칠 곳 없음):
+ *   1. script.google.com → [새 프로젝트] → 이 파일 내용을 통째로 붙여 넣기 → 저장
+ *   2. [배포] → [새 배포] → 톱니바퀴 → [웹 앱]
+ *        실행 계정: 나 / 액세스 권한: 모든 사용자 → [배포] → 권한 허용
+ *   3. 나오는 '웹 앱 URL'을 복사해 예배 스튜디오 홈 → [드라이브 연결]에 붙여 넣기
+ *   ※ 비밀값은 예배 스튜디오가 처음 연결할 때 저절로 정해 이 스크립트에 저장합니다.
+ *      다시 연결하려면 Apps Script → 프로젝트 설정 → 스크립트 속성에서 STUDIO_SECRET을 지우세요.
+ */
+const VERSION = '2026-12-09a';
+const ROOT_NAME = '예배스튜디오';
+const FOLDERS = ['찬송가악보', '찬송가PPT', '복음송가악보', '성시교독', '주보틀', '주보PDF', '콘티PDF'];
+const MAX_BYTES = 30 * 1024 * 1024;
+
+function doGet() {
+  return ContentService.createTextOutput('예배 스튜디오 드라이브 다리가 켜져 있습니다. (버전 ' + VERSION + ')');
+}
+
+function doPost(e) {
+  try {
+    const req = JSON.parse(e.postData.contents);
+    const props = PropertiesService.getScriptProperties();
+    const saved = props.getProperty('STUDIO_SECRET');
+    // 처음 연결: 예배 스튜디오가 만든 비밀값을 저장 (그 뒤로는 같은 값이어야 함)
+    if (req.action === 'pair') {
+      if (saved && saved !== req.secret) return json_({ ok: false, error: '이미 다른 예배 스튜디오와 연결되어 있습니다. 다시 연결하려면 Apps Script 프로젝트 설정 → 스크립트 속성에서 STUDIO_SECRET을 지워 주세요.' });
+      if (!req.secret || String(req.secret).length < 24) return json_({ ok: false, error: '비밀값이 너무 짧습니다' });
+      if (!saved) props.setProperty('STUDIO_SECRET', String(req.secret));
+      return json_(health_());
+    }
+    if (!saved || req.secret !== saved) return json_({ ok: false, error: '인증 실패: 예배 스튜디오 홈에서 [드라이브 연결]을 다시 해 주세요.' });
+    const handlers = { health: health_, setup: setup_, list: list_, file: file_, saveConti: saveConti_ };
+    const h = handlers[req.action];
+    if (!h) return json_({ ok: false, error: '알 수 없는 요청: ' + req.action });
+    return json_(h(req));
+  } catch (err) {
+    return json_({ ok: false, error: String((err && err.message) || err) });
+  }
+}
+
+/** 내 드라이브 맨 위의 '예배스튜디오' 폴더 (없으면 null) */
+function root_() {
+  const it = DriveApp.getRootFolder().getFoldersByName(ROOT_NAME);
+  return it.hasNext() ? it.next() : null;
+}
+function sub_(root, name, create) {
+  const it = root.getFoldersByName(name);
+  if (it.hasNext()) return it.next();
+  return create ? root.createFolder(name) : null;
+}
+
+/** 🩺 상태: 버전, 폴더가 있는지, 파일 수 */
+function health_() {
+  const root = root_();
+  const out = { ok: true, version: VERSION, root: !!root, rootUrl: root ? root.getUrl() : '', folders: {} };
+  if (root) FOLDERS.forEach(function (n) {
+    const f = sub_(root, n, false);
+    let c = 0;
+    if (f) { const it = f.getFiles(); while (it.hasNext() && c < 2000) { it.next(); c++; } }
+    out.folders[n] = f ? c : -1;
+  });
+  return out;
+}
+
+/** 폴더 틀 만들기 (이미 있는 폴더는 그대로 둠) */
+function setup_() {
+  const root = root_() || DriveApp.getRootFolder().createFolder(ROOT_NAME);
+  FOLDERS.forEach(function (n) { sub_(root, n, true); });
+  return health_();
+}
+
+/** 악보·PPT·교독문 파일 목록 (이름만). 파일 이름 규칙은 예배 스튜디오가 읽음 */
+function list_() {
+  const root = root_();
+  if (!root) throw new Error('내 드라이브에 "' + ROOT_NAME + '" 폴더가 없습니다. 홈 → [드라이브 연결] → [폴더 틀 만들기]를 눌러 주세요.');
+  const out = {};
+  ['찬송가악보', '찬송가PPT', '복음송가악보', '성시교독'].forEach(function (n) {
+    const f = sub_(root, n, false), files = [];
+    if (f) walk_(f, function (file) { files.push({ id: file.getId(), name: file.getName(), mime: file.getMimeType() }); });
+    out[n] = files;
+  });
+  return { ok: true, files: out };
+}
+
+/** 파일 하나를 base64로. PPT·구글 슬라이드는 PDF로 바꿔서 줌. '예배스튜디오' 폴더 안 파일만 */
+function file_(req) {
+  const root = root_();
+  const f = DriveApp.getFileById(req.id);
+  if (!root || !inside_(f, root.getId())) throw new Error('예배스튜디오 폴더 밖의 파일은 읽을 수 없습니다');
+  let blob, mime = f.getMimeType();
+  if (mime === MimeType.GOOGLE_SLIDES) blob = f.getAs(MimeType.PDF);
+  else if (/presentation|powerpoint/.test(mime)) blob = pptToPdf_(f);
+  else blob = f.getBlob();
+  const bytes = blob.getBytes();
+  if (bytes.length > MAX_BYTES) throw new Error('파일이 30MB를 넘습니다: ' + f.getName());
+  return { ok: true, name: f.getName(), mime: blob.getContentType(), base64: Utilities.base64Encode(bytes) };
+}
+
+/** pptx → (잠깐 구글 슬라이드로 복사) → PDF → 복사본은 휴지통으로.  */
+function pptToPdf_(f) {
+  const res = UrlFetchApp.fetch('https://www.googleapis.com/drive/v3/files/' + f.getId() + '/copy?supportsAllDrives=true', {
+    method: 'post', contentType: 'application/json', muteHttpExceptions: true,
+    headers: { Authorization: 'Bearer ' + ScriptApp.getOAuthToken() },
+    payload: JSON.stringify({ name: '(임시) ' + f.getName(), mimeType: 'application/vnd.google-apps.presentation' })
+  });
+  if (res.getResponseCode() !== 200) throw new Error('PPT를 바꾸지 못했습니다: ' + f.getName() + ' (' + res.getResponseCode() + ')');
+  const tmp = DriveApp.getFileById(JSON.parse(res.getContentText()).id);
+  try { return tmp.getAs(MimeType.PDF); }
+  finally { tmp.setTrashed(true); }
+}
+
+/** 콘티 PDF를 '콘티PDF/YYYY-MM-DD 콘티.pdf'로 저장 (같은 이름이면 새 내용으로 바꿈) */
+function saveConti_(req) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(req.date || '')) throw new Error('날짜 형식이 잘못되었습니다');
+  const root = root_();
+  if (!root) throw new Error('예배스튜디오 폴더가 없습니다');
+  const folder = sub_(root, '콘티PDF', true);
+  const name = req.date + ' 콘티.pdf';
+  const blob = Utilities.newBlob(Utilities.base64Decode(req.base64), MimeType.PDF, name);
+  const old = folder.getFilesByName(name);
+  while (old.hasNext()) old.next().setTrashed(true);
+  const file = folder.createFile(blob);
+  return { ok: true, name: name, url: file.getUrl() };
+}
+
+function walk_(folder, fn) {
+  const files = folder.getFiles(); while (files.hasNext()) fn(files.next());
+  const subs = folder.getFolders(); while (subs.hasNext()) walk_(subs.next(), fn);
+}
+function inside_(file, rootId) {
+  const seen = {};
+  const stack = [];
+  const ps = file.getParents(); while (ps.hasNext()) stack.push(ps.next());
+  while (stack.length) {
+    const p = stack.pop(); const id = p.getId();
+    if (id === rootId) return true;
+    if (seen[id]) continue; seen[id] = true;
+    const up = p.getParents(); while (up.hasNext()) stack.push(up.next());
+  }
+  return false;
+}
+function json_(o) {
+  return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON);
+}

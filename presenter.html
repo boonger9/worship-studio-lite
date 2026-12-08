@@ -71,7 +71,7 @@ requireAdmin($("gate"), () => {
     deckId = id; $("date").value = id; $("edit").href = "edit.html?date=" + id;
     if (unwatch) unwatch();
     unwatch = watchDeck(id, (deck) => {
-      slides = deck ? expandItems(deck.items) : [];
+      slides = deck ? expandItems(deck.items, id) : [];
       let sec = null;
       $("list").innerHTML = slides.map((s, i) => {
         const head = s.section !== sec ? `<div class="sec">${esc(s.section || "")}</div>` : "";

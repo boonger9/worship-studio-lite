@@ -41,7 +41,7 @@ function useDeck(id) {
   if (!id || id === deckId) return;
   deckId = id;
   if (unwatch) unwatch();
-  unwatch = watchDeck(id, (deck) => { slides = deck ? expandItems(deck.items) : []; preloadSlides(slides); render(); });
+  unwatch = watchDeck(id, (deck) => { slides = deck ? expandItems(deck.items, id) : []; preloadSlides(slides); render(); });
 }
 live.onState((s) => { if (s.deckId) useDeck(s.deckId); render(); });
 live.onConnection((on) => { $("conn").className = "pill " + (on ? "ok" : "warn"); $("conn").textContent = on ? "리모컨 연결됨" : "오프라인 (같은 PC 발표자 화면은 계속 동작)"; });

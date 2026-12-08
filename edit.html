@@ -16,6 +16,7 @@
     <label class="row">예배 날짜 <input type="date" id="date" style="width:auto"></label>
   </div>
   <div class="row">
+    <datalist id="gospel-list"></datalist>
     <input type="text" id="title" class="grow" style="flex:1" maxlength="80" placeholder="예배 이름 (예: 주일 오전 예배)">
     <button class="btn" id="starter">기본 순서 넣기</button>
     <button class="btn primary big" id="save">저장</button>
@@ -33,7 +34,7 @@
       <p class="muted" style="font-size:13px;line-height:1.6">
         💡 <b>성경 본문</b>은 성경 앱에서 복사해 [본문]에 붙여 넣으면 화면에 맞게 저절로 나뉩니다. 원하는 자리에서 나누려면 그 줄에 <code>---</code>만 적으세요.<br>
         💡 <b>찬양 가사</b>는 빈 줄을 넣은 곳에서 다음 화면으로 넘어갑니다.<br>
-        💡 찬송가 악보·성시교독 그림은 다음 단계에서 교회 구글 드라이브와 연결됩니다.
+        💡 <b>찬송가·성시교독·복음송가</b>는 교회 구글 드라이브 <b>예배스튜디오</b> 폴더에서 가져옵니다. [저장]을 누르면 그림으로 바뀌어 화면에 나옵니다.
       </p>
     </aside>
   </div>
@@ -44,6 +45,8 @@ import { requireAdmin } from "./js/firebase.js";
 import { mountStage } from "./js/render.js";
 import { watchChurch } from "./js/church.js";
 import { ITEM_TYPES, expandItems, loadDeck, saveDeck, upcomingSunday, starterItems, tidyBible } from "./js/deck.js";
+import { loadBackend, loadDriveIndex, filesForItem, fileToImages } from "./js/drive.js";
+import { mediaKeyFor, uploadMedia, cleanOldMedia } from "./js/media.js";
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -70,7 +73,24 @@ requireAdmin($("gate"), () => {
   }
 
   const needsBody = (t) => t === "text" || t === "lyrics" || t === "image";
-  const needsTitle = (t) => t !== "logo" && t !== "black";
+  const needsTitle = (t) => !["logo", "black", "hymn", "responsive", "gospel"].includes(t);
+  const isDrive = (t) => t === "hymn" || t === "responsive" || t === "gospel";
+
+  // 드라이브 파일 목록 (연결돼 있을 때만)
+  let driveIndex = null, driveErr = "";
+  (async () => {
+    const cfg = await loadBackend();
+    if (!cfg.gasUrl) { driveErr = "드라이브가 아직 연결되지 않았습니다 (홈 → 드라이브 연결)"; paint(); return; }
+    try { driveIndex = await loadDriveIndex(); $("gospel-list").innerHTML = driveIndex.gospel.map((g) => `<option value="${esc(g.title)}">`).join(""); }
+    catch (e) { driveErr = e.message; }
+    paint();
+  })();
+  function driveHint(it) {
+    if (!driveIndex) return `<span class="ed-hint${driveErr ? " bad" : ""}">${esc(driveErr || "드라이브 목록 읽는 중…")}</span>`;
+    const files = filesForItem(driveIndex, it);
+    if (!files.length) return `<span class="ed-hint bad">⚠ 드라이브에서 찾지 못했습니다 (${it.type === "gospel" ? "복음송가악보 폴더의 파일 이름 = 곡 제목" : "파일 이름 앞 숫자 = 번호"})</span>`;
+    return `<span class="ed-hint">✔ ${files.map((f) => esc(f.name)).join(", ")}${it.pages ? ` · 준비된 그림 ${it.pages}장` : " · [저장]하면 그림으로 바뀝니다"}</span>`;
+  }
 
   function paint() {
     $("list").innerHTML = items.map((it, i) => `
@@ -88,6 +108,12 @@ requireAdmin($("gate"), () => {
           <input type="text" data-k="title" value="${esc(it.title)}" placeholder="${it.type === "text" ? "제목 (예: 요한복음 3:16)" : "큰 글씨 제목"}">
           ${it.type === "title" || it.type === "cover" ? `<input type="text" data-k="subtitle" value="${esc(it.subtitle)}" placeholder="작은 글씨 (예: 홍길동 장로)">` : "<span></span>"}
         </div>` : ""}
+        ${isDrive(it.type) ? `<div class="row">
+          ${it.type === "gospel" ? `<input type="text" data-k="title" value="${esc(it.title)}" list="gospel-list" placeholder="곡 제목 (드라이브 파일 이름)" class="grow" style="flex:1">`
+            : `<label class="row">${it.type === "hymn" ? "장" : "번"} <input type="number" min="1" max="999" data-k="no" value="${esc(it.no)}" class="num" style="width:90px" inputmode="numeric"></label>
+               <input type="text" data-k="title" value="${esc(it.title)}" placeholder="제목 (선택)" class="grow" style="flex:1">`}
+          <label class="row">보일 쪽 <input type="text" data-k="pick" value="${esc(it.pick)}" placeholder="전부" style="width:90px" title="예) 1-2 또는 1,3 (비우면 전부)"></label>
+        </div>${driveHint(it)}` : ""}
         ${needsBody(it.type) ? `<textarea data-k="body" placeholder="${it.type === "image" ? "그림 주소(https://…)를 한 줄에 하나씩" : it.type === "lyrics" ? "가사 (빈 줄 = 다음 화면)" : "본문을 붙여 넣으세요"}">${esc(it.body)}</textarea>
           ${it.type === "text" ? `<div class="row"><button class="btn" data-a="tidy">성경 절마다 줄 바꾸기</button></div>` : ""}` : ""}
       </div>`).join("") || `<p class="muted">아직 순서가 없습니다.</p>`;
@@ -95,10 +121,10 @@ requireAdmin($("gate"), () => {
   }
 
   function preview() {
-    const one = items[sel] ? expandItems([items[sel]]) : [];
+    const one = items[sel] ? expandItems([items[sel]], $("date").value) : [];
     page = Math.min(page, Math.max(0, one.length - 1));
     draw(one[page] || { type: "black" });
-    const total = expandItems(items).length;
+    const total = expandItems(items, $("date").value).length;
     $("pinfo").textContent = items[sel] ? `${sel + 1}번 순서 · 화면 ${page + 1}/${one.length} · 전체 ${total}장` : `전체 ${total}장`;
   }
 
@@ -107,8 +133,11 @@ requireAdmin($("gate"), () => {
   $("list").addEventListener("input", (e) => {
     const box = e.target.closest(".ed-item"); const k = e.target.dataset.k; if (!box || !k) return;
     const i = +box.dataset.i; items[i][k] = e.target.value; sel = i; mark();
+    if (k === "no" || k === "title" && items[i].type === "gospel") { items[i].mkey = ""; items[i].pages = 0; }
     if (k === "type") paint(); else preview();
   });
+  // 번호·제목을 다 고치고 나가면 드라이브 확인 표시를 새로 그림
+  $("list").addEventListener("change", (e) => { const k = e.target.dataset.k; if (k === "no" || k === "title" || k === "pick") { const box = e.target.closest(".ed-item"); if (box && isDrive(items[+box.dataset.i].type)) paint(); } });
   $("list").addEventListener("focusin", (e) => {
     const box = e.target.closest(".ed-item"); if (!box) return;
     const i = +box.dataset.i; if (i !== sel) { sel = i; page = 0;
@@ -136,12 +165,45 @@ requireAdmin($("gate"), () => {
     if (dirty && !confirm("저장하지 않은 내용이 있습니다. 그래도 다른 날짜로 갈까요?")) return;
     history.replaceState(null, "", "?date=" + $("date").value); load();
   };
+  /** 찬송·교독·복음송가: 드라이브 파일을 그림으로 바꿔 올림 (바뀐 것만) */
+  async function prepareMedia(date) {
+    const todo = items.filter((it) => isDrive(it.type));
+    if (!todo.length) return [];
+    if (!driveIndex) { if (driveErr) return [driveErr]; driveIndex = await loadDriveIndex(); }
+    const problems = [];
+    let k = 0;
+    for (const it of todo) {
+      k++;
+      const files = filesForItem(driveIndex, it);
+      if (!files.length) { problems.push(`${it.type === "gospel" ? it.title : it.no + (it.type === "hymn" ? "장" : "번")}: 드라이브에 없음`); it.mkey = ""; it.pages = 0; continue; }
+      const mkey = mediaKeyFor(it, files);
+      if (it.mkey === mkey && it.pages) continue;   // 이미 준비됨
+      $("status").innerHTML = `<span class="prog">🖼 그림 준비 중 ${k}/${todo.length} · ${esc(files[0].name)} (PPT는 장마다 몇 초 걸립니다)</span>`;
+      try {
+        const urls = [];
+        for (const f of files) for (const im of await fileToImages(f.id, "screen")) urls.push(im.url);
+        await uploadMedia(date, mkey, urls);
+        it.mkey = mkey; it.pages = urls.length;
+      } catch (e) { problems.push(`${files[0].name}: ${e.message}`); }
+    }
+    cleanOldMedia(date);
+    return problems;
+  }
+
   $("save").onclick = async () => {
     if (!items.length) { $("status").textContent = "순서가 하나도 없어 저장하지 않았습니다."; return; }
+    $("save").disabled = true;
     $("status").textContent = "저장 중…";
-    try { await saveDeck($("date").value, { title: $("title").value, items }); dirty = false;
-      $("status").textContent = `✔ 저장했습니다 (화면 ${expandItems(items).length}장). 발표자 화면에서 이 날짜를 고르면 바로 띄울 수 있습니다.`; }
+    try {
+      const date = $("date").value;
+      await saveDeck(date, { title: $("title").value, items });   // 글자 순서는 먼저 저장
+      const problems = await prepareMedia(date);
+      await saveDeck(date, { title: $("title").value, items });
+      dirty = false; paint();
+      if (problems.length) { $("status").innerHTML = `⚠ 저장했지만 그림을 준비하지 못한 곡이 있습니다:<br>${problems.map(esc).join("<br>")}`; return; }
+      $("status").textContent = `✔ 저장했습니다 (화면 ${expandItems(items, $("date").value).length}장). 발표자 화면에서 이 날짜를 고르면 바로 띄울 수 있습니다.`; }
     catch (e) { $("status").textContent = "저장하지 못했습니다: " + e.message; }
+    finally { $("save").disabled = false; }
   };
   addEventListener("beforeunload", (e) => { if (dirty) { e.preventDefault(); e.returnValue = ""; } });
   load();

@@ -76,7 +76,7 @@ requireAdmin($("gate"), () => {
     deckId = id;
     if (unwatch) unwatch();
     unwatch = watchDeck(id, (deck) => {
-      slides = deck ? expandItems(deck.items) : [];
+      slides = deck ? expandItems(deck.items, id) : [];
       $("secs").innerHTML = sectionsOf(slides).map((s) => `<button data-i="${s.index}">${esc(s.label)}</button>`).join("");
       render();
     });

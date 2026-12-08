@@ -187,3 +187,7 @@ body.live { background: #000; color: #fff; overflow: hidden; }
   .lv-bar { position: absolute; top: 0; left: 0; right: 0; z-index: 3; opacity: 0; transition: opacity .3s; pointer-events: none; }
   body.lv-showbar .lv-bar { opacity: .95; pointer-events: auto; }
 }
+.ed-item .num { width: 110px; }
+.ed-hint { font-size: 13px; color: var(--muted); }
+.ed-hint.bad { color: var(--warn); }
+.prog { font-size: 14px; color: var(--blue); }

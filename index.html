@@ -53,6 +53,7 @@
       <a class="tile" href="edit.html"><b>📝 예배 준비</b><span>이번 주 예배 순서와 화면을 만듭니다.</span></a>
       <a class="tile" href="presenter.html"><b>🎛 발표자 화면</b><span>방송실 PC에서 화면을 넘깁니다. 송출 창도 여기서 엽니다.</span></a>
       <a class="tile" href="remote.html"><b>🕹 폰 리모컨</b><span>폰으로 화면을 넘깁니다.</span></a>
+      <a class="tile" href="conti.html"><b>🎼 콘티</b><span>이번 주 찬양 악보를 모아 PDF로 만들고 드라이브에 저장합니다.</span></a>
     </section>
 
     <section class="card">
@@ -62,6 +63,34 @@
         <input type="url" id="c-logo" placeholder="https://… 로 시작하는 그림 주소"></label>
       <label class="f">화면 바탕색 <input type="color" id="c-color" value="#14213d" style="width:80px;height:44px"></label>
       <div class="row"><button class="btn primary" id="c-save">저장</button><span class="muted" id="c-msg"></span></div>
+    </section>
+
+    <section class="card" id="drive-card">
+      <h2>📂 구글 드라이브 연결 <span class="pill" id="d-state">확인 중</span></h2>
+      <p>찬송가 악보·PPT, 복음송가 악보, 성시교독은 <b>교회 구글 드라이브</b>에서 가져옵니다. 파일은 공개되지 않습니다. 처음 한 번만 하면 됩니다.</p>
+      <details id="d-howto">
+        <summary><b>연결하는 방법 (5분)</b></summary>
+        <ol style="line-height:1.9">
+          <li>교회 구글 계정으로 <a href="https://script.google.com/home/projects/create" target="_blank" rel="noopener">script.google.com 새 프로젝트</a>를 엽니다.</li>
+          <li>안에 있는 글을 모두 지우고, <button type="button" class="btn" id="d-copy">📋 스크립트 복사</button> 를 눌러 복사한 글을 붙여 넣은 뒤 💾 저장합니다.</li>
+          <li>오른쪽 위 <b>[배포] → [새 배포]</b> → 톱니바퀴에서 <b>웹 앱</b> → 실행 계정 <b>나</b>, 액세스 권한 <b>모든 사용자</b> → <b>[배포]</b>.</li>
+          <li>"권한 검토"가 나오면 교회 계정을 고르고 → <b>고급 → (안전하지 않음)으로 이동 → 허용</b>. 교회가 직접 만든 스크립트라 이렇게 나옵니다.</li>
+          <li>나오는 <b>웹 앱 URL</b>을 복사해 아래 칸에 붙여 넣고 <b>[연결]</b>.</li>
+        </ol>
+      </details>
+      <div class="row"><input type="url" id="d-url" class="grow" style="flex:1" placeholder="https://script.google.com/macros/s/…/exec"><button class="btn primary" id="d-pair">연결</button></div>
+      <div id="d-health"></div>
+      <div class="row"><button class="btn" id="d-setup" hidden>📁 폴더 틀 만들기</button><a class="btn" id="d-open" target="_blank" rel="noopener" hidden>📂 드라이브 폴더 열기</a></div>
+      <details><summary>폴더에 넣는 파일 이름 규칙</summary>
+        <pre style="white-space:pre-wrap;line-height:1.7;font-size:14px">예배스튜디오/
+├─ 찬송가악보/    001.jpg 002.jpg … (이름 앞 숫자 = 장. 여러 장이면 001-1.jpg, 001-2.jpg. PDF도 됨)
+├─ 찬송가PPT/     001.pptx …  (있는 교회만. 있으면 예배 화면에 PPT를, 없으면 악보를 띄움)
+├─ 복음송가악보/  곡 제목.jpg (여러 장이면 곡 제목_1.jpg, 곡 제목_2.jpg)
+├─ 성시교독/      001.pptx 또는 001.jpg … (숫자 = 교독문 번호)
+├─ 주보틀/        (다음 단계에서 씀)
+├─ 주보PDF/       (프로그램이 저장)
+└─ 콘티PDF/       (프로그램이 저장)</pre></details>
+      <p class="err" id="d-err"></p>
     </section>
 
     <section class="card">
@@ -81,6 +110,7 @@
 import { configured, auth, rtdb, ref, onValue, set, remove, onAuthStateChanged,
   login, logout, checkAdmin, isUnclaimed, claimAdmin, emailKey } from "./js/firebase.js";
 import { watchChurch, saveChurch } from "./js/church.js";
+import { loadBackend, pairBackend, callGas } from "./js/drive.js";
 
 const $ = (id) => document.getElementById(id);
 const show = (id) => ["not-configured", "signed-out", "claim", "not-admin", "admin"].forEach((k) => { $(k).hidden = k !== id; });
@@ -102,13 +132,13 @@ else {
     if (unAdmins) { unAdmins(); unAdmins = null; }
     $("who").textContent = user ? user.email : "";
     if (!user) return show("signed-out");
-    if (await checkAdmin(user)) { show("admin"); unAdmins = watchAdmins(user); return; }
+    if (await checkAdmin(user)) { show("admin"); unAdmins = watchAdmins(user); driveStatus(); return; }
     if (await isUnclaimed()) {
       $("claim-email").textContent = user.email;
       show("claim");
       $("claim-btn").onclick = async () => {
         $("claim-err").textContent = "";
-        try { await claimAdmin(user); show("admin"); unAdmins = watchAdmins(user); }
+        try { await claimAdmin(user); show("admin"); unAdmins = watchAdmins(user); driveStatus(); }
         catch (e) { $("claim-err").textContent = e.message; }
       };
       return;
@@ -121,6 +151,40 @@ else {
     $("c-msg").textContent = "저장 중…";
     try { await saveChurch({ name: $("c-name").value, logo: $("c-logo").value, color: $("c-color").value }); $("c-msg").textContent = "✔ 저장했습니다"; }
     catch (e) { $("c-msg").textContent = "저장하지 못했습니다: " + e.message; }
+  };
+
+  // 📂 드라이브 연결
+  $("d-copy").onclick = async () => {
+    try {
+      const text = await (await fetch("apps-script/Code.gs", { cache: "no-cache" })).text();
+      await navigator.clipboard.writeText(text);
+      $("d-copy").textContent = "✔ 복사됨 — 붙여 넣으세요";
+    } catch (e) { window.open("apps-script/Code.gs", "_blank"); $("d-copy").textContent = "새 창의 글을 모두 복사하세요"; }
+  };
+  function paintHealth(h) {
+    $("d-state").className = "pill " + (h && h.root ? "ok" : "warn");
+    $("d-state").textContent = !h ? "연결 안 됨" : h.root ? "연결됨" : "폴더 없음";
+    $("d-setup").hidden = !h;
+    $("d-setup").textContent = h && h.root ? "📁 빠진 폴더 채우기" : "📁 폴더 틀 만들기";
+    $("d-open").hidden = !(h && h.rootUrl); if (h && h.rootUrl) $("d-open").href = h.rootUrl;
+    $("d-howto").open = !h;
+    $("d-health").innerHTML = !h ? "" : !h.root ? `<p class="warn">내 드라이브에 <b>예배스튜디오</b> 폴더가 없습니다. [📁 폴더 틀 만들기]를 눌러 주세요.</p>`
+      : `<p class="muted" style="line-height:1.8">${Object.entries(h.folders).map(([n, c]) => `${c < 0 ? "⚠" : "✔"} ${esc(n)} ${c < 0 ? "(없음)" : c + "개"}`).join(" · ")}<br>다리 버전 ${esc(h.version)}</p>`;
+  }
+  async function driveStatus() {
+    const cfg = await loadBackend();
+    if (cfg.gasUrl) $("d-url").value = cfg.gasUrl;
+    if (!cfg.gasUrl) return paintHealth(null);
+    try { paintHealth(await callGas("health")); } catch (e) { paintHealth(null); $("d-err").textContent = e.message; }
+  }
+  $("d-pair").onclick = async () => {
+    $("d-err").textContent = ""; $("d-pair").disabled = true; $("d-pair").textContent = "연결 중…";
+    try { paintHealth(await pairBackend($("d-url").value)); } catch (e) { $("d-err").textContent = e.message; }
+    finally { $("d-pair").disabled = false; $("d-pair").textContent = "연결"; }
+  };
+  $("d-setup").onclick = async () => {
+    $("d-err").textContent = "";
+    try { paintHealth(await callGas("setup")); } catch (e) { $("d-err").textContent = e.message; }
   };
 
   function watchAdmins(user) {
