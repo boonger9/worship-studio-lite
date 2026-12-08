@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>송출 화면 · 예배 스튜디오</title>
+<link rel="icon" href="assets/icon.svg">
+<link rel="stylesheet" href="css/studio.css">
+</head>
+<body class="display">
+<div id="screen"></div>
+<div class="fs-hint" id="hint">
+  <div><b>화면을 한 번 클릭하세요</b><br>전체 화면으로 바뀝니다.<br>이 창은 프로젝터(예배당 화면) 쪽에 두세요.</div>
+</div>
+<div class="gate" id="gate" hidden></div>
+<div class="display-status"><span class="pill" id="conn">연결 확인 중</span></div>
+<a class="display-home" href="index.html" title="예배 중에는 누르지 마세요">← 홈</a>
+
+<script type="module">
+import { configured, notConfiguredHTML } from "./js/firebase.js";
+import { mountStage, preloadSlides } from "./js/render.js";
+import { watchChurch } from "./js/church.js";
+import { watchDeck, expandItems } from "./js/deck.js";
+import { createLive, announceDisplay, keepAwake } from "./js/live.js";
+
+const $ = (id) => document.getElementById(id);
+if (!configured) { $("gate").hidden = false; $("gate").innerHTML = notConfiguredHTML(); $("hint").hidden = true; throw new Error("not configured"); }
+
+const draw = mountStage($("screen"));
+watchChurch(() => draw.redraw());
+const live = createLive({ canWrite: false, who: "display" });
+let slides = [], deckId = null, unwatch = null;
+
+function render() {
+  const s = live.state;
+  draw(s.mode === "black" ? { type: "black" } : s.mode === "logo" ? { type: "logo" }
+    : (slides[s.index] || (slides.length ? slides[slides.length - 1] : { type: "logo" })));
+  if (s.mode === "slide") preloadSlides(slides.slice(s.index, s.index + 4));
+}
+function useDeck(id) {
+  if (!id || id === deckId) return;
+  deckId = id;
+  if (unwatch) unwatch();
+  unwatch = watchDeck(id, (deck) => { slides = deck ? expandItems(deck.items) : []; preloadSlides(slides); render(); });
+}
+live.onState((s) => { if (s.deckId) useDeck(s.deckId); render(); });
+live.onConnection((on) => { $("conn").className = "pill " + (on ? "ok" : "warn"); $("conn").textContent = on ? "리모컨 연결됨" : "오프라인 (같은 PC 발표자 화면은 계속 동작)"; });
+announceDisplay();
+keepAwake();
+
+// 마우스를 움직이면 3초 동안만 연결 상태 표시
+let moveTimer;
+document.addEventListener("mousemove", () => {
+  document.body.classList.add("moved"); clearTimeout(moveTimer);
+  moveTimer = setTimeout(() => document.body.classList.remove("moved"), 3000);
+});
+// 전체 화면
+$("hint").onclick = async () => { try { await document.documentElement.requestFullscreen({ navigationUI: "hide" }); } catch (e) {} $("hint").hidden = true; };
+
+// 이 창에서 누른 키(무선 클리커 포함)는 같은 PC의 발표자 화면으로 전달
+const cmd = "BroadcastChannel" in window ? new BroadcastChannel("wsl-cmd") : null;
+const KEYMAP = { ArrowRight: "next", PageDown: "next", " ": "next", Enter: "next", ArrowDown: "next",
+  ArrowLeft: "prev", PageUp: "prev", Backspace: "prev", ArrowUp: "prev" };
+const CODEMAP = { KeyB: "black", Period: "black", KeyL: "logo" };
+document.addEventListener("keydown", (e) => { const c = KEYMAP[e.key] || CODEMAP[e.code]; if (c && cmd) { e.preventDefault(); cmd.postMessage({ cmd: c }); } });
+</script>
+</body>
+</html>

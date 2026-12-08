@@ -1,0 +1,128 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>발표자 화면 · 예배 스튜디오</title>
+<link rel="icon" href="assets/icon.svg">
+<link rel="stylesheet" href="css/studio.css">
+</head>
+<body class="presenter">
+<div class="gate" id="gate" hidden></div>
+<div class="pr" id="app" hidden>
+  <div class="pr-top">
+    <a class="btn" href="index.html">← 홈</a>
+    <label class="row">예배 <input type="date" id="date"></label>
+    <a class="btn" id="edit" href="edit.html">📝 고치기</a>
+    <span class="grow"></span>
+    <span id="viewers-slot"></span>
+    <span class="pill" id="disp">송출 화면 확인 중</span>
+    <span class="pill" id="conn">연결 확인 중</span>
+    <button class="btn primary" id="open-display">📺 송출 창 열기</button>
+  </div>
+  <div class="pr-main">
+    <div><div class="cap">지금 (예배당 화면)</div><div class="pr-cur" id="cur"></div><div class="pr-now" id="now"></div></div>
+    <div><div class="cap">다음</div><div class="pr-next" id="next"></div>
+      <p class="cap" style="margin-top:14px;line-height:1.7">→ · 스페이스 · PageDown: 다음<br>← · PageUp: 이전<br>B: 검은 화면 · L: 로고<br>무선 클리커도 그대로 됩니다.</p></div>
+    <div class="pr-list" id="list"></div>
+  </div>
+  <div class="pr-pad">
+    <button class="btn" id="m-black">검은 화면 (B)</button>
+    <button class="btn" id="m-logo">교회 로고 (L)</button>
+    <button class="btn" id="prev">◀ 이전</button>
+    <button class="btn next" id="nextbtn">다음 ▶</button>
+  </div>
+</div>
+
+<script type="module">
+import { requireAdmin } from "./js/firebase.js";
+import { mountStage, slideLabel, preloadSlides, esc } from "./js/render.js";
+import { watchChurch } from "./js/church.js";
+import { watchDeck, expandItems, upcomingSunday, validDeckId } from "./js/deck.js";
+import { createLive, clamp, keepAwake, watchDisplayPresence } from "./js/live.js";
+import { mountViewerButton } from "./js/viewers.js";
+
+const $ = (id) => document.getElementById(id);
+
+requireAdmin($("gate"), () => {
+  $("app").hidden = false;
+  mountViewerButton($("viewers-slot"));
+  const live = createLive({ canWrite: true, who: "presenter-" + Math.random().toString(36).slice(2, 7) });
+  const drawCur = mountStage($("cur")), drawNext = mountStage($("next"));
+  watchChurch(() => { drawCur.redraw(); drawNext.redraw(); });
+  let slides = [], deckId = null, unwatch = null;
+
+  function render() {
+    const s = live.state;
+    const i = clamp(s.index || 0, 0, Math.max(0, slides.length - 1));
+    drawCur(s.mode === "black" ? { type: "black" } : s.mode === "logo" ? { type: "logo" } : slides[i]);
+    drawNext(slides[i + 1] || { type: "black" });
+    $("now").textContent = !slides.length ? "이 날짜에 준비된 예배가 없습니다. [📝 고치기]에서 만들어 주세요."
+      : s.mode === "black" ? "검은 화면 송출 중" : s.mode === "logo" ? "교회 로고 송출 중" : `${i + 1} / ${slides.length} · ${slideLabel(slides[i])}`;
+    $("m-black").classList.toggle("on", s.mode === "black");
+    $("m-logo").classList.toggle("on", s.mode === "logo");
+    document.querySelectorAll("#list button").forEach((b) => b.classList.toggle("cur", +b.dataset.i === i));
+    const c = document.querySelector("#list button.cur"); if (c) c.scrollIntoView({ block: "nearest" });
+    preloadSlides(slides.slice(i, i + 4));
+  }
+
+  function useDeck(id) {
+    if (!validDeckId(id) || id === deckId) return;
+    deckId = id; $("date").value = id; $("edit").href = "edit.html?date=" + id;
+    if (unwatch) unwatch();
+    unwatch = watchDeck(id, (deck) => {
+      slides = deck ? expandItems(deck.items) : [];
+      let sec = null;
+      $("list").innerHTML = slides.map((s, i) => {
+        const head = s.section !== sec ? `<div class="sec">${esc(s.section || "")}</div>` : "";
+        sec = s.section;
+        return `${head}<button data-i="${i}">${i + 1}. ${esc(slideLabel(s))}</button>`;
+      }).join("");
+      render();
+    });
+  }
+
+  async function go(patch) {
+    try { await live.update(patch); } catch (e) { alert(e.message); }
+  }
+  const step = (d) => go({ deckId, index: clamp((live.state.index || 0) + d, 0, Math.max(0, slides.length - 1)), mode: "slide" });
+  const toggle = (m) => go({ deckId, mode: live.state.mode === m ? "slide" : m });
+
+  // 다른 날짜를 고르면 그 예배를 송출 대상으로 바꿈 (처음 장부터)
+  $("date").onchange = () => { const id = $("date").value; if (validDeckId(id) && id !== live.state.deckId) { useDeck(id); go({ deckId: id, index: 0, mode: "slide" }); } };
+  $("list").onclick = (e) => { const b = e.target.closest("button[data-i]"); if (b) go({ deckId, index: +b.dataset.i, mode: "slide" }); };
+  $("prev").onclick = () => step(-1);
+  $("nextbtn").onclick = () => step(1);
+  $("m-black").onclick = () => toggle("black");
+  $("m-logo").onclick = () => toggle("logo");
+  $("open-display").onclick = () => {
+    const w = window.open("display.html", "wsl-display", "popup,width=1280,height=720");
+    if (!w) alert("새 창이 막혔습니다. 주소창 오른쪽의 팝업 허용을 눌러 주세요.\n송출 창을 프로젝터 화면으로 끌어 놓은 뒤 한 번 클릭하면 전체 화면이 됩니다.");
+  };
+
+  // 키보드 · 무선 클리커 (이 창 또는 같은 PC의 송출 창에서 누른 키)
+  const KEYMAP = { ArrowRight: "next", PageDown: "next", " ": "next", Enter: "next", ArrowDown: "next",
+    ArrowLeft: "prev", PageUp: "prev", Backspace: "prev", ArrowUp: "prev" };
+  const CODEMAP = { KeyB: "black", Period: "black", KeyL: "logo" };   // 한글 입력 상태에서도 동작
+  const run = (c) => ({ next: () => step(1), prev: () => step(-1), black: () => toggle("black"), logo: () => toggle("logo") }[c] || (() => {}))();
+  document.addEventListener("keydown", (e) => {
+    if (e.target.closest("input, textarea, select")) return;
+    const c = KEYMAP[e.key] || CODEMAP[e.code];
+    if (c) { e.preventDefault(); run(c); }
+  });
+  if ("BroadcastChannel" in window) new BroadcastChannel("wsl-cmd").onmessage = (e) => e.data && run(e.data.cmd);
+
+  live.onState((s) => { if (s.deckId && s.deckId !== deckId) useDeck(s.deckId); render(); });
+  live.onConnection((on) => { $("conn").className = "pill " + (on ? "ok" : "warn"); $("conn").textContent = on ? "인터넷 연결됨" : "오프라인 (이 PC 송출은 계속 됨)"; });
+  watchDisplayPresence((on) => { $("disp").className = "pill " + (on ? "ok" : "warn"); $("disp").textContent = on ? "송출 화면 켜짐" : "송출 화면 꺼짐"; });
+  keepAwake();
+  // 처음 열 때: 송출 중인 예배가 없거나 지난 주일이면 이번 주일 예배로
+  live.ready.then(() => {
+    const cur = live.state.deckId, want = upcomingSunday();
+    if (!validDeckId(cur) || cur < want) { useDeck(want); go({ deckId: want, index: 0, mode: "slide" }); }
+    else useDeck(cur);
+  });
+});
+</script>
+</body>
+</html>

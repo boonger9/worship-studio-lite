@@ -1,0 +1,130 @@
+{
+  "rules": {
+    ".read": false,
+    ".write": false,
+    "admins": {
+      ".read": "auth != null && auth.token.email_verified == true && root.child('admins').child(auth.token.email.toLowerCase().replace('.', ',')).val() == true",
+      "$key": {
+        ".read": "auth != null && $key == auth.token.email.toLowerCase().replace('.', ',')",
+        ".write": "(auth != null && auth.token.email_verified == true && root.child('admins').child(auth.token.email.toLowerCase().replace('.', ',')).val() == true) || (auth != null && auth.token.email_verified == true && !root.child('setup/claimed').exists() && $key == auth.token.email.toLowerCase().replace('.', ',') && newData.val() == true && newData.parent().parent().child('setup/claimed').val() == true)",
+        ".validate": "newData.val() == true && $key.length <= 100"
+      }
+    },
+    "setup": {
+      "claimed": {
+        ".read": true,
+        ".write": "auth != null && auth.token.email_verified == true && !data.exists() && newData.parent().parent().child('admins').child(auth.token.email.toLowerCase().replace('.', ',')).val() == true",
+        ".validate": "newData.val() == true"
+      },
+      "rulesVersion": {
+        ".read": true,
+        ".write": "auth != null && auth.token.email_verified == true && root.child('admins').child(auth.token.email.toLowerCase().replace('.', ',')).val() == true",
+        ".validate": "newData.isNumber() && newData.val() == 1"
+      }
+    },
+    "church": {
+      ".read": true,
+      ".write": "auth != null && auth.token.email_verified == true && root.child('admins').child(auth.token.email.toLowerCase().replace('.', ',')).val() == true",
+      ".validate": "newData.hasChildren(['name'])",
+      "name": {
+        ".validate": "newData.isString() && newData.val().length <= 40"
+      },
+      "logo": {
+        ".validate": "newData.isString() && newData.val().length <= 500 && (newData.val() == '' || newData.val().beginsWith('https://'))"
+      },
+      "color": {
+        ".validate": "newData.isString() && newData.val().length <= 7"
+      },
+      "$other": {
+        ".validate": false
+      }
+    },
+    "decks": {
+      ".read": true,
+      "$id": {
+        ".write": "auth != null && auth.token.email_verified == true && root.child('admins').child(auth.token.email.toLowerCase().replace('.', ',')).val() == true",
+        ".validate": "$id.matches(/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/) && newData.hasChildren(['date', 'items'])",
+        "date": {
+          ".validate": "newData.val() == $id"
+        },
+        "title": {
+          ".validate": "newData.isString() && newData.val().length <= 80"
+        },
+        "updatedAt": {
+          ".validate": "newData.isNumber()"
+        },
+        "items": {
+          "$i": {
+            ".validate": "newData.hasChildren(['type'])",
+            "type": {
+              ".validate": "newData.val() == 'cover' || newData.val() == 'title' || newData.val() == 'text' || newData.val() == 'lyrics' || newData.val() == 'image' || newData.val() == 'logo' || newData.val() == 'black'"
+            },
+            "section": {
+              ".validate": "newData.isString() && newData.val().length <= 60"
+            },
+            "title": {
+              ".validate": "newData.isString() && newData.val().length <= 200"
+            },
+            "subtitle": {
+              ".validate": "newData.isString() && newData.val().length <= 200"
+            },
+            "body": {
+              ".validate": "newData.isString() && newData.val().length <= 20000"
+            },
+            "$other": {
+              ".validate": false
+            }
+          }
+        },
+        "$other": {
+          ".validate": false
+        }
+      }
+    },
+    "live": {
+      "state": {
+        ".read": true,
+        ".write": "auth != null && auth.token.email_verified == true && root.child('admins').child(auth.token.email.toLowerCase().replace('.', ',')).val() == true",
+        ".validate": "newData.hasChildren(['deckId', 'index', 'mode'])",
+        "index": {
+          ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() < 10000"
+        },
+        "mode": {
+          ".validate": "newData.val() == 'slide' || newData.val() == 'black' || newData.val() == 'logo'"
+        },
+        "deckId": {
+          ".validate": "newData.isString() && newData.val().length <= 20"
+        },
+        "by": {
+          ".validate": "newData.isString() && newData.val().length <= 40"
+        },
+        "at": {
+          ".validate": "newData.isNumber()"
+        },
+        "$other": {
+          ".validate": false
+        }
+      },
+      "presence": {
+        "display": {
+          ".read": true,
+          ".write": true,
+          ".validate": "newData.isNumber() || !newData.exists()"
+        }
+      },
+      "viewers": {
+        ".read": true,
+        "$vid": {
+          ".write": true,
+          ".validate": "!newData.exists() || ($vid.length <= 30 && newData.hasChildren(['at']))",
+          "at": {
+            ".validate": "newData.isNumber()"
+          },
+          "$other": {
+            ".validate": false
+          }
+        }
+      }
+    }
+  }
+}
