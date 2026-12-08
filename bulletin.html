@@ -50,7 +50,7 @@
   <section class="card" id="result" hidden>
     <h2>✔ 주보가 만들어졌습니다</h2>
     <p class="muted">드라이브 <b>예배스튜디오/주보PDF</b> 폴더에 저장했습니다.</p>
-    <div class="row"><a class="btn primary" id="r-open" target="_blank" rel="noopener">📄 열기 · 인쇄</a><a class="btn" id="r-down">⬇ 내려받기</a><a class="btn" id="r-drive" target="_blank" rel="noopener">📂 드라이브에서 보기</a></div>
+    <div class="row"><a class="btn primary" id="r-open" target="_blank" rel="noopener">📄 열기 · 인쇄</a><a class="btn" id="r-down">⬇ 내려받기</a><a class="btn" id="r-drive" target="_blank" rel="noopener">📂 드라이브에서 보기</a><a class="btn" id="r-print" href="print.html">🖨 인쇄하러 가기</a></div>
   </section>
   <p class="err" id="err"></p>
 </main>
@@ -164,7 +164,7 @@ requireAdmin($("gate"), async () => {
         $("r-open").href = url; $("r-down").href = url; $("r-down").download = r.name;
       } else { $("r-open").href = r.url; }
       $("r-drive").href = r.url;
-      $("result").hidden = false; $("prog").textContent = "";
+      $("result").hidden = false; $("r-print").href = "print.html?date=" + $("date").value; $("prog").textContent = "";
     } catch (e) { err(e); $("prog").textContent = ""; }
     finally { $("make").disabled = false; }
   };

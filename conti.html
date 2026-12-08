@@ -32,7 +32,7 @@
     <div class="row">
       <a class="btn primary" id="r-open" target="_blank" rel="noopener">📄 열기 · 인쇄</a>
       <a class="btn" id="r-down">⬇ 내려받기</a>
-      <a class="btn" id="r-drive" target="_blank" rel="noopener" hidden>📂 드라이브에서 보기</a>
+      <a class="btn" id="r-drive" target="_blank" rel="noopener" hidden>📂 드라이브에서 보기</a><a class="btn" id="r-print" href="print.html">🖨 인쇄하러 가기</a>
     </div>
   </section>
   <p class="err" id="err"></p>
@@ -85,7 +85,7 @@ requireAdmin($("gate"), async () => {
       const url = URL.createObjectURL(new Blob([r.bytes], { type: "application/pdf" }));
       $("r-open").href = url; $("r-down").href = url; $("r-down").download = `${date} 콘티.pdf`;
       $("r-info").innerHTML = `${r.pages}쪽` + (r.missing.length ? `<br><span class="ed-hint bad">⚠ 빠진 곡: ${r.missing.map(esc).join(", ")}</span>` : "");
-      $("result").hidden = false;
+      $("result").hidden = false; $("r-print").href = "print.html?date=" + $("date").value;
       $("prog").textContent = "드라이브 콘티PDF 폴더에 저장 중…";
       try { const saved = await callGas("saveConti", { date, base64: r.base64 }); $("r-drive").href = saved.url; $("r-drive").hidden = false; $("prog").textContent = "✔ 드라이브에 저장했습니다"; }
       catch (e) { $("prog").textContent = "드라이브 저장은 못 했습니다 (" + e.message + "). [내려받기]로 저장해 주세요."; }

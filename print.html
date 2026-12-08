@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>인쇄 · 예배 스튜디오</title>
+<link rel="icon" href="assets/icon.svg">
+<link rel="stylesheet" href="css/studio.css">
+</head>
+<body>
+<div class="gate" id="gate" hidden></div>
+<main class="page" id="app" hidden>
+  <div class="row">
+    <a class="btn" href="index.html">← 홈</a>
+    <h1 class="grow">🖨 인쇄</h1>
+    <label class="row">예배 날짜 <input type="date" id="date" style="width:auto"></label>
+  </div>
+  <p class="card" id="how" style="line-height:1.7"></p>
+
+  <section class="card" data-kind="bulletin">
+    <h2>📰 주보</h2>
+    <div class="row">
+      <label class="row">쪽 <input type="text" class="pages" placeholder="전체" style="width:110px" title="비우면 전체. 예) 1-2 또는 1,3"></label>
+      <label class="row">부수 <input type="number" class="copies" min="1" max="300" value="1" style="width:80px" inputmode="numeric"></label>
+      <span class="grow"></span>
+      <button class="btn" data-act="open">📄 미리 보기</button>
+      <button class="btn primary" data-act="print">🖨 인쇄</button>
+    </div>
+    <p class="prog"></p>
+  </section>
+
+  <section class="card" data-kind="conti">
+    <h2>🎼 콘티</h2>
+    <div class="row">
+      <label class="row">쪽 <input type="text" class="pages" placeholder="전체" style="width:110px"></label>
+      <label class="row">부수 <input type="number" class="copies" min="1" max="300" value="1" style="width:80px" inputmode="numeric"></label>
+      <span class="grow"></span>
+      <button class="btn" data-act="open">📄 미리 보기</button>
+      <button class="btn primary" data-act="print">🖨 인쇄</button>
+    </div>
+    <p class="prog"></p>
+  </section>
+  <p class="err" id="err"></p>
+</main>
+
+<script type="module">
+import { requireAdmin } from "./js/firebase.js";
+import { upcomingSunday } from "./js/deck.js";
+import { fetchPdf, printSource, openSource, buildPrintPdf, sharePrintFile, IS_IOS, IS_ANDROID } from "./js/printkit.js";
+
+const $ = (id) => document.getElementById(id);
+
+requireAdmin($("gate"), () => {
+  $("app").hidden = false;
+  $("date").value = new URLSearchParams(location.search).get("date") || upcomingSunday();
+  $("how").innerHTML = IS_IOS
+    ? "📱 <b>아이폰·아이패드</b>: [🖨 인쇄]를 누르면 PDF 파일이 만들어지고 <b>공유</b> 창이 뜹니다. 아래로 내려 <b>프린트</b>를 누르세요. (프린터가 <b>AirPrint</b>를 지원해야 합니다)"
+    : IS_ANDROID
+    ? "📱 <b>안드로이드</b>: [🖨 인쇄]를 누르면 PDF 파일이 받아집니다. 열어서 오른쪽 위 <b>⋮ → 인쇄</b>를 누르세요. 프린터가 안 보이면 Play 스토어에서 <b>Mopria Print Service</b>를 설치하세요."
+    : "🖥 <b>PC</b>: [🖨 인쇄]를 누르면 인쇄 창이 뜹니다. 용지 크기는 주보 쪽 크기에 맞춰 정해집니다. 양면 인쇄는 인쇄 창의 <b>양면</b> 설정에서 고르세요.";
+
+  // 쪽·부수는 이 기기에 기억
+  document.querySelectorAll("[data-kind]").forEach((box) => {
+    const k = "wsl:print:" + box.dataset.kind;
+    try { const v = JSON.parse(localStorage.getItem(k) || "{}"); if (v.pages) box.querySelector(".pages").value = v.pages; if (v.copies) box.querySelector(".copies").value = v.copies; } catch (e) {}
+    box.addEventListener("change", () => { try { localStorage.setItem(k, JSON.stringify({ pages: box.querySelector(".pages").value, copies: box.querySelector(".copies").value })); } catch (e) {} });
+  });
+
+  // 폰은 [인쇄]를 누른 그 순간에 공유 창을 열어야 해서, 날짜가 바뀌면 PDF를 미리 받아 둠
+  const ready = {};
+  async function prefetch() {
+    if (!IS_IOS && !IS_ANDROID) return;
+    for (const kind of ["bulletin", "conti"]) {
+      const box = document.querySelector(`[data-kind="${kind}"]`), prog = box.querySelector(".prog");
+      prog.textContent = "PDF 미리 받는 중…";
+      ready[kind] = fetchPdf({ kind, date: $("date").value }).then((r) => { prog.textContent = "✔ 준비됨"; return r; }, (e) => { prog.textContent = e.message; throw e; });
+      ready[kind].catch(() => {});
+    }
+  }
+  $("date").onchange = () => { history.replaceState(null, "", "?date=" + $("date").value); prefetch(); };
+  prefetch();
+
+  document.querySelectorAll("[data-kind]").forEach((box) => box.addEventListener("click", async (e) => {
+    const b = e.target.closest("button[data-act]"); if (!b) return;
+    const kind = box.dataset.kind, date = $("date").value, prog = box.querySelector(".prog");
+    const pages = box.querySelector(".pages").value, copies = Math.max(1, +box.querySelector(".copies").value || 1);
+    $("err").textContent = "";
+    try {
+      if (b.dataset.act === "open") { prog.textContent = "여는 중…"; await openSource({ kind, date }); prog.textContent = ""; return; }
+      if (IS_IOS || IS_ANDROID) {
+        // 폰: 원본 크기 PDF (고른 쪽 × 부수)를 먼저 만들고 → [📤 인쇄하기]를 누른 순간 공유 → 프린트
+        // (아이폰은 '누른 그 순간'에만 공유 창을 열 수 있어서 두 번 누름)
+        prog.textContent = "PDF 만드는 중…";
+        const src = await (ready[kind] || fetchPdf({ kind, date }));
+        const r = await buildPrintPdf(src.bytes, pages, copies);
+        const file = new File([r.bytes], `${date} ${kind === "bulletin" ? "주보" : "콘티"}.pdf`, { type: "application/pdf" });
+        prog.innerHTML = `${r.total}쪽 준비됨 → <button class="btn primary" type="button">📤 인쇄하기</button>`;
+        prog.querySelector("button").onclick = async () => {
+          const how = await sharePrintFile(file);
+          prog.textContent = how === "shared" ? "✔ 보냈습니다" : how === "cancel" ? "" : (IS_IOS ? "PDF가 열리면 공유(□↑) → 프린트" : "✔ PDF를 받았습니다. 열어서 ⋮ → 인쇄");
+        };
+      } else {
+        const r = await printSource({ kind, date }, { pages, copies, oneJob: true, onStep: (t) => { prog.textContent = t; } });
+        prog.textContent = `✔ ${r.pages}쪽 × ${copies}부 인쇄 창을 열었습니다`;
+      }
+    } catch (er) { prog.textContent = ""; $("err").textContent = er.message; }
+  }));
+});
+</script>
+</body>
+</html>

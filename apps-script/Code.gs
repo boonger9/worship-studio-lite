@@ -14,7 +14,7 @@
  *   ※ 비밀값은 예배 스튜디오가 처음 연결할 때 저절로 정해 이 스크립트에 저장합니다.
  *      다시 연결하려면 Apps Script → 프로젝트 설정 → 스크립트 속성에서 STUDIO_SECRET을 지우세요.
  */
-const VERSION = '2026-12-09b';
+const VERSION = '2026-12-09c';
 const ROOT_NAME = '예배스튜디오';
 const FOLDERS = ['찬송가악보', '찬송가PPT', '복음송가악보', '성시교독', '주보틀', '주보PDF', '콘티PDF'];
 const MAX_BYTES = 30 * 1024 * 1024;
@@ -37,7 +37,7 @@ function doPost(e) {
     }
     if (!saved || req.secret !== saved) return json_({ ok: false, error: '인증 실패: 예배 스튜디오 홈에서 [드라이브 연결]을 다시 해 주세요.' });
     const handlers = { health: health_, setup: setup_, list: list_, file: file_, saveConti: saveConti_,
-      bulletinFiles: bulletinFiles_, bulletinFields: bulletinFields_, docParagraphs: docParagraphs_, markTemplate: markTemplate_, makeBulletin: makeBulletin_ };
+      bulletinFiles: bulletinFiles_, bulletinFields: bulletinFields_, docParagraphs: docParagraphs_, markTemplate: markTemplate_, makeBulletin: makeBulletin_, pdf: pdf_ };
     const h = handlers[req.action];
     if (!h) return json_({ ok: false, error: '알 수 없는 요청: ' + req.action });
     return json_(h(req));
@@ -250,6 +250,20 @@ function saveConti_(req) {
   while (old.hasNext()) old.next().setTrashed(true);
   const file = folder.createFile(blob);
   return { ok: true, name: name, url: file.getUrl() };
+}
+
+/** 인쇄용: 주보PDF·콘티PDF 폴더의 그 날짜 PDF를 base64로 */
+function pdf_(req) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(req.date || '')) throw new Error('날짜 형식이 잘못되었습니다');
+  const root = root_(); if (!root) throw new Error('예배스튜디오 폴더가 없습니다');
+  const kinds = { bulletin: ['주보PDF', ' 주보.pdf', '주보'], conti: ['콘티PDF', ' 콘티.pdf', '콘티'] };
+  const k = kinds[req.kind]; if (!k) throw new Error('알 수 없는 종류: ' + req.kind);
+  const folder = sub_(root, k[0], false);
+  const it = folder ? folder.getFilesByName(req.date + k[1]) : null;
+  if (!it || !it.hasNext()) throw new Error(req.date + ' ' + k[2] + ' PDF가 아직 없습니다. 먼저 ' + k[2] + ' 화면에서 만들어 주세요.');
+  const f = it.next(), bytes = f.getBlob().getBytes();
+  if (bytes.length > MAX_BYTES) throw new Error('PDF가 30MB를 넘습니다');
+  return { ok: true, name: f.getName(), url: f.getUrl(), base64: Utilities.base64Encode(bytes) };
 }
 
 function walk_(folder, fn) {
