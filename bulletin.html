@@ -1,0 +1,176 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>주보 · 예배 스튜디오</title>
+<link rel="icon" href="assets/icon.svg">
+<link rel="stylesheet" href="css/studio.css">
+</head>
+<body>
+<div class="gate" id="gate" hidden></div>
+<main class="page" id="app" hidden>
+  <div class="row">
+    <a class="btn" href="index.html">← 홈</a>
+    <h1 class="grow">📰 주보</h1>
+    <label class="row">예배 날짜 <input type="date" id="date" style="width:auto"></label>
+  </div>
+
+  <section class="card">
+    <h2>① 주보 틀</h2>
+    <p class="muted">드라이브 <b>예배스튜디오/주보틀</b> 폴더에 교회가 지금 쓰는 주보(구글 문서나 워드)를 넣어 두세요. 한글(hwp) 파일은 구글 문서로 바꿔서 넣어 주세요.</p>
+    <div class="row"><select id="tpl" class="grow" style="flex:1"></select><button class="btn" id="tpl-reload">↻ 다시 읽기</button><a class="btn" id="tpl-open" target="_blank" rel="noopener" hidden>📄 문서 열기</a></div>
+    <p id="tpl-info" class="muted"></p>
+  </section>
+
+  <section class="card" id="helper" hidden>
+    <h2>✏ 매주 바뀌는 자리 표시하기 (처음 한 번)</h2>
+    <p>이 틀에는 아직 <b>{{ }} 표시</b>가 없습니다. 둘 중 편한 방법으로 한 번만 해 주세요.</p>
+    <details open>
+      <summary><b>방법 1. 도우미에게 맡기기 (추천)</b> — 지난주 주보와 이번 주 주보를 비교해 바뀐 곳을 찾아 줍니다</summary>
+      <p class="muted">주보틀 폴더에 <b>두 주 치 주보</b>를 넣고 아래에서 고르세요.</p>
+      <div class="row"><label class="row">지난주 <select id="h-prev"></select></label><label class="row">이번 주 <select id="h-cur"></select></label><button class="btn primary" id="h-diff">바뀐 곳 찾기</button></div>
+      <div id="h-list"></div>
+      <div class="row" id="h-act" hidden><button class="btn primary big" id="h-make">이 표시로 틀 만들기</button><span class="muted">이번 주 주보를 복사해 <b>주보틀 (표시됨)</b> 문서를 새로 만듭니다. 원래 파일은 그대로 둡니다.</span></div>
+    </details>
+    <details>
+      <summary><b>방법 2. 직접 표시하기</b></summary>
+      <p style="line-height:1.8">[📄 문서 열기]로 주보를 열고, 매주 바뀌는 글자를 지우고 그 자리에 <code>{{이름}}</code>을 적으세요. 예) <code>{{날짜}}</code> <code>{{호수}}</code> <code>{{설교제목}}</code> <code>{{본문}}</code> <code>{{설교자}}</code> <code>{{대표기도}}</code> <code>{{찬송1}}</code> <code>{{찬송2}}</code> <code>{{성시교독}}</code> <code>{{광고}}</code><br>
+      이 이름들은 예배 준비에 넣은 내용으로 <b>저절로 채워집니다</b>. 다른 이름도 마음대로 만들 수 있고, 그런 칸은 지난주 값을 이어 씁니다. 다 하고 [↻ 다시 읽기].</p>
+    </details>
+  </section>
+
+  <section class="card" id="fill" hidden>
+    <h2>② 이번 주 내용</h2>
+    <p class="muted">예배 준비 내용과 지난주 주보로 미리 채웠습니다. 고칠 곳만 고치세요.</p>
+    <div id="fields" style="display:grid;gap:10px"></div>
+    <div class="row"><button class="btn primary big" id="make">📰 주보 만들기</button><span class="prog" id="prog"></span></div>
+  </section>
+
+  <section class="card" id="result" hidden>
+    <h2>✔ 주보가 만들어졌습니다</h2>
+    <p class="muted">드라이브 <b>예배스튜디오/주보PDF</b> 폴더에 저장했습니다.</p>
+    <div class="row"><a class="btn primary" id="r-open" target="_blank" rel="noopener">📄 열기 · 인쇄</a><a class="btn" id="r-down">⬇ 내려받기</a><a class="btn" id="r-drive" target="_blank" rel="noopener">📂 드라이브에서 보기</a></div>
+  </section>
+  <p class="err" id="err"></p>
+</main>
+
+<script type="module">
+import { requireAdmin, rtdb, ref, get, set } from "./js/firebase.js";
+import { esc } from "./js/render.js";
+import { loadDeck, upcomingSunday } from "./js/deck.js";
+import { callGas } from "./js/drive.js";
+import { loadBulletin, saveBulletin, previousBulletin, autoValues, isLong, diffParagraphs, parseDate } from "./js/bulletin.js";
+
+const $ = (id) => document.getElementById(id);
+const err = (e) => { $("err").textContent = e ? (e.message || e) : ""; };
+
+requireAdmin($("gate"), async () => {
+  $("app").hidden = false;
+  $("date").value = new URLSearchParams(location.search).get("date") || upcomingSunday();
+  let files = [], tplId = "", fields = [], diffs = [];
+
+  async function loadFiles() {
+    err(); $("tpl-info").textContent = "주보틀 폴더 읽는 중…";
+    try { files = (await callGas("bulletinFiles")).files; } catch (e) { files = []; err(e); }
+    const saved = (await get(ref(rtdb, "private/bulletinTpl")).catch(() => null))?.val();
+    const opts = files.map((f) => `<option value="${esc(f.id)}">${esc(f.name)}</option>`).join("");
+    $("tpl").innerHTML = opts || `<option value="">(주보틀 폴더가 비어 있습니다)</option>`;
+    $("h-prev").innerHTML = opts; $("h-cur").innerHTML = opts;
+    if (files.length > 1) { $("h-cur").value = files[0].id; $("h-prev").value = files[1].id; }
+    tplId = files.some((f) => f.id === saved) ? saved : (files.find((f) => /표시/.test(f.name)) || files[0] || {}).id || "";
+    $("tpl").value = tplId;
+    await useTpl();
+  }
+
+  async function useTpl() {
+    const f = files.find((x) => x.id === tplId);
+    $("tpl-open").hidden = !f; if (f) $("tpl-open").href = f.url;
+    $("helper").hidden = $("fill").hidden = true;
+    if (!f) { $("tpl-info").textContent = ""; return; }
+    $("tpl-info").textContent = "표시 읽는 중…";
+    try { fields = (await callGas("bulletinFields", { id: tplId })).fields; } catch (e) { fields = []; err(e); }
+    $("tpl-info").innerHTML = fields.length ? `✔ 표시 ${fields.length}개: ${fields.map((n) => `<code>{{${esc(n)}}}</code>`).join(" ")}` : "⚠ 이 문서에는 {{ }} 표시가 없습니다.";
+    $("helper").hidden = fields.length > 0;
+    if (fields.length) await fillForm();
+  }
+
+  async function fillForm() {
+    const date = $("date").value;
+    const [deck, mine, prev] = await Promise.all([loadDeck(date).catch(() => null), loadBulletin(date), previousBulletin(date)]);
+    const items = deck ? (Array.isArray(deck.items) ? deck.items : Object.values(deck.items || {})) : [];
+    const auto = autoValues(fields, { date, items, prev });
+    const savedMap = new Map((mine && mine.values) || []);
+    $("fields").innerHTML = fields.map((n) => {
+      const v = savedMap.has(n) ? savedMap.get(n) : auto[n];
+      return `<label class="f">${esc(n)}${isLong(n) || /\n/.test(v) ? `<textarea data-f="${esc(n)}">${esc(v)}</textarea>` : `<input type="text" data-f="${esc(n)}" value="${esc(v)}">`}</label>`;
+    }).join("");
+    $("fill").hidden = false;
+    $("result").hidden = !(mine && mine.pdfUrl);
+    if (mine && mine.pdfUrl) { $("r-drive").href = mine.pdfUrl; $("r-open").href = mine.pdfUrl; $("r-down").removeAttribute("href"); }
+  }
+
+  $("tpl").onchange = async () => { tplId = $("tpl").value; await set(ref(rtdb, "private/bulletinTpl"), tplId).catch(() => {}); useTpl(); };
+  $("tpl-reload").onclick = loadFiles;
+  $("date").onchange = () => { history.replaceState(null, "", "?date=" + $("date").value); if (fields.length) fillForm(); };
+
+  // 표시 도우미
+  $("h-diff").onclick = async () => {
+    err(); $("h-list").innerHTML = `<p class="prog">두 주보를 읽는 중…</p>`;
+    if ($("h-prev").value === $("h-cur").value) { $("h-list").innerHTML = ""; return err("지난주와 이번 주에 서로 다른 파일을 골라 주세요."); }
+    try {
+      const [a, b] = await Promise.all([callGas("docParagraphs", { id: $("h-prev").value }), callGas("docParagraphs", { id: $("h-cur").value })]);
+      diffs = diffParagraphs(a.paragraphs, b.paragraphs);
+      $("h-list").innerHTML = diffs.length ? `<p>바뀐 곳 <b>${diffs.length}</b>군데를 찾았습니다. 표시할 곳만 체크하고, 이름을 알아보기 쉽게 고쳐 주세요.</p>
+        <table style="width:100%;border-collapse:collapse;font-size:14px"><tr><th></th><th align="left">지난주</th><th align="left">이번 주 (이 자리를 표시)</th><th align="left">이름</th></tr>
+        ${diffs.map((d, i) => `<tr style="border-top:1px solid var(--line)"><td><input type="checkbox" data-c="${i}" checked></td>
+          <td class="muted">${esc(d.before)}</td><td><b>${esc(d.find)}</b><div class="muted" style="font-size:12px">${esc(d.context.slice(0, 80))}</div></td>
+          <td><input type="text" data-n="${i}" value="${esc(d.name)}" style="width:120px"></td></tr>`).join("")}</table>`
+        : `<p>바뀐 곳을 찾지 못했습니다. 두 파일이 같은 주보인지 확인해 주세요.</p>`;
+      $("h-act").hidden = !diffs.length;
+    } catch (e) { $("h-list").innerHTML = ""; err(e); }
+  };
+  $("h-make").onclick = async () => {
+    const marks = diffs.map((d, i) => ({ p: d.p, find: d.find, name: (document.querySelector(`[data-n="${i}"]`).value || d.name).trim(), on: document.querySelector(`[data-c="${i}"]`).checked }))
+      .filter((m) => m.on && m.name).map(({ on, ...m }) => m);
+    if (!marks.length) return err("표시할 곳을 하나 이상 골라 주세요.");
+    err(); $("h-make").disabled = true; $("h-make").textContent = "만드는 중…";
+    try {
+      const r = await callGas("markTemplate", { id: $("h-cur").value, marks });
+      await set(ref(rtdb, "private/bulletinTpl"), r.id).catch(() => {});
+      // 이번 주 주보의 값은 그 날짜 주보로 기억 → 다음 주에 호수·고정 값을 이어 씀
+      const dm = marks.find((m) => m.name === "날짜"), seedDate = dm && parseDate(dm.find);
+      if (seedDate && !(await loadBulletin(seedDate))) {
+        const vals = []; marks.forEach((m) => { if (!vals.some((v) => v[0] === m.name)) vals.push([m.name, m.find]); });
+        await saveBulletin(seedDate, { tplId: r.id, values: vals }).catch(() => {});
+      }
+      await loadFiles();
+    } catch (e) { err(e); }
+    finally { $("h-make").disabled = false; $("h-make").textContent = "이 표시로 틀 만들기"; }
+  };
+
+  // 주보 만들기
+  $("make").onclick = async () => {
+    err(); $("make").disabled = true; $("result").hidden = true;
+    $("prog").textContent = "주보 만드는 중… (10~30초)";
+    const date = $("date").value;
+    const values = [...document.querySelectorAll("[data-f]")].map((el) => [el.dataset.f, el.value]);
+    try {
+      const r = await callGas("makeBulletin", { id: tplId, date, values });
+      await saveBulletin(date, { tplId, values, pdfUrl: r.url });
+      if (r.base64) {
+        const blob = new Blob([Uint8Array.from(atob(r.base64), (c) => c.charCodeAt(0))], { type: "application/pdf" });
+        const url = URL.createObjectURL(blob);
+        $("r-open").href = url; $("r-down").href = url; $("r-down").download = r.name;
+      } else { $("r-open").href = r.url; }
+      $("r-drive").href = r.url;
+      $("result").hidden = false; $("prog").textContent = "";
+    } catch (e) { err(e); $("prog").textContent = ""; }
+    finally { $("make").disabled = false; }
+  };
+
+  loadFiles();
+});
+</script>
+</body>
+</html>
