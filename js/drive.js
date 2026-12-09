@@ -2,6 +2,13 @@
 // 연결 정보(웹 앱 주소·비밀값)는 Realtime Database private/backend 에 저장 (관리자만 읽고 씀)
 import { rtdb, ref, get, set } from "./firebase.js";
 
+/** 저장소 파일의 '글자만 보이는' 진짜 주소 (폰에서도 눌러 열고 Ctrl+A → Ctrl+C 하기 쉬움).
+ *  아이디.github.io/저장소이름/ 에서 열었을 때만 raw.githubusercontent.com 주소, 아니면 이 사이트의 파일 */
+export function rawLink(path) {
+  const m = location.hostname.match(/^([\w-]+)\.github\.io$/i), repo = location.pathname.split("/").filter(Boolean)[0];
+  return m && repo && !/\.html$/.test(repo) ? `https://raw.githubusercontent.com/${m[1]}/${repo}/main/${path}` : new URL(path, location.href).href;
+}
+
 let cfgCache = null;
 export async function loadBackend() {
   if (cfgCache) return cfgCache;
@@ -20,7 +27,11 @@ async function post(url, body) {
   if (!res.ok) throw new Error("Apps Script 응답 오류: HTTP " + res.status);
   let data;
   try { data = await res.json(); } catch (e) { throw new Error("Apps Script 응답을 읽지 못했습니다. 배포할 때 '액세스 권한: 모든 사용자'로 했는지 확인해 주세요."); }
-  if (!data.ok) throw new Error(data.error || "알 수 없는 오류");
+  if (!data.ok) {
+    // 옛 버전 Apps Script가 모르는 요청 → 새 버전 배포가 필요하다고 알려 줌
+    if (/^알 수 없는 요청/.test(data.error || "")) throw new Error("드라이브 다리(Apps Script)가 옛 버전입니다. 🩺 설치 확인 → [Apps Script 복사] → Apps Script에 붙여 넣고 [배포] → [배포 관리] → ✏ → 버전: 새 버전 → [배포]를 해 주세요. ([새 배포]를 누르면 주소가 바뀌니 누르지 마세요)");
+    throw new Error(data.error || "알 수 없는 오류");
+  }
   return data;
 }
 
@@ -140,6 +151,7 @@ function drawScaled(src, w, h, maxW, kind) {
 export async function fileToImages(fileId, kind = "screen") {
   const maxW = kind === "print" ? 2000 : 1600;
   const f = await callGas("file", { id: fileId });
+  if (typeof f.base64 !== "string" || !f.base64) throw new Error("파일 내용을 받지 못했습니다. 화면을 새로 고친 뒤 다시 해 주세요.");
   if (/pdf/.test(f.mime)) {
     const lib = await loadPdfJs();
     const doc = await lib.getDocument({ data: b64bytes(f.base64) }).promise;

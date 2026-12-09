@@ -44,6 +44,7 @@
 </main>
 
 <script type="module">
+import { onDatePick } from "./js/dateinput.js";
 import { requireAdmin } from "./js/firebase.js";
 import { upcomingSunday } from "./js/deck.js";
 import { fetchPdf, printSource, openSource, buildPrintPdf, sharePrintFile, IS_IOS, IS_ANDROID } from "./js/printkit.js";
@@ -77,7 +78,7 @@ requireAdmin($("gate"), () => {
       ready[kind].catch(() => {});
     }
   }
-  $("date").onchange = () => { history.replaceState(null, "", "?date=" + $("date").value); prefetch(); };
+  onDatePick($("date"), () => { history.replaceState(null, "", "?date=" + $("date").value); prefetch(); });
   prefetch();
 
   document.querySelectorAll("[data-kind]").forEach((box) => box.addEventListener("click", async (e) => {
@@ -85,8 +86,12 @@ requireAdmin($("gate"), () => {
     const kind = box.dataset.kind, date = $("date").value, prog = box.querySelector(".prog");
     const pages = box.querySelector(".pages").value, copies = Math.max(1, +box.querySelector(".copies").value || 1);
     $("err").textContent = "";
+    if (box.dataset.busy) return;   // 준비하는 동안 두 번 눌러 인쇄가 두 개 생기지 않게
+    box.dataset.busy = "1";
+    const btns = [...box.querySelectorAll("button[data-act]")], label = b.textContent;
+    btns.forEach((x) => { x.disabled = true; }); b.textContent = "⏳ 준비하는 중…";
     try {
-      if (b.dataset.act === "open") { prog.textContent = "여는 중…"; await openSource({ kind, date }); prog.textContent = ""; return; }
+      if (b.dataset.act === "open") { prog.textContent = "여는 중…"; await openSource({ kind, date }, { onStep: (t) => { prog.textContent = t; } }); prog.textContent = ""; return; }
       if (IS_IOS || IS_ANDROID) {
         // 폰: 원본 크기 PDF (고른 쪽 × 부수)를 먼저 만들고 → [📤 인쇄하기]를 누른 순간 공유 → 프린트
         // (아이폰은 '누른 그 순간'에만 공유 창을 열 수 있어서 두 번 누름)
@@ -94,7 +99,8 @@ requireAdmin($("gate"), () => {
         const src = await (ready[kind] || fetchPdf({ kind, date }));
         const r = await buildPrintPdf(src.bytes, pages, copies);
         const file = new File([r.bytes], `${date} ${kind === "bulletin" ? "주보" : "콘티"}.pdf`, { type: "application/pdf" });
-        prog.innerHTML = `${r.total}쪽 준비됨 → <button class="btn primary" type="button">📤 인쇄하기</button>`;
+        prog.innerHTML = `${r.total}쪽 준비됨 → <button class="btn primary" type="button">📤 인쇄하기</button>`
+          + (r.total > 1 ? `<br><span class="muted">양면은 ${IS_IOS ? "프린트 화면 → <b>인쇄 옵션</b> → <b>양면</b>" : "인쇄 화면의 <b>양면</b>"}에서 고르세요. (양면이 되는 프린터는 미리 켜져 있습니다)</span>` : "");
         prog.querySelector("button").onclick = async () => {
           const how = await sharePrintFile(file);
           prog.textContent = how === "shared" ? "✔ 보냈습니다" : how === "cancel" ? "" : (IS_IOS ? "PDF가 열리면 공유(□↑) → 프린트" : "✔ PDF를 받았습니다. 열어서 ⋮ → 인쇄");
@@ -104,6 +110,7 @@ requireAdmin($("gate"), () => {
         prog.textContent = `✔ ${r.pages}쪽 × ${copies}부 인쇄 창을 열었습니다`;
       }
     } catch (er) { prog.textContent = ""; $("err").textContent = er.message; }
+    finally { delete box.dataset.busy; btns.forEach((x) => { x.disabled = false; }); b.textContent = label; }
   }));
 });
 </script>

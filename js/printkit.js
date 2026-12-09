@@ -9,6 +9,8 @@ import { callGas } from "./drive.js";
  *  { kind: "conti", date }    — 콘티PDF/날짜 콘티.pdf */
 export async function fetchPdf(source) {
   const r = await callGas("pdf", source);
+  // 새 버전을 올린 직후 화면과 Apps Script 버전이 엇갈리면 응답 모양이 다를 수 있음
+  if (typeof r.base64 !== "string" || !r.base64) throw new Error("PDF 내용을 받지 못했습니다. 화면을 새로 고친 뒤 다시 해 주세요.");
   const bin = atob(r.base64), bytes = new Uint8Array(bin.length);
   for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
   return { bytes, name: r.name || "", url: r.url || "" };
@@ -123,8 +125,14 @@ export async function printSource(source, { pages = "", copies = 1, oneJob = fal
   return { name, pages: images.length };
 }
 
-/** 원본 PDF를 새 탭에서 보기 (팝업 막힘을 피하려고 창을 먼저 열어 둠) */
-export async function openSource(source) {
+/** 원본 PDF 보기. PC는 새 탭, 폰은 지금 화면 위에 쪽 그림으로 (아이폰은 새 탭에 blob 주소를 넘기면 빈 화면이 되는 일이 있음) */
+export async function openSource(source, { onStep = () => {} } = {}) {
+  if (IS_PHONE) {
+    onStep("PDF 받는 중…");
+    const { bytes, name } = await fetchPdf(source);
+    await showViewer(bytes, { title: name, onStep });
+    return name;
+  }
   const win = window.open("", "_blank");
   try {
     const { bytes, name } = await fetchPdf(source);
@@ -132,6 +140,27 @@ export async function openSource(source) {
     if (win) win.location.href = url; else window.open(url, "_blank");
     return name;
   } catch (e) { if (win) win.close(); throw e; }
+}
+
+/** PDF를 지금 화면 위에 쪽 그림으로 겹쳐 보여 줌 + [✕ 닫기] */
+export async function showViewer(bytes, { title = "", onStep = () => {} } = {}) {
+  const { images } = await renderPages(bytes, "", (k, n) => onStep(`쪽을 그리는 중… ${k}/${n}`));
+  onStep("");
+  document.getElementById("pk-viewer")?.remove();
+  const box = document.createElement("div");
+  box.id = "pk-viewer";
+  box.setAttribute("role", "dialog");
+  box.style.cssText = "position:fixed;inset:0;z-index:200;background:rgba(20,24,33,.96);overflow:auto;-webkit-overflow-scrolling:touch;padding:0 10px 30px";
+  box.innerHTML = `<div style="position:sticky;top:0;display:flex;gap:8px;align-items:center;padding:10px 0;background:rgba(20,24,33,.96);color:#fff">
+      <b style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${String(title).replace(/[<>&"]/g, "")} · ${images.length}쪽</b>
+      <button type="button" class="btn" data-close>✕ 닫기</button></div>
+    ${images.map((im, i) => `<img src="${im.url}" alt="${i + 1}쪽" style="display:block;width:100%;max-width:900px;margin:0 auto 12px;background:#fff;border-radius:4px">`).join("")}`;
+  const close = () => { box.remove(); images.forEach((im) => URL.revokeObjectURL(im.url)); document.removeEventListener("keydown", esc); };
+  const esc = (e) => { if (e.key === "Escape") close(); };
+  box.querySelector("[data-close]").onclick = close;
+  document.addEventListener("keydown", esc);
+  document.body.appendChild(box);
+  return close;
 }
 
 /* ---------- 폰(특히 아이폰)용: 진짜 PDF 파일을 만들어 휴대폰의 '프린트'로 ----------
@@ -154,7 +183,7 @@ function loadPdfLib() {
 }
 /** 원본 PDF에서 고른 쪽만, 부수만큼 이어 붙인 새 PDF (글자·그림은 원본 그대로, 홀수 쪽이면 양면 인쇄용 빈 쪽) */
 export async function buildPrintPdf(bytes, pagesSpec, copies = 1) {
-  const { PDFDocument } = await loadPdfLib();
+  const PDFLib = await loadPdfLib(), { PDFDocument } = PDFLib;
   const src = await PDFDocument.load(bytes, { ignoreEncryption: true });
   const pages = parsePages(pagesSpec, src.getPageCount()).map((p) => p - 1);
   const out = await PDFDocument.create();
@@ -167,6 +196,8 @@ export async function buildPrintPdf(bytes, pagesSpec, copies = 1) {
       out.addPage([width, height]);
     }
   }
+  // 양면 기본 표시: 이 PDF를 읽는 프린트 화면에서 양면(긴 쪽 넘김)이 미리 켜짐 (프린터가 양면을 지원할 때)
+  if (out.getPageCount() > 1) { try { out.catalog.getOrCreateViewerPreferences().setDuplex(PDFLib.Duplex.DuplexFlipLongEdge); } catch (e) {} }
   return { bytes: await out.save(), pages: pages.length, total: out.getPageCount() };
 }
 /** 원본 → 인쇄용 PDF 파일 (File) */

@@ -14,7 +14,7 @@
  *   ※ 비밀값은 예배 스튜디오가 처음 연결할 때 저절로 정해 이 스크립트에 저장합니다.
  *      다시 연결하려면 Apps Script → 프로젝트 설정 → 스크립트 속성에서 STUDIO_SECRET을 지우세요.
  */
-const VERSION = '2026-12-09c';
+const VERSION = '2026-12-09d';
 const ROOT_NAME = '예배스튜디오';
 const FOLDERS = ['찬송가악보', '찬송가PPT', '복음송가악보', '성시교독', '주보틀', '주보PDF', '콘티PDF'];
 const MAX_BYTES = 30 * 1024 * 1024;
@@ -96,7 +96,7 @@ function file_(req) {
   const f = DriveApp.getFileById(req.id);
   if (!root || !inside_(f, root.getId())) throw new Error('예배스튜디오 폴더 밖의 파일은 읽을 수 없습니다');
   let blob, mime = f.getMimeType();
-  if (mime === MimeType.GOOGLE_SLIDES) blob = f.getAs(MimeType.PDF);
+  if (mime === MimeType.GOOGLE_SLIDES) blob = slidesToPdf_(f);
   else if (/presentation|powerpoint/.test(mime)) blob = pptToPdf_(f);
   else blob = f.getBlob();
   const bytes = blob.getBytes();
@@ -107,8 +107,89 @@ function file_(req) {
 /** pptx → (잠깐 구글 슬라이드로 복사) → PDF → 복사본은 휴지통으로 */
 function pptToPdf_(f) {
   const tmp = convertCopy_(f, 'application/vnd.google-apps.presentation', '(임시) ' + f.getName(), null);
-  try { return tmp.getAs(MimeType.PDF); }
+  try { fixSlidesFonts_(tmp.getId()); return tmp.getAs(MimeType.PDF); }
   finally { tmp.setTrashed(true); }
+}
+/** 구글 슬라이드 → (임시 사본에서 한글 글꼴만 고침) → PDF. 원본은 건드리지 않음 */
+function slidesToPdf_(f) {
+  const tmp = f.makeCopy('(임시) ' + f.getName());
+  try { fixSlidesFonts_(tmp.getId()); return tmp.getAs(MimeType.PDF); }
+  finally { tmp.setTrashed(true); }
+}
+
+/* ---------- 한글 글꼴 고치기 (PDF로 바꾸기 직전, 임시 사본에서만) ----------
+ * 구글 서버가 PDF를 만들 때, 한글이 없는 글꼴(Arial·기본 글꼴)이나 구글에 없는 글꼴(맑은 고딕·함초롬 등)의 한글은
+ * 굴림 등으로 바뀌어 굵은 글씨가 사라지고 줄이 밀려 쪽 수가 늘어남 → 그런 글자만 Noto Sans KR(명조 계열은 Noto Serif KR)로.
+ * 교회가 일부러 고른 구글 한글 글꼴(나눔·Noto·고운 등)은 그대로 둠. */
+const KO_OK = /^(Noto Sans KR|Noto Serif KR|Nanum|Gothic A1|IBM Plex Sans KR|Gowun|Song Myung|Black Han Sans|Do Hyeon|Jua|Sunflower|Gaegu|Hi Melody|Yeon Sung|Stylish|Dongle|Gamja Flower|Poor Story|Cute Font|Single Day|East Sea Dokdo|Kirang Haerang|Gugi|Dokdo|Hahmlet|Orbit|Black And White Picture)/i;
+const SERIFISH = /명조|바탕|궁서|Batang|Myeongjo|Gungsuh|Serif|Times|Georgia|Garamond|Cambria/i;
+const HANGUL = /[\u3131-\u318E\uAC00-\uD7A3]/;
+function koFont_(font) { return SERIFISH.test(font || '') ? 'Noto Serif KR' : 'Noto Sans KR'; }
+
+function fixDocFonts_(el) {
+  const T = DocumentApp.ElementType;
+  if (el.getType() === T.TEXT) {
+    const tx = el.asText(), text = tx.getText();
+    if (!HANGUL.test(text)) return;
+    const idx = tx.getTextAttributeIndices();
+    for (let i = 0; i < idx.length; i++) {
+      const a = idx[i], b = (i + 1 < idx.length ? idx[i + 1] : text.length) - 1;
+      if (b < a || !HANGUL.test(text.substring(a, b + 1))) continue;
+      const f = tx.getFontFamily(a);
+      if (f && KO_OK.test(f)) continue;
+      // 한글 글자 묶음만 바꿈 (같은 줄의 영어·숫자는 원래 글꼴 그대로)
+      const seg = text.substring(a, b + 1), re = /[\u3131-\u318E\uAC00-\uD7A3](?:[\s\u3131-\u318E\uAC00-\uD7A3]*[\u3131-\u318E\uAC00-\uD7A3])?/g;
+      let m; while ((m = re.exec(seg))) tx.setFontFamily(a + m.index, a + m.index + m[0].length - 1, koFont_(f));
+    }
+    return;
+  }
+  if (typeof el.getNumChildren === 'function') for (let i = 0; i < el.getNumChildren(); i++) fixDocFonts_(el.getChild(i));
+}
+/** 문서 끝의 빈 줄 지우기 (끝에 빈 쪽이 하나 더 나오는 것 막기). 마지막 한 줄은 문서 규칙상 남김 */
+function trimTrailingEmpty_(body) {
+  const T = DocumentApp.ElementType;
+  const empty = function (el) {
+    if (el.getType() !== T.PARAGRAPH) return false;
+    const p = el.asParagraph();
+    if (p.getText().replace(/\s/g, '') !== '') return false;
+    for (let i = 0; i < p.getNumChildren(); i++) if (p.getChild(i).getType() !== T.TEXT) return false;   // 그림·쪽 나눔은 남김
+    return true;
+  };
+  for (let guard = 0; guard < 200; guard++) {
+    const n = body.getNumChildren(); if (n < 2) return;
+    if (!empty(body.getChild(n - 1)) || !empty(body.getChild(n - 2))) return;
+    try { body.getChild(n - 2).removeFromParent(); } catch (e) { return; }
+  }
+}
+function fixSlidesFonts_(presId) {
+  try {
+    const p = SlidesApp.openById(presId);
+    p.getSlides().forEach(function (sl) { sl.getPageElements().forEach(fixSlideEl_); });
+    p.saveAndClose();
+  } catch (e) { /* 글꼴을 못 고쳐도 PDF는 만듦 */ }
+}
+function fixSlideEl_(pe) {
+  const T = SlidesApp.PageElementType, t = pe.getPageElementType();
+  try {
+    if (t === T.SHAPE) fixRuns_(pe.asShape().getText());
+    else if (t === T.GROUP) pe.asGroup().getChildren().forEach(fixSlideEl_);
+    else if (t === T.TABLE) {
+      const tb = pe.asTable();
+      for (let r = 0; r < tb.getNumRows(); r++) for (let c = 0; c < tb.getNumColumns(); c++) {
+        try { fixRuns_(tb.getCell(r, c).getText()); } catch (e) {}
+      }
+    }
+  } catch (e) {}
+}
+function fixRuns_(tr) {
+  tr.getRuns().forEach(function (run) {
+    const str = run.asString();
+    if (!HANGUL.test(str)) return;
+    const f = run.getTextStyle().getFontFamily();
+    if (f && KO_OK.test(f)) return;
+    const re = /[\u3131-\u318E\uAC00-\uD7A3](?:[\s\u3131-\u318E\uAC00-\uD7A3]*[\u3131-\u318E\uAC00-\uD7A3])?/g;
+    let m; while ((m = re.exec(str))) run.getRange(m.index, m.index + m[0].length).getTextStyle().setFontFamily(koFont_(f));
+  });
 }
 
 /** 파일을 구글 문서/슬라이드로 바꾼 복사본 만들기 (워드·PPT → 구글 형식). folder가 있으면 그 안에 */
@@ -228,13 +309,18 @@ function makeBulletin_(req) {
       sections.forEach(function (s) { s.replaceText(re, val); });
     });
     sections.forEach(function (s) { s.replaceText('\\{\\{[^{}]{1,30}\\}\\}', ''); });   // 채우지 않은 표시는 비움
+    // PDF로 바꾸기 전에 (이 임시 사본에서만) 한글 글꼴 고치기 · 끝 빈 줄 지우기. 실패해도 PDF는 만듦
+    try { sections.forEach(fixDocFonts_); } catch (e) {}
+    try { trimTrailingEmpty_(doc.getBody()); } catch (e) {}
+    let warn = '';
+    try { if (doc.getTabs && doc.getTabs().length > 1) warn = '주보 틀이 탭이 여러 개인 문서입니다. 표시는 첫 탭에만 채워지고, PDF에는 모든 탭이 들어갑니다. 탭 하나짜리 문서로 만들어 주세요.'; } catch (e) {}
     doc.saveAndClose();
     const name = req.date + ' 주보.pdf';
     const pdf = copy.getAs(MimeType.PDF).setName(name);
     const old = out.getFilesByName(name); while (old.hasNext()) old.next().setTrashed(true);
     const file = out.createFile(pdf);
     const bytes = pdf.getBytes();
-    return { ok: true, name: name, url: file.getUrl(), id: file.getId(), base64: bytes.length < 20 * 1024 * 1024 ? Utilities.base64Encode(bytes) : '' };
+    return { ok: true, name: name, url: file.getUrl(), id: file.getId(), warn: warn, base64: bytes.length < 20 * 1024 * 1024 ? Utilities.base64Encode(bytes) : '' };
   } finally { copy.setTrashed(true); }
 }
 

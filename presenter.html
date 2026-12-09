@@ -35,6 +35,7 @@
 </div>
 
 <script type="module">
+import { onDatePick } from "./js/dateinput.js";
 import { requireAdmin } from "./js/firebase.js";
 import { mountStage, slideLabel, preloadSlides, esc } from "./js/render.js";
 import { watchChurch } from "./js/church.js";
@@ -62,10 +63,18 @@ requireAdmin($("gate"), () => {
     $("m-black").classList.toggle("on", s.mode === "black");
     $("m-logo").classList.toggle("on", s.mode === "logo");
     document.querySelectorAll("#list button").forEach((b) => b.classList.toggle("cur", +b.dataset.i === i));
-    const c = document.querySelector("#list button.cur"); if (c) c.scrollIntoView({ block: "nearest" });
+    const c = document.querySelector("#list button.cur"); if (c) scrollInside($("list"), c);
     preloadSlides(slides.slice(i, i + 4));
   }
 
+  // 지금 장이 보이게 목록 상자 안에서만 움직임 (scrollIntoView는 폰에서 화면 전체까지 끌어내림)
+  function scrollInside(box, el) {
+    const b = box.getBoundingClientRect(), r = el.getBoundingClientRect();
+    if (r.top < b.top) box.scrollTop -= b.top - r.top + 8;
+    else if (r.bottom > b.bottom) box.scrollTop += r.bottom - b.bottom + 8;
+    if (r.left < b.left) box.scrollLeft -= b.left - r.left + 8;
+    else if (r.right > b.right) box.scrollLeft += r.right - b.right + 8;
+  }
   function useDeck(id) {
     if (!validDeckId(id) || id === deckId) return;
     deckId = id; $("date").value = id; $("edit").href = "edit.html?date=" + id;
@@ -89,7 +98,7 @@ requireAdmin($("gate"), () => {
   const toggle = (m) => go({ deckId, mode: live.state.mode === m ? "slide" : m });
 
   // 다른 날짜를 고르면 그 예배를 송출 대상으로 바꿈 (처음 장부터)
-  $("date").onchange = () => { const id = $("date").value; if (validDeckId(id) && id !== live.state.deckId) { useDeck(id); go({ deckId: id, index: 0, mode: "slide" }); } };
+  onDatePick($("date"), () => { const id = $("date").value; if (validDeckId(id) && id !== live.state.deckId) { useDeck(id); go({ deckId: id, index: 0, mode: "slide" }); } });
   $("list").onclick = (e) => { const b = e.target.closest("button[data-i]"); if (b) go({ deckId, index: +b.dataset.i, mode: "slide" }); };
   $("prev").onclick = () => step(-1);
   $("nextbtn").onclick = () => step(1);

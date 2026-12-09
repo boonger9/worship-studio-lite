@@ -30,7 +30,7 @@
     <h2>✔ 콘티가 만들어졌습니다</h2>
     <p id="r-info"></p>
     <div class="row">
-      <a class="btn primary" id="r-open" target="_blank" rel="noopener">📄 열기 · 인쇄</a>
+      <a class="btn primary" id="r-open" target="_blank" rel="noopener">📄 PDF 보기</a>
       <a class="btn" id="r-down">⬇ 내려받기</a>
       <a class="btn" id="r-drive" target="_blank" rel="noopener" hidden>📂 드라이브에서 보기</a><a class="btn" id="r-print" href="print.html">🖨 인쇄하러 가기</a>
     </div>
@@ -39,6 +39,8 @@
 </main>
 
 <script type="module">
+import { showViewer, IS_PHONE } from "./js/printkit.js";
+import { onDatePick } from "./js/dateinput.js";
 import { requireAdmin } from "./js/firebase.js";
 import { esc } from "./js/render.js";
 import { loadDeck, upcomingSunday } from "./js/deck.js";
@@ -46,6 +48,14 @@ import { loadDriveIndex, callGas } from "./js/drive.js";
 import { songsFromItems, contiFiles, buildContiPdf } from "./js/conti.js";
 
 const $ = (id) => document.getElementById(id);
+// 폰: [📄 PDF 보기]는 새 탭 대신 이 화면 위에 쪽 그림으로 (아이폰에서 빈 화면이 되는 일을 막음)
+let viewBytes = null;
+document.addEventListener("click", async (e) => {
+  if (!IS_PHONE || !viewBytes || !e.target.closest("#r-open")) return;
+  e.preventDefault();
+  try { const b = viewBytes instanceof Blob ? new Uint8Array(await viewBytes.arrayBuffer()) : viewBytes; await showViewer(b, { title: "PDF" }); }
+  catch (er) { alert(er.message); }
+});
 
 requireAdmin($("gate"), async () => {
   $("app").hidden = false;
@@ -74,7 +84,7 @@ requireAdmin($("gate"), async () => {
   };
   $("add-hymn").onclick = () => { const no = +$("add-no").value; if (no > 0) { songs.push({ kind: "hymn", no, label: `찬송 ${no}장` }); $("add-no").value = ""; paint(); } };
   $("add-gospel").onclick = () => { const t = $("add-title").value.trim(); if (t) { songs.push({ kind: "gospel", title: t, label: `찬양 ${t}` }); $("add-title").value = ""; paint(); } };
-  $("date").onchange = () => { history.replaceState(null, "", "?date=" + $("date").value); load(); };
+  onDatePick($("date"), () => { history.replaceState(null, "", "?date=" + $("date").value); load(); });
 
   $("make").onclick = async () => {
     $("err").textContent = ""; $("result").hidden = true; $("make").disabled = true;
@@ -84,6 +94,7 @@ requireAdmin($("gate"), async () => {
       const r = await buildContiPdf({ date, songs, index, onProgress: (n, t, s) => { $("prog").textContent = `악보 모으는 중 ${n}/${t} · ${s.label}`; } });
       const url = URL.createObjectURL(new Blob([r.bytes], { type: "application/pdf" }));
       $("r-open").href = url; $("r-down").href = url; $("r-down").download = `${date} 콘티.pdf`;
+      viewBytes = r.bytes;
       $("r-info").innerHTML = `${r.pages}쪽` + (r.missing.length ? `<br><span class="ed-hint bad">⚠ 빠진 곡: ${r.missing.map(esc).join(", ")}</span>` : "");
       $("result").hidden = false; $("r-print").href = "print.html?date=" + $("date").value;
       $("prog").textContent = "드라이브 콘티PDF 폴더에 저장 중…";

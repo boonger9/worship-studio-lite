@@ -8,6 +8,7 @@ import {
 import {
   getDatabase, ref, onValue, get, set, update, remove, onDisconnect,
 } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-database.js";
+import { checkFresh } from "./fresh.js";
 
 /** firebase-config.js를 채웠는가? */
 export const configured = !!(firebaseConfig && firebaseConfig.apiKey && firebaseConfig.databaseURL);
@@ -79,7 +80,7 @@ export function requireAdmin(gateEl, onReady) {
   onAuthStateChanged(auth, async (user) => {
     if (user && await checkAdmin(user)) {
       gateEl.hidden = true;
-      if (!started) { started = true; onReady(user); }
+      if (!started) { started = true; onReady(user); checkFresh(); }
       return;
     }
     gateEl.hidden = false;

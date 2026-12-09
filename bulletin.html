@@ -50,12 +50,14 @@
   <section class="card" id="result" hidden>
     <h2>✔ 주보가 만들어졌습니다</h2>
     <p class="muted">드라이브 <b>예배스튜디오/주보PDF</b> 폴더에 저장했습니다.</p>
-    <div class="row"><a class="btn primary" id="r-open" target="_blank" rel="noopener">📄 열기 · 인쇄</a><a class="btn" id="r-down">⬇ 내려받기</a><a class="btn" id="r-drive" target="_blank" rel="noopener">📂 드라이브에서 보기</a><a class="btn" id="r-print" href="print.html">🖨 인쇄하러 가기</a></div>
+    <div class="row"><a class="btn primary" id="r-open" target="_blank" rel="noopener">📄 PDF 보기</a><a class="btn" id="r-down">⬇ 내려받기</a><a class="btn" id="r-drive" target="_blank" rel="noopener">📂 드라이브에서 보기</a><a class="btn" id="r-print" href="print.html">🖨 인쇄하러 가기</a></div>
   </section>
   <p class="err" id="err"></p>
 </main>
 
 <script type="module">
+import { showViewer, IS_PHONE } from "./js/printkit.js";
+import { onDatePick } from "./js/dateinput.js";
 import { requireAdmin, rtdb, ref, get, set } from "./js/firebase.js";
 import { esc } from "./js/render.js";
 import { loadDeck, upcomingSunday } from "./js/deck.js";
@@ -63,6 +65,14 @@ import { callGas } from "./js/drive.js";
 import { loadBulletin, saveBulletin, previousBulletin, autoValues, isLong, diffParagraphs, parseDate } from "./js/bulletin.js";
 
 const $ = (id) => document.getElementById(id);
+// 폰: [📄 PDF 보기]는 새 탭 대신 이 화면 위에 쪽 그림으로 (아이폰에서 빈 화면이 되는 일을 막음)
+let viewBytes = null;
+document.addEventListener("click", async (e) => {
+  if (!IS_PHONE || !viewBytes || !e.target.closest("#r-open")) return;
+  e.preventDefault();
+  try { const b = viewBytes instanceof Blob ? new Uint8Array(await viewBytes.arrayBuffer()) : viewBytes; await showViewer(b, { title: "PDF" }); }
+  catch (er) { alert(er.message); }
+});
 const err = (e) => { $("err").textContent = e ? (e.message || e) : ""; };
 
 requireAdmin($("gate"), async () => {
@@ -107,12 +117,12 @@ requireAdmin($("gate"), async () => {
     }).join("");
     $("fill").hidden = false;
     $("result").hidden = !(mine && mine.pdfUrl);
-    if (mine && mine.pdfUrl) { $("r-drive").href = mine.pdfUrl; $("r-open").href = mine.pdfUrl; $("r-down").removeAttribute("href"); }
+    if (mine && mine.pdfUrl) { $("r-drive").href = mine.pdfUrl; $("r-open").href = mine.pdfUrl; viewBytes = null; $("r-down").removeAttribute("href"); }
   }
 
   $("tpl").onchange = async () => { tplId = $("tpl").value; await set(ref(rtdb, "private/bulletinTpl"), tplId).catch(() => {}); useTpl(); };
   $("tpl-reload").onclick = loadFiles;
-  $("date").onchange = () => { history.replaceState(null, "", "?date=" + $("date").value); if (fields.length) fillForm(); };
+  onDatePick($("date"), () => { history.replaceState(null, "", "?date=" + $("date").value); if (fields.length) fillForm(); });
 
   // 표시 도우미
   $("h-diff").onclick = async () => {
@@ -162,9 +172,10 @@ requireAdmin($("gate"), async () => {
         const blob = new Blob([Uint8Array.from(atob(r.base64), (c) => c.charCodeAt(0))], { type: "application/pdf" });
         const url = URL.createObjectURL(blob);
         $("r-open").href = url; $("r-down").href = url; $("r-down").download = r.name;
-      } else { $("r-open").href = r.url; }
+      viewBytes = blob;
+      } else { $("r-open").href = r.url; viewBytes = null; }
       $("r-drive").href = r.url;
-      $("result").hidden = false; $("r-print").href = "print.html?date=" + $("date").value; $("prog").textContent = "";
+      $("result").hidden = false; $("r-print").href = "print.html?date=" + $("date").value; $("prog").textContent = r.warn ? "⚠ " + r.warn : "";
     } catch (e) { err(e); $("prog").textContent = ""; }
     finally { $("make").disabled = false; }
   };
