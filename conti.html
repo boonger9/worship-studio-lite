@@ -39,7 +39,7 @@
 </main>
 
 <script type="module">
-import { showViewer, IS_PHONE } from "./js/printkit.js";
+import { showViewer, IS_PHONE, downloadName } from "./js/printkit.js";
 import { onDatePick } from "./js/dateinput.js";
 import { requireAdmin } from "./js/firebase.js";
 import { esc } from "./js/render.js";
@@ -93,7 +93,7 @@ requireAdmin($("gate"), async () => {
       const date = $("date").value;
       const r = await buildContiPdf({ date, songs, index, onProgress: (n, t, s) => { $("prog").textContent = `악보 모으는 중 ${n}/${t} · ${s.label}`; } });
       const url = URL.createObjectURL(new Blob([r.bytes], { type: "application/pdf" }));
-      $("r-open").href = url; $("r-down").href = url; $("r-down").download = `${date} 콘티.pdf`;
+      $("r-open").href = url; $("r-down").href = url; $("r-down").download = downloadName(`${date} 콘티.pdf`);
       viewBytes = r.bytes;
       $("r-info").innerHTML = `${r.pages}쪽` + (r.missing.length ? `<br><span class="ed-hint bad">⚠ 빠진 곡: ${r.missing.map(esc).join(", ")}</span>` : "");
       $("result").hidden = false; $("r-print").href = "print.html?date=" + $("date").value;

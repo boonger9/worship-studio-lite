@@ -56,7 +56,7 @@
 </main>
 
 <script type="module">
-import { showViewer, IS_PHONE } from "./js/printkit.js";
+import { showViewer, IS_PHONE, downloadName } from "./js/printkit.js";
 import { onDatePick } from "./js/dateinput.js";
 import { requireAdmin, rtdb, ref, get, set } from "./js/firebase.js";
 import { esc } from "./js/render.js";
@@ -171,7 +171,7 @@ requireAdmin($("gate"), async () => {
       if (r.base64) {
         const blob = new Blob([Uint8Array.from(atob(r.base64), (c) => c.charCodeAt(0))], { type: "application/pdf" });
         const url = URL.createObjectURL(blob);
-        $("r-open").href = url; $("r-down").href = url; $("r-down").download = r.name;
+        $("r-open").href = url; $("r-down").href = url; $("r-down").download = downloadName(r.name);
       viewBytes = blob;
       } else { $("r-open").href = r.url; viewBytes = null; }
       $("r-drive").href = r.url;

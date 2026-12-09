@@ -209,6 +209,10 @@ export async function makePrintFile(source, { pages = "", copies = 1, fileName =
   const safe = String(fileName || name || "인쇄").replace(/[\\/:*?"<>|]/g, "_");
   return { file: new File([r.bytes], safe.endsWith(".pdf") ? safe : safe + ".pdf", { type: "application/pdf" }), pages: r.pages, total: r.total };
 }
+/** 받을 파일 이름: 안드로이드는 영어로 (한글 이름이 'download'로 바뀌어 PDF로 안 열리는 일이 있음) */
+export function downloadName(name) {
+  return IS_ANDROID ? String(name).replace(/주보/g, "bulletin").replace(/콘티/g, "conti").replace(/[^\x21-\x7e]+/g, "-").replace(/-+/g, "-").replace(/-\./, ".") : name;
+}
 /** (사용자가 누른 순간에 불러야 함) 휴대폰의 공유 → 프린트, 안 되면 PDF를 새 탭으로 */
 export async function sharePrintFile(file) {
   if (IS_IOS && navigator.canShare && navigator.canShare({ files: [file] })) {
@@ -216,8 +220,11 @@ export async function sharePrintFile(file) {
     catch (e) { if (e && e.name === "AbortError") return "cancel"; }
   }
   const url = URL.createObjectURL(file);
-  const a = document.createElement("a"); a.href = url; a.target = "_blank"; a.rel = "noopener";
-  if (IS_ANDROID) a.download = file.name;   // 안드로이드: 받은 PDF를 열어 ⋮ → 인쇄
+  const a = document.createElement("a"); a.href = url;
+  // 안드로이드: 받은 PDF를 열어 ⋮ → 인쇄. (새 탭으로 열면 파일 이름이 'download'가 되어 PDF로 안 열리는 일이 있어 새 탭 없이 받기)
+  // 한글 파일 이름은 일부 크롬에서 'download'로 바뀌어 PDF로 안 열리는 일이 있어 영어 이름으로 받음 (예: 2026-12-13-bulletin.pdf)
+  if (IS_ANDROID) a.download = downloadName(file.name);
+  else { a.target = "_blank"; a.rel = "noopener"; }
   document.body.appendChild(a); a.click(); a.remove();
   return "opened";
 }
