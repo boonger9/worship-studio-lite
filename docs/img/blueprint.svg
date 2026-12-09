@@ -1,0 +1,83 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1100 720" font-family="Pretendard, 'Noto Sans KR', 'Malgun Gothic', 'Apple SD Gothic Neo', sans-serif">
+  <defs>
+    <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#555"/></marker>
+    <marker id="b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#e07a10"/></marker>
+    <marker id="g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#1a8a52"/></marker>
+  </defs>
+  <rect width="1100" height="720" fill="#fbfaf6"/>
+  <text x="550" y="40" text-anchor="middle" font-size="26" font-weight="800" fill="#14213d">예배 스튜디오 라이트 · 움직이는 원리 (청사진)</text>
+  <text x="550" y="66" text-anchor="middle" font-size="15" fill="#666">우리 교회 것은 모두 우리 교회 계정 안에 있습니다. 만든 사람의 서버는 없습니다.</text>
+
+  <!-- 원본 → 포크 -->
+  <rect x="30" y="95" width="230" height="90" rx="14" fill="#eef0f4" stroke="#9aa3b5"/>
+  <text x="145" y="125" text-anchor="middle" font-size="16" font-weight="700" fill="#333">📦 원본 저장소</text>
+  <text x="145" y="148" text-anchor="middle" font-size="13" fill="#555">boonger9/worship-studio-lite</text>
+  <text x="145" y="168" text-anchor="middle" font-size="13" fill="#555">(설계도 · 누구나 복사 가능)</text>
+  <path d="M262 140 L338 140" stroke="#555" stroke-width="2.5" marker-end="url(#a)"/>
+  <text x="300" y="124" text-anchor="middle" font-size="13" fill="#555">Fork(복사)</text>
+
+  <!-- ① GitHub -->
+  <rect x="340" y="90" width="420" height="105" rx="16" fill="#e8f1fd" stroke="#1e6fd9" stroke-width="2"/>
+  <text x="550" y="120" text-anchor="middle" font-size="18" font-weight="800" fill="#1e4f9a">① 우리 교회 GitHub · 사이트 (화면 파일)</text>
+  <text x="550" y="146" text-anchor="middle" font-size="13" fill="#333">Pages 주소: 아이디.github.io/worship-studio-lite</text>
+  <text x="550" y="170" text-anchor="middle" font-size="13" fill="#555">교회가 고치는 파일은 firebase-config.js 하나 (② Firebase 주소)</text>
+  <path d="M760 140 L860 140" stroke="#aaa" stroke-width="2" stroke-dasharray="6 5"/>
+  <text x="930" y="128" text-anchor="middle" font-size="13" fill="#777">새 판이 필요할 때만</text>
+  <text x="930" y="148" text-anchor="middle" font-size="13" fill="#777">[Sync fork]로 받기</text>
+
+  <!-- 화면 파일을 내려받는 기기들 -->
+  <path d="M550 197 L550 245" stroke="#1e6fd9" stroke-width="2.5" marker-end="url(#a)"/>
+  <text x="560" y="228" font-size="13" fill="#1e4f9a">화면을 열면 파일을 받아 감</text>
+
+  <rect x="40" y="250" width="1020" height="150" rx="16" fill="#fff" stroke="#c9ced8"/>
+  <text x="60" y="276" font-size="16" font-weight="800" fill="#14213d">💻📱 예배 때 쓰는 화면들 (인터넷 브라우저만 있으면 됨)</text>
+  <g font-size="14" text-anchor="middle">
+    <rect x="60" y="290" width="230" height="95" rx="12" fill="#f4f6fb"/><text x="175" y="320" font-weight="700">🎛 발표자 화면 · 📝 준비</text><text x="175" y="344" fill="#555">방송실 PC (관리자 로그인)</text><text x="175" y="366" fill="#555">→ 넘기면 신호를 보냄</text>
+    <rect x="305" y="290" width="230" height="95" rx="12" fill="#f4f6fb"/><text x="420" y="320" font-weight="700">🕹 폰 리모컨</text><text x="420" y="344" fill="#555">관리자 폰 (로그인)</text><text x="420" y="366" fill="#555">→ 넘기면 신호를 보냄</text>
+    <rect x="550" y="290" width="230" height="95" rx="12" fill="#f4f6fb"/><text x="665" y="320" font-weight="700">📺 송출 화면</text><text x="665" y="344" fill="#555">프로젝터 (로그인 없음)</text><text x="665" y="366" fill="#555">← 신호를 받아 바뀜</text>
+    <rect x="795" y="290" width="245" height="95" rx="12" fill="#f4f6fb"/><text x="917" y="320" font-weight="700">📱 성도 폰 화면</text><text x="917" y="344" fill="#555">QR로 열기 (로그인 없음)</text><text x="917" y="366" fill="#555">← 신호를 받아 같이 넘어감</text>
+  </g>
+
+  <!-- ② Firebase -->
+  <rect x="40" y="455" width="520" height="235" rx="16" fill="#fff5e6" stroke="#e07a10" stroke-width="2"/>
+  <text x="300" y="485" text-anchor="middle" font-size="18" font-weight="800" fill="#a8520a">② 우리 교회 Firebase (무료 Spark)</text>
+  <text x="60" y="515" font-size="14" fill="#333">🔑 Authentication: 구글 로그인 → 관리자만 넘기고 고칠 수 있음</text>
+  <text x="60" y="541" font-size="14" fill="#333">⚡ Realtime Database (실시간 칠판):</text>
+  <text x="80" y="564" font-size="13.5" fill="#444">· live/state = "지금 몇 번째 장" → 모든 화면이 0.1초 만에 따라감</text>
+  <text x="80" y="586" font-size="13.5" fill="#444">· decks = 예배 순서 · church = 교회 이름 · admins = 관리자 명단</text>
+  <text x="80" y="608" font-size="13.5" fill="#444">· media = 이번 주 악보 그림 (3주 뒤 저절로 지움)</text>
+  <text x="60" y="636" font-size="14" fill="#333">🛡 보안 규칙: 읽기는 누구나(화면용), 쓰기는 관리자만</text>
+  <text x="60" y="662" font-size="13" fill="#777">같은 PC의 발표자↔송출 창은 인터넷이 끊겨도 직접 이어짐</text>
+
+  <path d="M175 388 L210 452" stroke="#e07a10" stroke-width="2.5" marker-end="url(#b)"/>
+  <path d="M420 388 L380 452" stroke="#e07a10" stroke-width="2.5" marker-end="url(#b)"/>
+  <path d="M470 452 L640 388" stroke="#e07a10" stroke-width="2.5" marker-end="url(#b)"/>
+  <path d="M530 460 L880 388" stroke="#e07a10" stroke-width="2.5" marker-end="url(#b)"/>
+  <text x="250" y="430" font-size="13" fill="#a8520a">넘김 신호 ↓</text>
+  <text x="700" y="432" font-size="13" fill="#a8520a">↑ 실시간으로 전달</text>
+
+  <!-- ③ Apps Script + Drive -->
+  <rect x="600" y="455" width="200" height="235" rx="16" fill="#eaf7ef" stroke="#1a8a52" stroke-width="2"/>
+  <text x="700" y="485" text-anchor="middle" font-size="17" font-weight="800" fill="#136b3f">③ Apps Script</text>
+  <text x="700" y="507" text-anchor="middle" font-size="15" font-weight="700" fill="#136b3f">(드라이브 다리)</text>
+  <text x="700" y="540" text-anchor="middle" font-size="13" fill="#333">교회 계정으로</text>
+  <text x="700" y="560" text-anchor="middle" font-size="13" fill="#333">드라이브를 대신 읽고</text>
+  <text x="700" y="580" text-anchor="middle" font-size="13" fill="#333">주보·콘티 PDF를 저장</text>
+  <text x="700" y="612" text-anchor="middle" font-size="12.5" fill="#555">비밀값이 맞는 요청만</text>
+  <text x="700" y="630" text-anchor="middle" font-size="12.5" fill="#555">처리 (관리자 화면만 앎)</text>
+
+  <rect x="840" y="455" width="220" height="235" rx="16" fill="#eaf7ef" stroke="#1a8a52" stroke-width="2"/>
+  <text x="950" y="485" text-anchor="middle" font-size="16" font-weight="800" fill="#136b3f">④ 우리 교회</text>
+  <text x="950" y="506" text-anchor="middle" font-size="16" font-weight="800" fill="#136b3f">구글 드라이브</text>
+  <text x="860" y="536" font-size="13" fill="#333">📁 예배스튜디오/</text>
+  <text x="872" y="558" font-size="12.5" fill="#444">찬송가악보 · 찬송가PPT</text>
+  <text x="872" y="578" font-size="12.5" fill="#444">복음송가악보 · 성시교독</text>
+  <text x="872" y="598" font-size="12.5" fill="#444">주보틀 · 주보PDF · 콘티PDF</text>
+  <text x="860" y="630" font-size="12.5" fill="#1a8a52">🔒 공개 링크로 바꾸지 않음</text>
+  <text x="860" y="650" font-size="12.5" fill="#555">저작권 자료는 여기에만</text>
+
+  <path d="M802 560 L838 560" stroke="#1a8a52" stroke-width="2.5" marker-end="url(#g)" marker-start="url(#g)"/>
+  <path d="M235 393 C 300 430, 560 420, 640 452" stroke="#1a8a52" stroke-width="2" stroke-dasharray="7 5" fill="none" marker-end="url(#g)"/>
+  <text x="300" y="448" font-size="12.5" fill="#136b3f"></text>
+  <text x="565" y="708" text-anchor="middle" font-size="13" fill="#136b3f">점선: [저장]할 때 준비 화면이 다리에 악보를 부탁 → 그림으로 바꿔 ② media에 올림 → 송출·성도 폰은 ②에서 바로 읽음</text>
+</svg>

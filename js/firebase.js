@@ -66,7 +66,7 @@ const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "
 export function notConfiguredHTML() {
   return `<div class="gate-card"><h1>설치가 아직 끝나지 않았습니다</h1>
     <p>GitHub 저장소의 <b>firebase-config.js</b> 파일에 교회 Firebase 설정값을 붙여 넣어 주세요.<br>
-    자세한 순서는 저장소 첫 화면(README)의 <b>설치 2단계</b>에 있습니다.</p></div>`;
+    자세한 순서는 저장소의 <b>docs/설치안내.md</b> → <b>2단계 (2-5, 2-6)</b>에 있습니다.<br>2~3분 전에 저장했다면 조금 기다린 뒤 새로 고쳐 주세요.</p></div>`;
 }
 
 /**

@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1100 330" font-family="Pretendard, 'Noto Sans KR', 'Malgun Gothic', 'Apple SD Gothic Neo', sans-serif">
+  <defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#888"/></marker></defs>
+  <rect width="1100" height="330" fill="#fbfaf6"/>
+  <text x="550" y="36" text-anchor="middle" font-size="22" font-weight="800" fill="#14213d">설치 지도 · 6단계 (약 40분)</text>
+  <g font-size="13.5" text-anchor="middle">
+    <rect x="20" y="60" width="160" height="200" rx="14" fill="#e8f1fd" stroke="#1e6fd9"/>
+    <text x="100" y="92" font-size="30">🐙</text><text x="100" y="122" font-weight="800" font-size="15">1. GitHub</text><text x="100" y="146">Fork(복사)</text><text x="100" y="166">Pages 켜기</text><text x="100" y="196" fill="#1e4f9a">→ 우리 교회 주소</text><text x="100" y="240" fill="#777">10분</text>
+    <rect x="200" y="60" width="160" height="200" rx="14" fill="#fff5e6" stroke="#e07a10"/>
+    <text x="280" y="92" font-size="30">🔥</text><text x="280" y="122" font-weight="800" font-size="15">2. Firebase</text><text x="280" y="146">프로젝트·로그인</text><text x="280" y="166">데이터베이스·규칙</text><text x="280" y="196" fill="#a8520a">→ 설정값 붙여 넣기</text><text x="280" y="240" fill="#777">12분</text>
+    <rect x="380" y="60" width="160" height="200" rx="14" fill="#f3eefc" stroke="#6c4fa3"/>
+    <text x="460" y="92" font-size="30">👤</text><text x="460" y="122" font-weight="800" font-size="15">3. 첫 관리자</text><text x="460" y="146">내 사이트 열기</text><text x="460" y="166">로그인·관리자 정하기</text><text x="460" y="196" fill="#6c4fa3">→ 슬라이드 사용 가능</text><text x="460" y="240" fill="#777">3분</text>
+    <rect x="560" y="60" width="160" height="200" rx="14" fill="#eaf7ef" stroke="#1a8a52"/>
+    <text x="640" y="92" font-size="30">📂</text><text x="640" y="122" font-weight="800" font-size="15">4. 드라이브 다리</text><text x="640" y="146">Apps Script 붙여 넣기</text><text x="640" y="166">웹 앱 배포·연결</text><text x="640" y="196" fill="#136b3f">→ 찬송가·콘티</text><text x="640" y="240" fill="#777">10분 · 선택</text>
+    <rect x="740" y="60" width="160" height="200" rx="14" fill="#eaf7ef" stroke="#1a8a52"/>
+    <text x="820" y="92" font-size="30">📰</text><text x="820" y="122" font-weight="800" font-size="15">5. 주보 틀</text><text x="820" y="146">주보 2주 치 넣기</text><text x="820" y="166">바뀐 곳 찾기</text><text x="820" y="196" fill="#136b3f">→ 매주 주보 PDF</text><text x="820" y="240" fill="#777">5분 · 선택</text>
+    <rect x="920" y="60" width="160" height="200" rx="14" fill="#e7f6ee" stroke="#138a52"/>
+    <text x="1000" y="92" font-size="30">🩺</text><text x="1000" y="122" font-weight="800" font-size="15">6. 설치 확인</text><text x="1000" y="146">모두 초록불?</text><text x="1000" y="166">시험 슬라이드 넘기기</text><text x="1000" y="196" fill="#138a52">→ 끝!</text><text x="1000" y="240" fill="#777">3분</text>
+  </g>
+  <g stroke="#888" stroke-width="2" marker-end="url(#a)"><path d="M181 160h17"/><path d="M361 160h17"/><path d="M541 160h17"/><path d="M721 160h17"/><path d="M901 160h17"/></g>
+  <text x="550" y="300" text-anchor="middle" font-size="14" fill="#555">1~3단계만 해도 <tspan font-weight="800" fill="#1e4f9a">슬라이드 · 송출 · 폰 리모컨 · 성도 폰 화면</tspan>은 바로 씁니다. 4~5단계는 찬송가 악보·주보·콘티가 필요할 때.</text>
+</svg>
