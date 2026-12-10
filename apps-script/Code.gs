@@ -16,7 +16,7 @@
  *   ※ 비밀값은 예배 스튜디오가 처음 연결할 때 저절로 정해 이 스크립트에 저장합니다.
  *      다시 연결하려면 Apps Script → 프로젝트 설정 → 스크립트 속성에서 STUDIO_SECRET을 지우세요.
  */
-const VERSION = '2026-12-10d';
+const VERSION = '2026-12-10f';
 const ROOT_NAME = '예배스튜디오';
 const LIBRARY = ['찬송가악보', '찬송가PPT', '복음송가악보', '복음송가PPT', '성시교독'];
 const FOLDERS = ['찬송가악보', '찬송가PPT', '복음송가악보', '복음송가PPT', '성시교독', '주보틀', '주보PDF', '콘티PDF'];
@@ -41,7 +41,7 @@ function doPost(e) {
     if (!saved || req.secret !== saved) return json_({ ok: false, error: '인증 실패: 예배 스튜디오 홈에서 [드라이브 연결]을 다시 해 주세요.' });
     const handlers = { health: health_, setup: setup_, list: list_, file: file_, saveConti: saveConti_,
       bulletinFiles: bulletinFiles_, bulletinFields: bulletinFields_, docParagraphs: docParagraphs_, markTemplate: markTemplate_, makeBulletin: makeBulletin_, pdf: pdf_,
-      saveHwpTemplate: saveHwpTemplate_, saveBulletinFiles: saveBulletinFiles_ };
+      saveHwpTemplate: saveHwpTemplate_, saveBulletinFiles: saveBulletinFiles_, convertPpt: convertPpt_ };
     const h = handlers[req.action];
     if (!h) return json_({ ok: false, error: '알 수 없는 요청: ' + req.action });
     return json_(h(req));
@@ -111,6 +111,23 @@ function file_(req) {
   const bytes = blob.getBytes();
   if (bytes.length > MAX_BYTES) throw new Error('파일이 30MB를 넘습니다: ' + f.getName());
   return { ok: true, name: f.getName(), mime: blob.getContentType(), base64: Utilities.base64Encode(bytes) };
+}
+
+/** 발표자 화면에서 PC의 PPT를 넣을 때: 받은 pptx → (잠깐 드라이브에 두고) PDF로 바꿔 돌려줌 → 임시 파일은 휴지통으로 */
+function convertPpt_(req) {
+  const name = String(req.name || 'slides.pptx').slice(0, 120);
+  if (!/\.(pptx?|odp)$/i.test(name)) throw new Error('PPT 파일(.pptx)만 바꿀 수 있습니다');
+  const bytes = Utilities.base64Decode(String(req.base64 || ''));
+  if (!bytes.length) throw new Error('파일 내용이 비어 있습니다');
+  if (bytes.length > MAX_BYTES) throw new Error('파일이 30MB를 넘습니다');
+  const mime = /\.ppt$/i.test(name) ? 'application/vnd.ms-powerpoint' : /\.odp$/i.test(name) ? 'application/vnd.oasis.opendocument.presentation' : 'application/vnd.openxmlformats-officedocument.presentationml.presentation';
+  const root = root_() || DriveApp.getRootFolder();
+  const tmp = root.createFile(Utilities.newBlob(bytes, mime, '(임시) ' + name));
+  try {
+    const pdf = pptToPdf_(tmp).getBytes();
+    if (pdf.length > MAX_BYTES) throw new Error('바꾼 PDF가 30MB를 넘습니다');
+    return { ok: true, name: name, mime: 'application/pdf', base64: Utilities.base64Encode(pdf) };
+  } finally { tmp.setTrashed(true); }
 }
 
 /** pptx → (잠깐 구글 슬라이드로 복사) → PDF → 복사본은 휴지통으로 */
