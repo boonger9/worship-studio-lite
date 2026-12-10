@@ -621,7 +621,7 @@ function rightLimit(p) {
   } catch (e) { return null; }
 }
 /** 여러 글상자에 걸친 표시: 값이 바뀐 주에만 알맹이 글상자를 넓혀 "점선 값 점선"으로, 나머지는 비움 */
-function fillBoxes(doc, main, more, v) {
+function fillBoxes(doc, main, more, v, force) {
   const parts = [main, ...more].map((b) => {
     const c = b.h.cellContext, p = para(doc, b.h);
     let sp = null; try { sp = JSON.parse(doc.getShapeProperties(b.h.sec, c.parentPara, c.ctrlIdx)); } catch (e) { /* 표 칸 등 */ }
@@ -630,7 +630,7 @@ function fillBoxes(doc, main, more, v) {
   if (parts.some((x) => !x.c || !x.sp)) return fillMark(doc, main, v);
   parts.sort((x, y) => x.sp.horzOffset - y.sp.horzOffset);
   const core = parts.filter((x) => !DOTS.test(x.t));
-  if (squash(core.map((x) => x.t).join(" ")) === squash(v)) return;     // 같은 값이면 손대지 않음 (원본 그대로)
+  if (!force && squash(core.map((x) => x.t).join(" ")) === squash(v)) return;     // 같은 값이면 손대지 않음 (원본 그대로)
   const host = parts.find((x) => x.b === main), hi = parts.indexOf(host);
   const dotsL = parts.slice(0, hi).filter((x) => DOTS.test(x.t)), dotsR = parts.slice(hi + 1).filter((x) => DOTS.test(x.t));
   const dl = dotsL.map((x) => x.t).join("").replace(/\s/g, ""), dr = dotsR.map((x) => x.t).join("").replace(/\s/g, "");
@@ -1023,23 +1023,88 @@ export function spacedLike(old, v) {
   return String(v).trim().split(/\s+/).map((w) => [...w].join(" ")).join("  ");
 }
 /** "고후6:1~13   - 신292p"처럼 칸 안에서 '-' 앞을 빈칸으로 줄 맞춘 글: 새 값의 '-'도 원래 '-' 자리에 오게 빈칸 수를 맞춤 */
-function alignDash(doc, u, part, v) {
-  const ci = u.chars.findIndex((c, i) => /[-–]/.test(c.ch) && i > 0 && !u.chars[i - 1].ch.trim());
-  const m = /(\s+)([-–])/.exec(v); if (ci < 0 || !m || m.index === 0) return;
+function alignDash(doc, u, part, v, target) {
+  const isD = (cs, i) => { if (!/[-–]/.test(cs[i].ch) || i < 1 || cs[i - 1].ch.trim()) return false; let j = i + 1; while (j < cs.length && cs[j].ch === " ") j++; return j > i + 1 && j < cs.length && !/\d/.test(cs[j].ch); };
+  const ci = u.chars.findIndex((c, i) => isD(u.chars, i));
+  const m = /(\s+)([-–])(?=\s+\D)/.exec(v); if (ci < 0 || !m || m.index === 0) return;
   const P = para(doc, part.h), t = P.text();
   let s0 = t.slice(part.start, part.start + v.length) === v ? part.start : t.indexOf(v); if (s0 < 0) return;
-  const target = u.chars[ci].x, at = s0 + m.index;
+  if (target == null) target = u.chars[ci].x;
+  const at = s0 + m.index;
   try {
     let n = m[1].length; const dash = () => P.xAt(at + n);
     const ref = measure(P), lim = edgeOf(P, rightLimit(P));
     const bad = () => { const q = measure(P); return !q || q.lines > ref.lines || (lim != null && q.x > Math.max(lim, ref.x) + 0.5); };
-    const x0 = dash(); if (Math.abs(x0 - target) < 2) return;
+    const x0 = dash(); if (Math.abs(x0 - target) < 0.6) return;
     P.ins(at, " "); n++;
     const w = dash() - x0; if (!(w > 0.5)) { P.del(at, 1); return; }
     let k = Math.round((target - x0) / w) - 1;
     if (k > 0) { P.ins(at, " ".repeat(k)); n += k; } else if (k < 0) { k = Math.min(-k, n - 1); P.del(at, k); n -= k; }
     while (bad() && n > 1) { P.del(at, 1); n--; }
+    // 빈칸 하나보다 작은 차이는 '-' 바로 앞 빈칸 하나의 자간으로 맞춤 (나빠지면 원래대로)
+    const x1 = dash(), err = target - x1;
+    if (Math.abs(err) >= 0.6 && n > 0) {
+      const q = at + n - 1, all = (v2) => Array(7).fill(v2);
+      const orig = P.charAt(q).spacings || all(0), s0 = orig[0];
+      const sp = (v2) => P.fmt(q, q + 1, { spacings: all(v2) }), back = () => P.fmt(q, q + 1, { spacings: orig });
+      const d = s0 > 30 ? -20 : 20; sp(s0 + d); const slope = (dash() - x1) / d;
+      if (Math.abs(slope) > 0.01) {
+        sp(Math.max(-50, Math.min(50, Math.round(s0 + err / slope))));
+        if (bad() || Math.abs(target - dash()) >= Math.abs(err)) back();
+      } else back();
+    }
   } catch (e) { /* 그대로 */ }
+}
+/**
+ * 표처럼 줄마다 "본문   - 신292p"가 놓인 칸: 같은 세로줄(시작 자리가 같은 칸들)의 '-'를 한 자리에 맞춤 (가장 오른쪽 '-'에).
+ * 원본이 다른 글꼴 폭으로 빈칸을 넣어 맞춘 것이라, 이 컴퓨터 글꼴로 그리면 들쭉날쭉해짐 → 어느 교회 주보든 세로로 반듯하게.
+ * page: 그 쪽만 (없으면 모든 쪽). 돌려줌: 고친 칸 수
+ */
+export function alignColumns(doc, page) {
+  let n = 0;
+  const pages = page == null ? [...Array(doc.pageCount()).keys()] : [page];
+  for (const pg of pages) {
+    const cs = pageChars(doc, pg), seen = new Set(), rows = [];
+    for (let i = 1; i < cs.length - 1; i++) {
+      const c = cs[i]; if (!/[-–]/.test(c.ch) || cs[i - 1].ch !== " ") continue;
+      { let j = i + 1; while (j < cs.length && cs[j].ch === " ") j++; if (j === i + 1 || j >= cs.length || /\d/.test(cs[j].ch)) continue; }
+      const u = unitAt(doc, pg, c.x + c.w / 2, c.y + c.hh / 2); if (!u || !u.chars.includes(c)) continue;
+      const k = u.parts[0].key + "|" + u.parts[0].start; if (seen.has(k)) continue; seen.add(k);
+      rows.push({ u, dx: c.x, x: u.rect.x, y: u.rect.y, h: u.rect.h });
+    }
+    rows.sort((a, b) => a.x - b.x || a.y - b.y);
+    const groups = [];
+    for (const r of rows) {
+      const g = groups.find((q) => Math.abs(q[0].x - r.x) < 8 && q.some((o) => Math.abs(o.y - r.y) < Math.max(o.h, r.h) * 3.2));
+      if (g) g.push(r); else groups.push([r]);
+    }
+    const todo = [];
+    for (const g of groups) {
+      if (g.length < 2) continue;
+      const target = Math.max(...g.map((r) => r.dx));
+      for (const r of g) if (target - r.dx >= 0.6) todo.push({ r, target });
+    }
+    // 한 문단에 여러 칸(탭으로 나눈 줄)이 있으면 뒤 칸부터 (앞 칸을 고치면 뒤 칸 자리가 밀리므로)
+    todo.sort((a, b) => { const p = a.r.u.parts[0], q = b.r.u.parts[0]; return p.key < q.key ? -1 : p.key > q.key ? 1 : q.start - p.start; });
+    {
+      for (const { r, target } of todo) {
+        const u = r.u, text = u.text;
+        try {
+          if (u.parts.length === 1) alignDash(doc, u, u.parts[0], text, target);
+          else {   // 낱말마다 따로 놓인 글상자: 한 글상자로 합친 뒤 맞춤 (글은 그대로)
+            const whole = (p) => { try { const t = para(doc, p.h).text(); return p.start === 0 && t.slice(p.end).trim() === ""; } catch (e) { return false; } };
+            if (!u.parts.every(whole) || u.dotParts.length) continue;
+            const mk = (p) => ({ h: p.h, start: 0, end: para(doc, p.h).len(), dy: 0 });
+            fillBoxes(doc, mk(u.parts[0]), u.parts.slice(1).map(mk), text, true);
+            alignDash(doc, u, { h: u.parts[0].h, start: 0 }, text, target);
+          }
+          n++;
+        } catch (e) { /* 이 칸은 그대로 */ }
+      }
+    }
+  }
+  if (n) doc.__ver = (doc.__ver || 0) + 1;
+  return n;
 }
 export function setUnit(doc, u, v, quick) {
   v = spacedLike(u.text, String(v ?? "").replace(/\r/g, "").replace(/\s*\n\s*/g, " ").replace(/\t+/g, " "));
@@ -1206,6 +1271,7 @@ export async function prepDoc(doc, st, date, quick) {
   replay(st.pre);
   let auto = []; try { auto = autoWeekly(doc, date, quick); } catch (e) { /* 그대로 */ }
   replay(st.edits);
+  try { alignColumns(doc); } catch (e) { /* 그대로 */ }
   return { auto, missed };
 }
 /** 고친 뒤 그 칸을 다시 찾아 자리(key·off·x·y)를 새로 기억 (다음에 또 고치거나 다시 넣을 때 같은 칸을 찾게) */

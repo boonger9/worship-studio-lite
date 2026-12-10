@@ -602,6 +602,7 @@ requireAdmin($("gate"), async () => {
       if (doc !== HX.doc) return;
       const H = await hwpLib(), u = H.findUnit(doc, e); if (!u) return;
       H.setUnit(doc, u, v, true);
+      try { H.alignColumns(doc, e.page); } catch (er) { /* 그대로 */ }   // 같은 세로줄의 '-' 자리 맞춤
       const u2 = H.track(doc, e);
       const list = HX.st.edits, at = list.indexOf(e);
       if (H.plainText(v) === H.plainText(e.t)) { if (at >= 0) list.splice(at, 1); }   // 원래대로 되돌림
