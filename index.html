@@ -7,7 +7,7 @@
 addEventListener("error", function (e) {
   if (!/export|import|binding|module/i.test(String((e && e.message) || ""))) return;
   try { var t = +sessionStorage.getItem("wsl:heal") || 0; if (Date.now() - t < 60000) return; sessionStorage.setItem("wsl:heal", Date.now()); } catch (x) { return; }
-  var u = [location.href, "js/autosave.js","js/bulletin.js","js/church.js","js/conti.js","js/dateinput.js","js/deck.js","js/drive.js","js/firebase.js","js/fonts.js","js/fresh.js","js/hwp.js","js/live.js","js/media.js","js/player.js","js/pptx.js","js/printkit.js","js/render.js","js/version.js","js/viewers.js","firebase-config.js","css/studio.css"];
+  var u = [location.href, "js/autosave.js","js/bulletin.js","js/church.js","js/conti.js","js/dateinput.js","js/deck.js","js/drive.js","js/firebase.js","js/fonts.js","js/fresh.js","js/hwp.js","js/live.js","js/media.js","js/player.js","js/pptx.js","js/printkit.js","js/render.js","js/rooms.js","js/version.js","js/viewers.js","firebase-config.js","css/studio.css"];
   try { performance.getEntriesByType("resource").forEach(function (r) { if (r.name.indexOf(location.origin) === 0 && /\.(m?js|css)(\?|$)/.test(r.name)) u.push(r.name); }); } catch (x) {}
   Promise.all(u.map(function (x) { return fetch(new URL(x, location.href).href, { cache: "reload" }).catch(function () {}); })).then(function () { location.reload(); });
 }, true);
@@ -140,6 +140,8 @@ addEventListener("error", function (e) {
 ├─ 복음송가악보/  곡 제목.jpg (여러 장이면 곡 제목_1.jpg, 곡 제목_2.jpg)
 ├─ 복음송가PPT/   곡 제목.pptx  있는 교회만 (있으면 PPT를, 없으면 악보를 띄움)
 ├─ 성시교독/      교회가 가진 파일 그대로 (이름 속 숫자 = 번호. 001.pptx · 교독문137.pptx 모두 됨)
+├─ 설교원고/      설교자가 원고(한글 hwp·hwpx, 워드 docx)를 올림 → 제목·본문을 주보에 채움
+├─ 성경/          교회가 가진 성경 본문 파일 (장절을 찾아 성경 봉독 화면에 넣음)
 ├─ 주보틀/        (다음 단계에서 씀)
 ├─ 주보PDF/       (프로그램이 저장)
 └─ 콘티PDF/       (프로그램이 저장)</pre></details>
@@ -256,7 +258,12 @@ else {
     const cfg = await loadBackend();
     if (cfg.gasUrl) $("d-url").value = cfg.gasUrl;
     if (!cfg.gasUrl) return paintHealth(null);
-    try { paintHealth(await callGas("health")); } catch (e) { paintHealth(null); $("d-err").textContent = e.message; }
+    try {
+      let h = await callGas("health");
+      // 새 버전에서 더해진 폴더(설교원고·성경 등)가 없으면 저절로 만듦 (있는 폴더·파일은 그대로)
+      if (h && h.root && Object.values(h.folders || {}).some((c) => c < 0)) h = await callGas("setup").catch(() => h);
+      paintHealth(h);
+    } catch (e) { paintHealth(null); $("d-err").textContent = e.message; }
   }
   $("d-pair").onclick = async () => {
     $("d-err").textContent = ""; $("d-pair").disabled = true; $("d-pair").textContent = "연결 중…";
