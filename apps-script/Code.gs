@@ -5,7 +5,7 @@
  *          (폴더 안의 하위 폴더까지 모두 찾습니다. 파일 이름은 바꾸지 않아도 됩니다)
  *          예배 스튜디오에 건네 주고, 콘티 PDF를 '콘티PDF' 폴더에 저장합니다.
  *          '주보틀'의 교회 주보 문서를 복사해 {{표시}} 자리를 채운 뒤 PDF로 '주보PDF' 폴더에 저장합니다.
- *          한글(hwp·hwpx) 주보는 예배 스튜디오 화면이 직접 채워 그리고, 이 스크립트는 파일을 읽고 저장만 합니다.
+ *          한글(hwp·hwpx)·파워포인트(pptx) 주보는 예배 스튜디오 화면이 직접 채워 그리고, 이 스크립트는 파일을 읽고 저장만 합니다.
  *          파일은 공개 링크로 바꾸지 않습니다. (이 스크립트가 교회 계정으로 대신 읽어 줌)
  *
  * 설치 (한 번만, 고칠 곳 없음):
@@ -16,7 +16,7 @@
  *   ※ 비밀값은 예배 스튜디오가 처음 연결할 때 저절로 정해 이 스크립트에 저장합니다.
  *      다시 연결하려면 Apps Script → 프로젝트 설정 → 스크립트 속성에서 STUDIO_SECRET을 지우세요.
  */
-const VERSION = '2026-12-10f';
+const VERSION = '2026-12-10g';
 const ROOT_NAME = '예배스튜디오';
 const LIBRARY = ['찬송가악보', '찬송가PPT', '복음송가악보', '복음송가PPT', '성시교독'];
 const FOLDERS = ['찬송가악보', '찬송가PPT', '복음송가악보', '복음송가PPT', '성시교독', '주보틀', '주보PDF', '콘티PDF'];
@@ -105,7 +105,10 @@ function file_(req) {
   const f = DriveApp.getFileById(req.id);
   if (!root || !inside_(f, root.getId())) throw new Error('예배스튜디오 폴더 밖의 파일은 읽을 수 없습니다');
   let blob, mime = f.getMimeType();
-  if (mime === MimeType.GOOGLE_SLIDES) blob = slidesToPdf_(f);
+  // raw: 파워포인트 주보틀은 바꾸지 않고 그대로 (구글 슬라이드면 .pptx로 내보내서)
+  if (req.raw && mime === MimeType.GOOGLE_SLIDES) blob = slidesToPptx_(f);
+  else if (req.raw) blob = f.getBlob();
+  else if (mime === MimeType.GOOGLE_SLIDES) blob = slidesToPdf_(f);
   else if (/presentation|powerpoint/.test(mime)) blob = pptToPdf_(f);
   else blob = f.getBlob();
   const bytes = blob.getBytes();
@@ -130,6 +133,14 @@ function convertPpt_(req) {
   } finally { tmp.setTrashed(true); }
 }
 
+const PPTX_MIME = 'application/vnd.openxmlformats-officedocument.presentationml.presentation';
+/** 구글 슬라이드 → .pptx 바이트 (드라이브가 올린 파워포인트를 슬라이드로 바꿔 둔 경우) */
+function slidesToPptx_(f) {
+  const res = UrlFetchApp.fetch('https://www.googleapis.com/drive/v3/files/' + f.getId() + '/export?mimeType=' + encodeURIComponent(PPTX_MIME),
+    { headers: { Authorization: 'Bearer ' + ScriptApp.getOAuthToken() }, muteHttpExceptions: true });
+  if (res.getResponseCode() !== 200) throw new Error('구글 슬라이드를 파워포인트로 내보내지 못했습니다: ' + f.getName() + ' (' + res.getResponseCode() + ')');
+  return res.getBlob().setName(f.getName() + '.pptx');
+}
 /** pptx → (잠깐 구글 슬라이드로 복사) → PDF → 복사본은 휴지통으로 */
 function pptToPdf_(f) {
   const tmp = convertCopy_(f, 'application/vnd.google-apps.presentation', '(임시) ' + f.getName(), null);
@@ -286,6 +297,8 @@ function convertCopy_(f, mime, name, folder) {
 const DOC_MIME = 'application/vnd.google-apps.document';
 function isDocLike_(m) { return m === DOC_MIME || /wordprocessingml|msword|opendocument\.text/.test(m); }
 function isHwp_(f) { return /\.hwpx?$/i.test(f.getName()) || /hwp|haansoft|hancom/i.test(f.getMimeType()); }
+/** 파워포인트(.pptx) 주보 — 구글 슬라이드로 바뀌어 올라간 것도 (화면이 .pptx로 받아 씀) */
+function isPptx_(f) { return /\.pptx$/i.test(f.getName()) || f.getMimeType() === PPTX_MIME || f.getMimeType() === MimeType.GOOGLE_SLIDES; }
 
 function bulletinFolder_(create) {
   const root = root_();
@@ -323,8 +336,8 @@ function bulletinFiles_() {
   const it = folder.getFiles();
   while (it.hasNext()) {
     const f = it.next();
-    const hwp = isHwp_(f);
-    if (hwp || isDocLike_(f.getMimeType())) out.push({ id: f.getId(), name: f.getName(), mime: f.getMimeType(), kind: hwp ? 'hwp' : 'doc', updated: f.getLastUpdated().getTime(), url: f.getUrl() });
+    const hwp = isHwp_(f), pptx = !hwp && isPptx_(f);
+    if (hwp || pptx || isDocLike_(f.getMimeType())) out.push({ id: f.getId(), name: f.getName(), mime: f.getMimeType(), kind: hwp ? 'hwp' : pptx ? 'pptx' : 'doc', updated: f.getLastUpdated().getTime(), url: f.getUrl() });
   }
   out.sort(function (a, b) { return b.updated - a.updated; });
   return { ok: true, files: out };
@@ -405,7 +418,7 @@ function makeBulletin_(req) {
 }
 
 /* ---------- 한글(hwp·hwpx) 주보: 채우기·그리기는 화면(브라우저)이 하고, 여기서는 저장만 ---------- */
-function hwpExt_(name) { return /\.hwpx$/i.test(name || '') ? '.hwpx' : '.hwp'; }
+function hwpExt_(name) { return /\.pptx$/i.test(name || '') || name === 'pptx' ? '.pptx' : /\.hwpx$/i.test(name || '') ? '.hwpx' : '.hwp'; }
 /** 표시 도우미가 만든 한글 틀을 '주보틀/주보틀 (표시됨) 날짜.hwp'로 저장 */
 function saveHwpTemplate_(req) {
   const folder = bulletinFolder_(true);
