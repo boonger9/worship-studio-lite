@@ -7,7 +7,7 @@
 addEventListener("error", function (e) {
   if (!/export|import|binding|module/i.test(String((e && e.message) || ""))) return;
   try { var t = +sessionStorage.getItem("wsl:heal") || 0; if (Date.now() - t < 60000) return; sessionStorage.setItem("wsl:heal", Date.now()); } catch (x) { return; }
-  var u = [location.href, "js/autosave.js","js/bulletin.js","js/church.js","js/conti.js","js/dateinput.js","js/deck.js","js/drive.js","js/firebase.js","js/fonts.js","js/fresh.js","js/hwp.js","js/live.js","js/media.js","js/player.js","js/pptx.js","js/printkit.js","js/render.js","js/version.js","js/viewers.js","firebase-config.js","css/studio.css"];
+  var u = [location.href, "js/autosave.js","js/bible.js","js/bulletin.js","js/church.js","js/conti.js","js/dateinput.js","js/deck.js","js/drive.js","js/firebase.js","js/fonts.js","js/fresh.js","js/hwp.js","js/live.js","js/media.js","js/player.js","js/pptx.js","js/printkit.js","js/render.js","js/rooms.js","js/version.js","js/viewers.js","firebase-config.js","css/studio.css"];
   try { performance.getEntriesByType("resource").forEach(function (r) { if (r.name.indexOf(location.origin) === 0 && /\.(m?js|css)(\?|$)/.test(r.name)) u.push(r.name); }); } catch (x) {}
   Promise.all(u.map(function (x) { return fetch(new URL(x, location.href).href, { cache: "reload" }).catch(function () {}); })).then(function () { location.reload(); });
 }, true);
@@ -23,6 +23,7 @@ addEventListener("error", function (e) {
   <div class="pr-top">
     <a class="btn" href="index.html">← 홈</a>
     <label class="row">예배 <input type="date" id="date"></label>
+    <select id="room" title="예배 방 (주일 낮·오후·수요·금요·특별예배)" style="width:auto"></select>
     <a class="btn" id="edit" href="edit.html">📝 고치기</a>
     <span class="grow"></span>
     <span id="viewers-slot"></span>
@@ -87,6 +88,7 @@ addEventListener("error", function (e) {
 
 <script type="module">
 import { onDatePick } from "./js/dateinput.js";
+import { watchRooms, getRooms, deckIdOf, parseDeckId, MAIN_ROOM } from "./js/rooms.js";
 import { requireAdmin } from "./js/firebase.js";
 import { mountStage, slideLabel, preloadSlides, esc } from "./js/render.js";
 import { watchChurch, SLIDE_THEMES, slideLayers, saveSlideColor, getChurch } from "./js/church.js";
@@ -185,7 +187,8 @@ requireAdmin($("gate"), () => {
 
   function useDeck(id) {
     if (!validDeckId(id) || id === deckId) return;
-    deckId = id; $("date").value = id; $("edit").href = "edit.html?date=" + id;
+    deckId = id; const pd = parseDeckId(id); $("date").value = pd.date; paintRoomPick(pd.room);
+    $("edit").href = `edit.html?date=${pd.date}${pd.room === MAIN_ROOM ? "" : "&room=" + pd.room}`;
     if (unwatch) unwatch();
     unwatch = watchDeck(id, (deck) => {
       const arr = (v) => (Array.isArray(v) ? v : Object.values(v || {})).filter(Boolean);
@@ -455,7 +458,15 @@ requireAdmin($("gate"), () => {
   const toggle = (m) => go({ deckId, mode: live.state.mode === m ? "slide" : m });
 
   // 다른 날짜를 고르면 그 예배를 송출 대상으로 바꿈 (처음 장부터)
-  onDatePick($("date"), () => { const id = $("date").value; if (validDeckId(id) && id !== live.state.deckId) { useDeck(id); go({ deckId: id, index: 0, mode: "slide" }); } });
+  // 예배 방 고르기 (주일 낮·오후·수요·금요·특별예배): 날짜와 방을 합쳐 송출할 예배를 정함
+  function paintRoomPick(cur) {
+    cur = cur || $("room").value || MAIN_ROOM;
+    $("room").innerHTML = getRooms().map((r) => `<option value="${r.key}"${r.key === cur ? " selected" : ""}>${r.name.replace(/[<&]/g, "")}</option>`).join("");
+  }
+  watchRooms(() => paintRoomPick(deckId ? parseDeckId(deckId).room : MAIN_ROOM));
+  const pickDeck = () => { const id = deckIdOf($("date").value, $("room").value); if (validDeckId(id) && id !== live.state.deckId) { useDeck(id); go({ deckId: id, index: 0, mode: "slide" }); } };
+  onDatePick($("date"), pickDeck);
+  $("room").onchange = pickDeck;
   $("prev").onclick = () => step(-1);
   $("nextbtn").onclick = () => step(1);
   $("m-black").onclick = () => toggle("black");
@@ -483,8 +494,14 @@ requireAdmin($("gate"), () => {
   keepAwake();
   // 처음 열 때: 송출 중인 예배가 없거나 지난 주일이면 이번 주일 예배로
   live.ready.then(() => {
-    const cur = live.state.deckId, want = upcomingSunday();
-    if (!validDeckId(cur) || cur < want) { useDeck(want); go({ deckId: want, index: 0, mode: "slide" }); }
+    // 오늘이 수요일이면 오늘 수요기도회 방, 주일이면 오늘 주일 낮 예배, 그 밖에는 다가오는 주일 낮 예배
+    const cur = live.state.deckId;
+    const k = new Date(Date.now() + (9 * 60 + new Date().getTimezoneOffset()) * 60000), p = (n) => String(n).padStart(2, "0");
+    const today = `${k.getFullYear()}-${p(k.getMonth() + 1)}-${p(k.getDate())}`, wd = k.getDay();
+    const todays = wd === 0 ? MAIN_ROOM : (getRooms().find((r) => r.day === wd) || {}).key;
+    const want = todays ? deckIdOf(today, todays) : upcomingSunday();
+    const cd = validDeckId(cur) ? parseDeckId(cur).date : "";
+    if (!cd || cd < today) { useDeck(want); go({ deckId: want, index: 0, mode: "slide" }); }
     else useDeck(cur);
   });
 });

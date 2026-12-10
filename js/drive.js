@@ -133,6 +133,9 @@ export function buildIndex(files) {
     hymnScore: byNumber(files["찬송가악보"]), hymnPpt: byNumber(files["찬송가PPT"]),
     responsive: byNumber(files["성시교독"]), gospel, gospelPpt,
     gospelTitles: [...titles.values()].sort((a, b) => a.localeCompare(b, "ko")),
+    bible: files["성경"] || [],          // 교회 성경 본문 파일 (js/bible.js). 옛 드라이브 다리는 이 목록이 없음 → []
+    sermons: files["설교원고"] || [],    // 설교 원고 (한글·워드)
+    hasBibleList: "성경" in files,
   };
 }
 

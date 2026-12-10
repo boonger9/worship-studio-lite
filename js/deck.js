@@ -221,7 +221,8 @@ export function sectionsOf(slides) {
 function cacheSave(id, deck) { try { localStorage.setItem(CACHE_KEY(id), JSON.stringify(deck)); } catch (e) {} }
 function cacheLoad(id) { try { const s = localStorage.getItem(CACHE_KEY(id)); return s ? JSON.parse(s) : null; } catch (e) { return null; } }
 
-export const validDeckId = (id) => /^\d{4}-\d{2}-\d{2}$/.test(String(id || ""));
+/** 덱 이름: 날짜(주일 낮) 또는 날짜_방 (예: 2026-12-13_pm). js/rooms.js 참고 */
+export const validDeckId = (id) => /^\d{4}-\d{2}-\d{2}(_[a-z0-9]{1,6})?$/.test(String(id || ""));
 
 /** 덱 실시간 구독. 인터넷이 끊겨도 마지막으로 받은 덱(이 기기 저장분)을 먼저 보여 줌 */
 export function watchDeck(id, onDeck, onError) {
@@ -250,8 +251,8 @@ export async function saveDeck(id, deck) {
 
 /** 저장 직전 정리 (보안 규칙에 맞는 모양으로) */
 export function cleanDeck(id, deck) {
-  if (!validDeckId(id)) throw new Error("날짜 형식이 맞지 않습니다.");
-  const out = { date: id, title: String(deck.title || "").slice(0, 80), updatedAt: Date.now(), items: (deck.items || []).map(cleanItem) };
+  if (!validDeckId(id)) throw new Error("예배 날짜(방) 형식이 맞지 않습니다.");
+  const out = { date: id.slice(0, 10), title: String(deck.title || "").slice(0, 80), updatedAt: Date.now(), items: (deck.items || []).map(cleanItem) };
   // base: 발표자 화면에서 순서를 바꾸기 전, 예배 준비에서 저장한 순서 ([기본 정렬]로 되돌릴 때 씀)
   if (Array.isArray(deck.base) && deck.base.length) out.base = deck.base.map(cleanItem);
   return out;
