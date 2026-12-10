@@ -15,7 +15,7 @@
  *   ※ 비밀값은 예배 스튜디오가 처음 연결할 때 저절로 정해 이 스크립트에 저장합니다.
  *      다시 연결하려면 Apps Script → 프로젝트 설정 → 스크립트 속성에서 STUDIO_SECRET을 지우세요.
  */
-const VERSION = '2026-12-10a';
+const VERSION = '2026-12-10b';
 const ROOT_NAME = '예배스튜디오';
 const LIBRARY = ['찬송가악보', '찬송가PPT', '복음송가악보', '복음송가PPT', '성시교독'];
 const FOLDERS = ['찬송가악보', '찬송가PPT', '복음송가악보', '복음송가PPT', '성시교독', '주보틀', '주보PDF', '콘티PDF'];
@@ -150,6 +150,57 @@ function fixDocFonts_(el) {
     return;
   }
   if (typeof el.getNumChildren === 'function') for (let i = 0; i < el.getNumChildren(); i++) fixDocFonts_(el.getChild(i));
+}
+/**
+ * 점선 맞추기: 표 칸 안에서 '·'(가운뎃점) 2개 이상으로 시작하는 줄을 그 칸 너비에 맞게 다시 채움.
+ * 예) "······ {{찬송}} ······" → 값이 길면 점을 줄이고, 짧으면 늘림 (한글 주보의 '··· 내용 ···' 모양)
+ * 글자 너비는 나눔고딕 기준 근삿값(글자 크기 1 = 1em). 너비를 모르면 그대로 둠.
+ */
+function dotPlan_(text, availPt, size) {
+  const m = /^(·{2,})( ?)(.*?)( ?)(·*)$/.exec(text);
+  if (!m) return null;
+  const core = m[3], dot = 0.29 * size;
+  if (!core) return { lead: '·'.repeat(Math.max(2, Math.floor(availPt / dot))), core: '', trail: '' };
+  let w = 0;
+  for (const ch of core) {
+    if (/[\u1100-\u11FF\u3130-\u318F\uAC00-\uD7A3\u4E00-\u9FFF\u2460-\u24FF]/.test(ch)) w += 0.94;
+    else if (ch === ' ') w += 0.28;
+    else if (ch === '·') w += 0.29;
+    else if (/[0-9]/.test(ch)) w += 0.61;
+    else if (/[A-Z]/.test(ch)) w += 0.68;
+    else if (/[a-z]/.test(ch)) w += 0.55;
+    else if (/[~@%&#WMm]/.test(ch)) w += 0.9;
+    else w += 0.38;
+  }
+  const side = Math.floor((availPt - w * size - 2 * 0.28 * size) / 2 / dot);
+  if (side < 2) return { lead: '', core: core, trail: '' };
+  return { lead: '·'.repeat(side) + ' ', core: core, trail: ' ' + '·'.repeat(side) };
+}
+function padDots_(el) {
+  const T = DocumentApp.ElementType;
+  if (el.getType() === T.TABLE_CELL) {
+    const cell = el.asTableCell(), width = cell.getWidth();
+    if (width) {
+      const avail = (width - (cell.getPaddingLeft() || 0) - (cell.getPaddingRight() || 0)) * 0.94;
+      for (let i = 0; i < cell.getNumChildren(); i++) {
+        const ch = cell.getChild(i);
+        if (ch.getType() !== T.PARAGRAPH) continue;
+        const tx = ch.asParagraph().editAsText(), s = tx.getText();
+        if (!/^·{2,}/.test(s)) continue;
+        const m = /^(·{2,} ?)(.*?)( ?·*)$/.exec(s);
+        const at = m[1].length;
+        const size = tx.getFontSize(m[2] ? at : 0) || 10;
+        const plan = dotPlan_(s, avail, size);
+        if (!plan) continue;
+        // 뒤쪽 점부터 바꾸고(앞 글자 위치가 안 바뀌게) 앞쪽 점
+        if (m[3]) tx.deleteText(s.length - m[3].length, s.length - 1);
+        if (plan.trail) tx.appendText(plan.trail);
+        if (plan.lead) tx.insertText(at, plan.lead);
+        tx.deleteText(0, at - 1);
+      }
+    }
+  }
+  if (typeof el.getNumChildren === 'function') for (let i = 0; i < el.getNumChildren(); i++) padDots_(el.getChild(i));
 }
 /** 문서 끝의 빈 줄 지우기 (끝에 빈 쪽이 하나 더 나오는 것 막기). 마지막 한 줄은 문서 규칙상 남김 */
 function trimTrailingEmpty_(body) {
@@ -317,6 +368,7 @@ function makeBulletin_(req) {
     sections.forEach(function (s) { s.replaceText('\\{\\{[^{}]{1,30}\\}\\}', ''); });   // 채우지 않은 표시는 비움
     // PDF로 바꾸기 전에 (이 임시 사본에서만) 한글 글꼴 고치기 · 끝 빈 줄 지우기. 실패해도 PDF는 만듦
     try { sections.forEach(fixDocFonts_); } catch (e) {}
+    try { padDots_(doc.getBody()); } catch (e) {}
     try { trimTrailingEmpty_(doc.getBody()); } catch (e) {}
     let warn = '';
     try { if (doc.getTabs && doc.getTabs().length > 1) warn = '주보 틀이 탭이 여러 개인 문서입니다. 표시는 첫 탭에만 채워지고, PDF에는 모든 탭이 들어갑니다. 탭 하나짜리 문서로 만들어 주세요.'; } catch (e) {}
