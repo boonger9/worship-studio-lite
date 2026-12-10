@@ -1,45 +1,39 @@
-// 유튜브 미디어: 목록 3칸(예배 전 찬양 · 예배 중 영상 · 기도회 음악)과 재생 조절
-// - 무엇을 틀지(live/media)는 발표자 화면·폰 리모컨이 정하고, 실제 소리·영상은 송출 창(교회 음향에 연결된 PC)에서 나옴
-// - '소리만'은 송출 화면에 영상이 안 보이고 소리만 나며, 슬라이드를 넘겨도 계속 재생
-// - '화면으로'는 큰 화면에 영상이 나오고, 다른 장으로 넘기면 끝남
-// - 같은 PC의 발표자 창 ↔ 송출 창은 BroadcastChannel("wsl-media")로도 주고받음 (인터넷이 느려도 바로 반응)
+// 유튜브: 목록 하나 + 두 가지 틀기
+// - [📺 송출]  : 송출 창(큰 화면)에 영상. 슬라이드를 넘기면 소리를 줄이며 자연스럽게 멈춤
+// - [🔈 소리만]: 발표자 화면을 띄운 PC에서 영상·소리가 나고, 송출 창엔 슬라이드 그대로. 슬라이드를 넘겨도 계속
+// 무엇을 틀지(live/media)는 발표자 화면·폰 리모컨이 정하고, 실제로 트는 쪽(송출 창 또는 발표자 화면)이
+// 지금 상태(live/mprog)를 알려 줌. 같은 PC 창끼리는 BroadcastChannel("wsl-media")로도 바로 주고받음
 import { rtdb, ref, onValue, set, update } from "./firebase.js";
 import { parseYouTube, ytThumb } from "./deck.js";
 import { esc } from "./render.js";
 
-export const LISTS = [
-  { key: "bgm", name: "예배 전 찬양", icon: "🎵", audio: true, tip: "예배 전에 첫 화면을 띄워 놓고 찬양을 들려줄 때. 소리만 나가고, 슬라이드를 넘겨도 계속 나옵니다." },
-  { key: "video", name: "예배 중 영상", icon: "📺", audio: false, tip: "광고·선교 보고처럼 큰 화면에 영상을 보여 줄 때. 다른 장으로 넘기면 영상이 끝납니다." },
-  { key: "prayer", name: "기도회 음악", icon: "🙏", audio: true, tip: "기도회 때 잔잔한 음악. 소리만 나가고, 슬라이드를 넘겨도 계속 나옵니다." },
-];
-const LIST_OF = Object.fromEntries(LISTS.map((l) => [l.key, l]));
-export const MAX_PER_LIST = 50;
+export const MAX_LIST = 60;
 const MEDIA = "live/media", PROG = "live/mprog", PL = "playlists";
+const MAIN = "bgm";   // 목록은 하나 (보안 규칙 3의 이름을 그대로 씀 → 규칙을 다시 붙일 필요 없음)
+const OLD = ["video", "prayer"];   // 예전 3칸 → 하나로 합침
 const bc = "BroadcastChannel" in window ? new BroadcastChannel("wsl-media") : null;
-export const mediaChannel = bc;
 
 export const fmtTime = (t) => { t = Math.max(0, Math.floor(t || 0)); const h = Math.floor(t / 3600), m = Math.floor(t / 60) % 60, s = String(t % 60).padStart(2, "0"); return h ? `${h}:${String(m).padStart(2, "0")}:${s}` : `${m}:${s}`; };
 const arr = (v) => (Array.isArray(v) ? v : Object.values(v || {})).filter((x) => x && x.v);
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+const small = (v) => ytThumb(v).replace("hqdefault", "mqdefault");
+// 같은 창 안에서도 알림이 가게 (BroadcastChannel은 보낸 창에는 안 옴)
+const local = (type, detail) => window.dispatchEvent(new CustomEvent(type, { detail }));
 
-/** 저장된 목록 3칸 { bgm: [{v,t,s,m}], video: [...], prayer: [...] } */
-export function watchLists(fn) {
-  return onValue(ref(rtdb, PL), (snap) => { const v = snap.val() || {}; fn(Object.fromEntries(LISTS.map((l) => [l.key, arr(v[l.key])]))); }, () => fn({ bgm: [], video: [], prayer: [] }));
+/** 저장된 목록 [{v,t,s}] — 예전 3칸에 넣어 둔 곡도 하나로 모아 보여 줌 */
+export function watchList(fn) {
+  return onValue(ref(rtdb, PL), (snap) => {
+    const v = snap.val() || {}, seen = new Set(), out = [];
+    for (const k of [MAIN, ...OLD]) for (const x of arr(v[k])) if (!seen.has(x.v)) { seen.add(x.v); out.push(x); }
+    fn(out, OLD.some((k) => arr(v[k]).length));
+  }, () => fn([], false));
 }
 const rulesMsg = (e) => String(e && (e.code || e.message)).includes("PERMISSION")
   ? new Error("보안 규칙이 옛 것이라 저장하지 못했습니다. 홈 → 🩺 설치 확인 ⑤에서 보안 규칙을 새로 붙여 넣어 주세요.") : e;
-export async function saveList(key, list) {
-  const clean = list.slice(0, MAX_PER_LIST).map((x) => {
-    const o = { v: String(x.v), t: String(x.t || "").slice(0, 200) };
-    if (x.s) o.s = Math.max(0, Math.floor(+x.s || 0));
-    if (x.m === "a" || x.m === "s") o.m = x.m;
-    return o;
-  });
-  try { await set(ref(rtdb, `${PL}/${key}`), clean.length ? clean : null); } catch (e) { throw rulesMsg(e); }
+export async function saveList(list) {
+  const clean = list.slice(0, MAX_LIST).map((x) => { const o = { v: String(x.v), t: String(x.t || "").slice(0, 200) }; if (x.s) o.s = Math.max(0, Math.floor(+x.s || 0)); return o; });
+  try { await update(ref(rtdb, PL), { [MAIN]: clean.length ? clean : null, video: null, prayer: null }); } catch (e) { throw rulesMsg(e); }
 }
-/** 항목이 '소리만'인지 (항목에 따로 정하지 않았으면 목록 기본값) */
-export const isAudio = (entry, listKey) => (entry && entry.m ? entry.m === "a" : !!(LIST_OF[listKey] || {}).audio);
-
 export async function ytTitle(id) {
   try {
     const r = await fetch("https://www.youtube.com/oembed?format=json&url=" + encodeURIComponent("https://www.youtube.com/watch?v=" + id));
@@ -48,7 +42,7 @@ export async function ytTitle(id) {
   return "";
 }
 
-/** 유튜브 재생기(IFrame API) 불러오기 — 송출 창·발표자 화면이 함께 씀 */
+/** 유튜브 재생기(IFrame API) 불러오기 */
 let ytApi = null;
 export function loadYT() {
   if (ytApi) return ytApi;
@@ -63,143 +57,273 @@ export function loadYT() {
   return ytApi;
 }
 
-/* ---------- 조절하는 쪽 (발표자 화면 · 폰 리모컨) ---------- */
+/* ---------- 정하는 쪽 (발표자 화면 · 폰 리모컨) ---------- */
 export function createMediaCtl(who) {
-  let media = null, prog = null, progAt = 0;
+  let media = null, prog = null, progAt = 0, bcAt = 0, rulesOld = false;
   const subs = new Set();
-  const fire = () => subs.forEach((f) => f({ media, prog: progFresh() }));
-  const progFresh = () => (prog && Date.now() - progAt < 6000 ? prog : null);
-  let bcAt = 0; const bcAlive = () => Date.now() - bcAt < 2500;
+  const fresh = () => (prog && Date.now() - progAt < 6000 ? prog : null);
+  const fire = () => subs.forEach((f) => f({ media, prog: fresh() }));
+  const nearAt = () => Date.now() - bcAt < 2500;
   onValue(ref(rtdb, MEDIA), (snap) => { media = snap.val(); fire(); }, () => {});
   onValue(ref(rtdb, PROG), (snap) => {
-    const p = snap.val();
-    if (!p) { if (prog && !bcAlive()) { prog = null; fire(); } return; }
-    if (bcAlive()) return;   // 같은 PC 송출 창이 직접 알려 주는 중이면 그쪽(더 빠름)을 씀
-    prog = p; progAt = Date.now(); fire();
+    if (nearAt()) return;   // 같은 PC가 직접 알려 주는 중이면 그쪽(더 빠름)
+    const p = snap.val(); prog = p; progAt = p ? Date.now() : 0; fire();
   }, () => {});
-  if (bc) bc.addEventListener("message", (e) => {
-    const d = e.data || {};
-    if (d.prog !== undefined) { bcAt = Date.now(); prog = d.prog; progAt = Date.now(); fire(); }
-  });
+  const gotNear = (p) => { bcAt = Date.now(); prog = p; progAt = p ? Date.now() : 0; fire(); };
+  if (bc) bc.addEventListener("message", (e) => { const d = e.data || {}; if ("prog" in d) gotNear(d.prog); });
+  window.addEventListener("wsl-mprog", (e) => gotNear(e.detail));
   setInterval(() => { if (prog && Date.now() - progAt > 6000) fire(); }, 3000);
-  let rulesOld = false;
+
   async function write(m) {
     media = m; fire();
     if (bc) bc.postMessage({ media: m });
+    local("wsl-media", { media: m });
     try { await set(ref(rtdb, MEDIA), m); }
-    catch (e) { if (String(e && (e.code || e.message)).includes("PERMISSION")) { rulesOld = true; } }
+    catch (e) { if (String(e && (e.code || e.message)).includes("PERMISSION")) { rulesOld = true; fire(); } }
   }
   const ctl = {
     get media() { return media; },
-    get prog() { return progFresh(); },
     get rulesOld() { return rulesOld; },
-    on(f) { subs.add(f); f({ media, prog: progFresh() }); return () => subs.delete(f); },
-    /** 목록의 i번째 곡(또는 목록 없이 한 곡)을 틀기 */
-    play(entry, listKey = "", i = -1) {
-      const m = { go: uid(), v: entry.v, t: String(entry.t || "").slice(0, 200), list: listKey, i, audio: isAudio(entry, listKey), at: Date.now(), by: who };
-      if (entry.s) m.s = entry.s;
+    on(f) { subs.add(f); f({ media, prog: fresh() }); return () => subs.delete(f); },
+    /** audio=true: 소리만(발표자 화면 PC에서) · false: 송출 창 큰 화면에 */
+    play(entry, i, audio) {
+      const m = { go: uid(), v: entry.v, t: String(entry.t || "").slice(0, 200), list: i >= 0 ? MAIN : "", i: i >= 0 ? i : -1, audio: !!audio, at: Date.now(), by: who };
+      if (entry.s) m.s = Math.floor(entry.s);
       return write(m);
+    },
+    /** 틀던 곡을 그 자리부터 다른 방식으로 */
+    switchMode() {
+      if (!media) return;
+      const p = fresh();   // 목록에서 다음 곡으로 넘어갔을 수 있으니 지금 실제로 나오는 곡으로
+      if (p && p.v) return ctl.play({ v: p.v, t: p.t, s: p.cur }, p.i ?? -1, !media.audio);
+      return ctl.play({ v: media.v, t: media.t, s: media.s || 0 }, media.i ?? -1, !media.audio);
     },
     async cmd(op, val = 0) {
       if (!media) return;
       const c = { n: Date.now() + Math.random(), op, val: +val || 0 };
       media = { ...media, cmd: c }; fire();
       if (bc) bc.postMessage({ cmd: c, go: media.go });
+      local("wsl-media", { cmd: c, go: media.go });
       try { await update(ref(rtdb, MEDIA), { cmd: c }); } catch (e) {}
     },
-    stop() { return media || progFresh() ? write(null) : null; },
-    /** 3초 동안 소리를 줄이며 끝냄 */
-    fade() { if (!media) return; ctl.cmd("fade"); const go = media.go; setTimeout(() => { if (media && media.go === go) write(null); }, 3400); },
-    /** 슬라이드를 움직였을 때: '화면으로' 튼 영상은 끝냄 (소리만은 계속) */
-    slideMoved() { if (media && !media.audio) write(null); },
+    stop() { return media || fresh() ? write(null) : null; },
+    /** 소리를 줄이며 끝냄 (기본 3초) */
+    fade(ms = 3000) { if (!media) return; const go = media.go; ctl.cmd("fade", ms); setTimeout(() => { if (media && media.go === go) write(null); }, ms + 400); },
+    /** 슬라이드를 움직였을 때: 송출 중인 영상은 소리를 줄이며 멈춤 (소리만은 계속) */
+    slideMoved() { if (!media || media.audio) return; const go = media.go; ctl.cmd("slide", 1500); setTimeout(() => { if (media && media.go === go) write(null); }, 1900); },
     /** 지금 큰 화면을 영상이 차지하고 있으면 그 영상 */
-    screenNow() { const p = progFresh(), m = media; if (!m || m.audio) return null; return { vid: (p && p.v) || m.v, title: (p && p.t) || m.t }; },
+    screenNow() { const m = media; if (!m || m.audio) return null; const p = fresh(); if (p && p.st === "fading") return null; return { vid: m.v, title: m.t }; },
   };
   return ctl;
 }
 
-/* ---------- 화면: [🎵 유튜브 미디어] 단추 · 펼침 목록 · 늘 보이는 재생 막대 ----------
-   full: 발표자 화면(주소 넣기·지우기·소리만/화면 바꾸기까지). 폰 리모컨은 틀고 끄기만.
-   mirror: 발표자 화면에서만, 재생 중인 영상을 소리 없이 작게 보여 줌 */
-export function mountMediaUI(root, ctl, { full = true, mirror = false } = {}) {
+/* ---------- 실제로 트는 쪽 ----------
+   송출 창: audio=false 인 것만 (큰 화면) · 발표자 화면: audio=true 인 것만 (소리만)
+   host: { box(c) → 재생기를 넣을 자리의 id, drop(), changed(), hide?() } */
+export function createEngine(audio, host) {
+  let go = "", dead = "", cur = null, player = null, timer = 0, fadeT = 0, first = true, stat = "none", err = "", vol = 100, was = false;
+  let list = [];
+  watchList((l) => list = l);
+  const seen = new Set();
+  function stop() {
+    clearTimeout(timer); clearInterval(fadeT); fadeT = 0;
+    try { player && player.destroy(); } catch (e) {}
+    player = null; if (cur) host.drop(); cur = null; stat = "none"; err = "";
+  }
+  function end() { dead = go; stop(); host.changed(); report(); }
+  async function start(c) {
+    stop(); cur = c; stat = "loading";
+    const id = host.box(c);
+    host.changed();
+    let YT;
+    try { YT = await loadYT(); } catch (e) { if (cur === c) { stat = "error"; err = e.message; report(); } return; }
+    if (cur !== c) return;
+    player = new YT.Player(id, {
+      width: "100%", height: "100%", videoId: c.v, host: "https://www.youtube-nocookie.com",
+      playerVars: { autoplay: 1, start: c.s || 0, controls: 0, rel: 0, playsinline: 1, iv_load_policy: 3, fs: 0, disablekb: 1, origin: location.origin },
+      events: {
+        onReady: (e) => {
+          if (cur !== c) return;
+          e.target.unMute(); e.target.setVolume(vol); e.target.playVideo();
+          // 브라우저가 소리 있는 자동 재생을 막으면 소리 없이라도 재생 → 이 창을 한 번 클릭하면 소리가 남
+          timer = setTimeout(() => { if (cur !== c || !player) return; const st = player.getPlayerState(); if (st !== 1 && st !== 3 && st !== 0) { player.mute(); player.playVideo(); } }, 2500);
+        },
+        onStateChange: (e) => {
+          if (cur !== c || !player) return;
+          if (e.data === 1 && !fadeT) stat = player.isMuted() ? "muted" : "playing";
+          else if (e.data === 2 && !fadeT) stat = "paused";
+          else if (e.data === 0) {
+            // 목록에서 틀었으면 다음 곡으로 이어서 (마지막 곡 뒤엔 처음으로), 아니면 끝
+            if (c.i >= 0 && list.length > 1) { next(1); return; }
+            stat = "ended"; report(); end(); return;
+          }
+          report();
+        },
+        onError: (e) => {
+          if (cur !== c) return;
+          stat = "error";
+          err = e.data === 101 || e.data === 150 || e.data === 153 ? "이 영상은 올린 사람이 다른 곳에서 틀지 못하게 막아 두었습니다. 다른 영상을 넣어 주세요."
+            : e.data === 100 ? "영상을 찾을 수 없습니다 (지워졌거나 비공개)." : "영상을 틀지 못했습니다 (오류 " + e.data + ").";
+          report();
+        },
+      },
+    });
+  }
+  function next(d) {
+    const c = cur; if (!c || c.i < 0 || !list.length) return;
+    const i = ((c.i + d) % list.length + list.length) % list.length, x = list[i];
+    start({ v: x.v, t: x.t || "", s: x.s || 0, i, audio });
+  }
+  function fade(ms) {
+    if (fadeT) return;
+    if (!player) { end(); return; }
+    let v0 = 0; try { v0 = player.isMuted() ? 0 : player.getVolume(); } catch (e) {}
+    const t0 = Date.now(); stat = "fading"; report();
+    fadeT = setInterval(() => { const k = Math.min(1, (Date.now() - t0) / ms); try { player.setVolume(Math.round(v0 * (1 - k))); } catch (e) {} if (k >= 1) { clearInterval(fadeT); fadeT = 0; end(); } }, 80);
+  }
+  function runCmd(cm) {
+    if (!cm || seen.has(cm.n)) return; seen.add(cm.n); if (seen.size > 60) seen.delete(seen.values().next().value);
+    if (!cur) return;
+    if (cm.op === "next") return next(1);
+    if (cm.op === "prev") return next(-1);
+    if (cm.op === "fade") return fade(cm.val || 3000);
+    if (cm.op === "slide") return api.slideMoved(cm.val || 1500);   // 슬라이드로 넘어감: 영상은 바로 내리고 소리는 줄이며
+    const p = player; if (!p) return;
+    try {
+      if (cm.op === "toggle") { if (p.getPlayerState() === 1) p.pauseVideo(); else p.playVideo(); }
+      if (cm.op === "seek") p.seekTo(Math.max(0, cm.val || 0), true);
+      if (cm.op === "skip") p.seekTo(Math.max(0, p.getCurrentTime() + (cm.val || 0)), true);
+      if (cm.op === "vol") { vol = Math.max(0, Math.min(100, cm.val || 0)); p.setVolume(vol); if (vol > 0) p.unMute(); else p.mute(); }
+      if (cm.op === "mute") { if (p.isMuted()) p.unMute(); else p.mute(); }
+      if (cm.op === "unmute") { p.unMute(); p.setVolume(vol || 100); if (p.getPlayerState() !== 1) p.playVideo(); }
+    } catch (e) {}
+    report();
+  }
+  function onMedia(m) {
+    if (m && m.__cmd) { if (m.go === go) runCmd(m.__cmd); return; }
+    const mine = m && m.v && !!m.audio === audio;
+    if (!mine) { first = false; if (go) { go = ""; if (cur) { stop(); host.changed(); report(); } } return; }
+    if (m.cmd && (first || m.go !== go)) seen.add(m.cmd.n);   // 창을 새로 열기 전에 보낸 옛 명령은 무시
+    first = false;
+    if (m.go !== go) {
+      if (m.go === dead) return;   // 이미 끝낸 것 (넘겨서 멈춘 영상 · 천천히 끈 곡)
+      go = m.go; start({ v: m.v, t: m.t || "", s: m.s || 0, i: m.i ?? -1, audio });
+    }
+    if (m.cmd) runCmd(m.cmd);
+  }
+  onValue(ref(rtdb, MEDIA), (snap) => onMedia(snap.val()), () => {});
+  const fromMsg = (d) => { if ("media" in d) onMedia(d.media); else if (d.cmd) onMedia({ __cmd: d.cmd, go: d.go }); };
+  if (bc) bc.addEventListener("message", (e) => fromMsg(e.data || {}));
+  window.addEventListener("wsl-media", (e) => fromMsg(e.detail || {}));
+  function report() {
+    if (!cur) { if (was) { was = false; reportProg(null); } return; }
+    was = true;
+    let c = 0, dur = 0, v = vol, muted = false;
+    try { if (player && player.getCurrentTime) { c = player.getCurrentTime() || 0; dur = player.getDuration() || 0; v = player.getVolume(); muted = player.isMuted(); } } catch (e) {}
+    reportProg({ v: cur.v, t: cur.t, list: cur.i >= 0 ? MAIN : "", i: cur.i, audio, cur: c, dur, vol: v, muted, st: stat, msg: stat === "error" ? err : "" });
+  }
+  setInterval(report, 500);
+  // 소리 없이 재생 중이면 이 창 아무 데나 한 번 클릭해도 소리가 남
+  document.addEventListener("click", () => { try { if (player && player.isMuted() && stat === "muted") { player.unMute(); player.setVolume(vol || 100); stat = "playing"; } } catch (e) {} }, true);
+  const api = {
+    /** 지금 큰 화면을 차지하고 있나 (소리를 줄이는 중이면 이미 슬라이드로 돌아간 것) */
+    get active() { return !!cur && stat !== "fading"; },
+    /** 송출 창: 슬라이드가 바뀌면 영상은 바로 내리고 소리는 줄이며 멈춤 */
+    slideMoved(ms = 1500) { if (!cur || fadeT) return; dead = go; stat = "fading"; if (host.hide) host.hide(); fade(ms); },
+  };
+  return api;
+}
+
+let lastCloud = 0, lastCloudNull = false;
+/** 지금 재생 상태 알림: 같은 PC는 0.5초마다, 폰 리모컨(인터넷)은 1초마다 */
+export function reportProg(p) {
+  if (bc) bc.postMessage({ prog: p });
+  local("wsl-mprog", p);
+  const now = Date.now();
+  if (!p) { if (lastCloudNull) return; lastCloudNull = true; set(ref(rtdb, PROG), null).catch(() => {}); return; }
+  lastCloudNull = false;
+  if (now - lastCloud < 950 && p.st !== "ended" && p.st !== "error" && p.st !== "fading") return;
+  lastCloud = now;
+  const o = { v: p.v, t: String(p.t || "").slice(0, 200), list: p.list || "", i: p.i ?? -1, audio: !!p.audio, cur: Math.round((p.cur || 0) * 10) / 10, dur: Math.round(p.dur || 0), vol: Math.round(p.vol ?? 100), muted: !!p.muted, st: p.st || "", at: now };
+  if (p.msg) o.msg = String(p.msg).slice(0, 200);
+  set(ref(rtdb, PROG), o).catch(() => {});
+}
+
+/* ---------- 화면: 유튜브 화면 하나 + 재생 막대 + [▶ 유튜브] 목록 펼침 ----------
+   full(발표자 화면): 유튜브 화면이 보이고(소리만은 여기서 소리까지 남), 목록에 넣기·빼기
+   폰 리모컨: 작은 그림 + 목록에서 골라 틀기·멈추기 */
+export function mountMediaUI(root, ctl, { full = true } = {}) {
   root.classList.add("md");
   root.innerHTML = `
     <div class="md-now" data-k="now" hidden>
-      <div class="md-now-hd">
-        <div class="md-vid" data-k="vid"></div>
-        <div class="md-now-txt"><span class="md-badge" data-k="badge"></span><b data-k="title"></b><span class="cap" data-k="stat"></span></div>
-      </div>
-      <div class="ybar">
+      <div class="md-screen" data-k="screen"><div class="md-own" data-k="own"></div><div class="md-mir" data-k="mir"></div><img class="md-thumb" data-k="thumb" alt="" referrerpolicy="no-referrer"></div>
+      <div class="md-info"><span class="md-badge" data-k="badge"></span><b data-k="title"></b><span class="cap" data-k="stat"></span></div>
+      <input type="range" class="yb-seek" data-k="seek" min="0" max="1000" value="0" step="1" title="끌어서 원하는 곳으로">
+      <div class="md-ctl">
         <button class="btn sm" data-c="prev" title="이전 곡">⏮</button>
-        <button class="btn sm" data-c="back" title="10초 뒤로">⏪ 10초</button>
-        <input type="range" class="yb-seek" data-k="seek" min="0" max="1000" value="0" step="1" title="끌어서 원하는 곳으로">
-        <button class="btn sm md-play" data-c="toggle" title="멈춤/재생">⏯</button>
-        <button class="btn sm" data-c="fwd" title="10초 앞으로">10초 ⏩</button>
+        <button class="btn sm" data-c="back" title="10초 뒤로">-10초</button>
+        <button class="btn sm md-play" data-c="toggle" title="멈춤/재생">⏸</button>
+        <button class="btn sm" data-c="fwd" title="10초 앞으로">+10초</button>
         <button class="btn sm" data-c="next" title="다음 곡">⏭</button>
         <span class="yb-time" data-k="time">0:00 / 0:00</span>
+      </div>
+      <div class="md-ctl">
         <button class="btn sm" data-c="mute" data-k="mute" title="소리 끄기/켜기">🔊</button>
         <input type="range" class="yb-vol" data-k="vol" min="0" max="100" value="100" title="소리 크기">
-      </div>
-      <div class="md-now-btns">
+        <span class="grow"></span>
         <button class="btn sm" data-c="unmute" data-k="unmute" hidden>🔊 소리 켜기</button>
+      </div>
+      <div class="md-ctl">
+        <button class="btn sm" data-c="switch" data-k="switch"></button>
         <button class="btn sm" data-c="fade" title="3초 동안 소리를 줄이며 끝냄">🌙 천천히 끄기</button>
         <button class="btn sm" data-c="stop" title="바로 끝냄">■ 끄기</button>
       </div>
     </div>
-    <button class="btn md-open" data-k="open">🎵 유튜브 · 음악 <span class="muted" data-k="openTxt">펼치기 ▾</span></button>
+    <button class="btn md-open" data-k="open">▶ 유튜브 <span class="muted" data-k="openTxt">목록 펼치기 ▾</span></button>
     <div class="md-pop" data-k="pop" hidden>
-      <div class="md-tabs">${LISTS.map((l) => `<button class="md-tab" data-tab="${l.key}">${l.icon} ${l.name}</button>`).join("")}</div>
-      <p class="cap md-tip" data-k="tip"></p>
+      <p class="cap md-tip"><b>📺 송출</b> 큰 화면에 영상 · 슬라이드를 넘기면 소리를 줄이며 멈춤<br><b>🔈 소리만</b> 큰 화면은 슬라이드 그대로 · ${full ? "이 PC에서" : "발표자 화면 PC에서"} 영상과 소리 · 넘겨도 계속</p>
       <div class="md-list" data-k="list"></div>
       ${full ? `<div class="md-add">
         <input type="url" data-k="url" placeholder="유튜브 주소 붙여 넣기 (유튜브 [공유] → [복사])" inputmode="url">
         <div class="md-add-prev" data-k="prev"></div>
-        <div class="row"><button class="btn primary sm" data-k="add" disabled>＋ 이 목록에 넣기</button><button class="btn sm" data-k="once" disabled>▶ 넣지 않고 바로 틀기</button></div>
+        <button class="btn primary sm" data-k="add" disabled>＋ 목록에 넣기</button>
       </div>` : `<p class="cap">곡을 넣거나 빼는 일은 PC 발표자 화면에서 합니다.</p>`}
       <p class="cap md-msg" data-k="msg"></p>
     </div>`;
   const k = (n) => root.querySelector(`[data-k="${n}"]`);
-  let lists = { bgm: [], video: [], prayer: [] };
-  let tab = localStorage.getItem("wsl:md-tab") || "bgm"; if (!LIST_OF[tab]) tab = "bgm";
-  let st = { media: null, prog: null }, seeking = false, voling = false;
+  let list = [], st = { media: null, prog: null }, seeking = false, voling = false;
   const msg = (t) => { k("msg").textContent = t || ""; };
 
-  k("open").onclick = () => { const h = !k("pop").hidden; k("pop").hidden = h; k("openTxt").textContent = h ? "펼치기 ▾" : "접기 ▴"; root.classList.toggle("open", !h); };
-  root.querySelector(".md-tabs").onclick = (e) => { const b = e.target.closest("[data-tab]"); if (!b) return; tab = b.dataset.tab; try { localStorage.setItem("wsl:md-tab", tab); } catch (x) {} paintList(); };
-
-  function playingKey() { const p = st.prog, m = st.media; if (!m) return ""; return `${(p && p.list) ?? m.list}|${(p && p.i != null) ? p.i : m.i}|${(p && p.v) || m.v}`; }
+  k("open").onclick = () => { const h = !k("pop").hidden; k("pop").hidden = h; k("openTxt").textContent = h ? "목록 펼치기 ▾" : "접기 ▴"; root.classList.toggle("open", !h); };
+  const nowIdx = () => { const p = st.prog, m = st.media; if (!m) return -1; return p && p.v ? p.i ?? -1 : m.i ?? -1; };
   function paintList() {
-    root.querySelectorAll("[data-tab]").forEach((b) => b.classList.toggle("on", b.dataset.tab === tab));
-    const L = LIST_OF[tab];
-    k("tip").textContent = `${L.tip}`;
-    const items = lists[tab] || [], pk = playingKey();
-    k("list").innerHTML = items.map((x, i) => {
-      const on = pk === `${tab}|${i}|${x.v}`, aud = isAudio(x, tab);
+    const ni = nowIdx(), m = st.media;
+    k("list").innerHTML = list.map((x, i) => {
+      const on = !!m && i === ni && ((st.prog && st.prog.v) || m.v) === x.v;
       return `<div class="md-it${on ? " on" : ""}" data-i="${i}">
-        <button class="md-it-play" data-act="play" title="틀기"><img src="${ytThumb(x.v).replace("hqdefault", "mqdefault")}" alt="" referrerpolicy="no-referrer" loading="lazy"><span>${on ? "🔊" : "▶"}</span></button>
-        <div class="md-it-txt"><b>${esc(x.t || "영상")}</b><span class="cap">${aud ? "🔈 소리만" : "📺 큰 화면"}${x.s ? ` · ${fmtTime(x.s)}부터` : ""}</span></div>
-        ${full ? `<div class="md-it-act"><button class="btn sm" data-act="mode" title="소리만 ↔ 큰 화면">${aud ? "📺로" : "🔈로"}</button><button class="btn sm" data-act="up" title="위로"${i ? "" : " disabled"}>↑</button><button class="btn sm" data-act="del" title="목록에서 빼기">✕</button></div>` : ""}
+        <img class="md-it-img" src="${small(x.v)}" alt="" referrerpolicy="no-referrer" loading="lazy">
+        <div class="md-it-txt"><b>${on ? "🔊 " : ""}${esc(x.t || "영상")}</b>${x.s ? `<span class="cap">${fmtTime(x.s)}부터</span>` : ""}
+          <div class="md-it-btns"><button class="btn sm md-go-s" data-act="screen" title="송출 창 큰 화면에">📺 송출</button><button class="btn sm md-go-a" data-act="audio" title="큰 화면은 슬라이드 그대로, 소리만">🔈 소리만</button>
+          ${full ? `<span class="grow"></span><button class="btn sm" data-act="up" title="위로"${i ? "" : " disabled"}>↑</button><button class="btn sm" data-act="del" title="목록에서 빼기">✕</button>` : ""}</div></div>
       </div>`;
-    }).join("") || `<p class="cap md-empty">${full ? "아직 곡이 없습니다. 아래에 유튜브 주소를 넣어 주세요." : "아직 곡이 없습니다. PC 발표자 화면에서 넣어 주세요."}</p>`;
+    }).join("") || `<p class="cap md-empty">${full ? "아직 곡이 없습니다. 아래에 유튜브 주소를 넣어 주세요. 여러 개 넣어 두고 골라 틀 수 있습니다." : "아직 곡이 없습니다. PC 발표자 화면에서 넣어 주세요."}</p>`;
   }
   k("list").onclick = async (e) => {
     const b = e.target.closest("[data-act]"); if (!b) return;
-    const i = +b.closest("[data-i]").dataset.i, items = [...(lists[tab] || [])], x = items[i]; if (!x) return;
+    const i = +b.closest("[data-i]").dataset.i, items = [...list], x = items[i]; if (!x) return;
     const act = b.dataset.act;
-    if (act === "play") { msg(""); ctl.play(x, tab, i); return; }
+    if (act === "screen" || act === "audio") { msg(""); ctl.play(x, i, act === "audio"); return; }
     if (act === "del") { if (!confirm(`'${x.t || "영상"}'을(를) 목록에서 뺄까요?`)) return; items.splice(i, 1); }
-    if (act === "up" && i > 0) { items.splice(i - 1, 2, items[i], items[i - 1]); }
-    if (act === "mode") items[i] = { ...x, m: isAudio(x, tab) ? "s" : "a" };
-    try { await saveList(tab, items); msg(""); } catch (err) { msg("⚠ " + err.message); }
+    if (act === "up" && i > 0) items.splice(i - 1, 2, items[i], items[i - 1]);
+    try { await saveList(items); msg(""); } catch (err) { msg("⚠ " + err.message); }
   };
-
   if (full) {
     let pick = null;
     const urlIn = k("url");
     urlIn.addEventListener("input", async () => {
       const y = parseYouTube(urlIn.value); pick = y ? { v: y.id, s: y.start || 0, t: "" } : null;
-      k("add").disabled = k("once").disabled = !y;
-      k("prev").innerHTML = y ? `<img src="${ytThumb(y.id)}" alt="" referrerpolicy="no-referrer"><b data-k="ptitle">영상</b>`
+      k("add").disabled = !y;
+      k("prev").innerHTML = y ? `<img src="${small(y.id)}" alt="" referrerpolicy="no-referrer"><b data-k="ptitle">영상</b>`
         : urlIn.value.trim() ? `<span class="bad">유튜브 주소가 아닙니다. 유튜브에서 [공유] → [복사]한 주소를 넣어 주세요.</span>` : "";
       if (!y) return;
       const t = await ytTitle(y.id);
@@ -207,22 +331,19 @@ export function mountMediaUI(root, ctl, { full = true, mirror = false } = {}) {
     });
     k("add").onclick = async () => {
       if (!pick) return;
-      const items = [...(lists[tab] || [])];
-      if (items.length >= MAX_PER_LIST) { msg(`한 목록에 ${MAX_PER_LIST}곡까지 넣을 수 있습니다.`); return; }
-      items.push({ ...pick, t: pick.t || "영상" });
-      try { await saveList(tab, items); urlIn.value = ""; pick = null; k("prev").innerHTML = ""; k("add").disabled = k("once").disabled = true; msg("목록에 넣었습니다. ▶을 누르면 바로 나갑니다."); }
+      if (list.length >= MAX_LIST) { msg(`${MAX_LIST}곡까지 넣을 수 있습니다.`); return; }
+      try { await saveList([...list, { ...pick, t: pick.t || "영상" }]); urlIn.value = ""; pick = null; k("prev").innerHTML = ""; k("add").disabled = true; msg("목록에 넣었습니다. [📺 송출] 또는 [🔈 소리만]을 누르면 바로 나갑니다."); }
       catch (err) { msg("⚠ " + err.message); }
     };
-    k("once").onclick = () => { if (pick) ctl.play({ ...pick, t: pick.t || "영상" }, tab, -1); };
   }
 
-  /* 재생 막대 */
   const seek = k("seek"), vol = k("vol");
   root.querySelector(".md-now").addEventListener("click", (e) => {
     const b = e.target.closest("[data-c]"); if (!b) return;
     const c = b.dataset.c;
     if (c === "stop") ctl.stop();
     else if (c === "fade") ctl.fade();
+    else if (c === "switch") ctl.switchMode();
     else if (c === "back") ctl.cmd("skip", -10);
     else if (c === "fwd") ctl.cmd("skip", 10);
     else ctl.cmd(c);
@@ -233,21 +354,24 @@ export function mountMediaUI(root, ctl, { full = true, mirror = false } = {}) {
   vol.addEventListener("input", () => { voling = true; ctl.cmd("vol", +vol.value); });
   vol.addEventListener("change", () => setTimeout(() => voling = false, 800));
 
-  const STAT = { loading: "⏳ 불러오는 중…", playing: "", paused: "⏸ 멈춤", ended: "■ 끝남", fading: "🌙 줄이는 중…",
-    muted: "🔇 소리 없이 재생 중: 송출 창을 마우스로 한 번 클릭하면 소리가 납니다", none: "" };
-  let mir = null;
+  const STAT = { loading: "⏳ 불러오는 중…", playing: "", paused: "⏸ 멈춤", ended: "■ 끝남", fading: "🌙 소리를 줄이며 멈추는 중…", none: "" };
+  const mir = full ? mountMirror(k("mir")) : null;
   function paintNow() {
     const m = st.media, p = st.prog, on = !!m;
     k("now").hidden = !on; root.classList.toggle("playing", on);
     if (!on) { if (mir) mir.set(null); return; }
-    const audio = m.audio, L = LIST_OF[(p && p.list) ?? m.list];
-    k("badge").textContent = audio ? "🔈 소리만 · 슬라이드를 넘겨도 계속" : "📺 큰 화면 · 다른 장으로 넘기면 끝남";
-    k("badge").className = "md-badge " + (audio ? "a" : "s");
-    k("title").textContent = `${L ? L.icon + " " : ""}${(p && p.v === m.v ? p.t : "") || (p && p.t) || m.t || "영상"}`;
-    const stTxt = !p ? "송출 창의 대답을 기다리는 중… (송출 창이 켜져 있어야 소리가 납니다)" : p.st === "error" ? "⚠ " + (p.msg || "틀지 못했습니다") : (STAT[p.st] ?? "");
-    k("stat").textContent = stTxt;
+    const a = !!m.audio;
+    k("badge").textContent = a ? "🔈 소리만 · 큰 화면은 슬라이드 그대로" : "📺 큰 화면에 송출 중";
+    k("badge").className = "md-badge " + (a ? "a" : "s");
+    k("title").textContent = (p && p.v ? p.t : "") || m.t || "영상";
+    const where = a ? "발표자 화면" : "송출 창";
+    k("stat").textContent = !p ? `${where}의 대답을 기다리는 중… (${a ? "발표자 화면을 연 PC" : "송출 창"}이 켜져 있어야 나옵니다)`
+      : p.st === "error" ? "⚠ " + (p.msg || "틀지 못했습니다")
+      : p.st === "muted" ? `🔇 소리 없이 재생 중: ${where}을 마우스로 한 번 클릭하면 소리가 납니다`
+      : (STAT[p.st] ?? "");
     k("unmute").hidden = !(p && p.st === "muted");
-    const listed = (p ? p.list : m.list) && ((p ? p.i : m.i) ?? -1) >= 0;
+    k("switch").textContent = a ? "📺 큰 화면으로 바꾸기" : "🔈 소리만으로 바꾸기";
+    const listed = ((p && p.v ? p.i : m.i) ?? -1) >= 0 && list.length > 1;
     root.querySelectorAll('[data-c="prev"],[data-c="next"]').forEach((b) => b.disabled = !listed);
     if (p) {
       if (!seeking) { seek.value = p.dur ? Math.round(p.cur / p.dur * 1000) : 0; k("time").textContent = `${fmtTime(p.cur)} / ${fmtTime(p.dur)}`; }
@@ -255,29 +379,44 @@ export function mountMediaUI(root, ctl, { full = true, mirror = false } = {}) {
       k("mute").textContent = p.muted || !p.vol ? "🔇" : "🔊";
       root.querySelector(".md-play").textContent = p.st === "playing" || p.st === "muted" ? "⏸" : "▶";
     }
-    if (mir) mir.set(p && p.v ? p : { v: m.v, cur: m.s || 0, st: "loading" });
-    else k("vid").innerHTML = `<img src="${ytThumb((p && p.v) || m.v).replace("hqdefault", "mqdefault")}" alt="" referrerpolicy="no-referrer">`;
+    const vid = (p && p.v) || m.v;
+    // 발표자 화면: 소리만이면 여기서 직접 트는 재생기가 보이고, 송출이면 송출 창 영상을 소리 없이 따라 보여 줌
+    if (full) {
+      k("own").hidden = !a; k("mir").hidden = a; k("thumb").hidden = true;
+      if (a) mir.set(null); else mir.set(p && p.v ? p : { v: m.v, cur: m.s || 0, st: "loading" });
+    } else { k("thumb").hidden = false; if (k("thumb").dataset.v !== vid) { k("thumb").dataset.v = vid; k("thumb").src = small(vid); } }
   }
-  if (mirror) mir = mountMirror(k("vid"));
-  watchLists((l) => { lists = l; paintList(); });
+  watchList((l, hasOld) => {
+    list = l; paintList(); paintNow();
+    if (full && hasOld) saveList(l).catch(() => {});   // 예전 3칸에 넣은 곡을 하나로 합쳐 저장
+  });
   let lastKey = "";
-  ctl.on((s) => { st = s; paintNow(); if (ctl.rulesOld && !k("msg").textContent) msg("⚠ 보안 규칙이 옛 것이라 폰 리모컨과 함께 쓸 수 없습니다(이 PC 송출 창으로는 나갑니다). 홈 → 🩺 설치 확인 ⑤에서 보안 규칙을 새로 붙여 넣어 주세요."); const pk = playingKey(); if (pk !== lastKey) { lastKey = pk; paintList(); } });
+  ctl.on((s) => {
+    st = s; paintNow();
+    if (ctl.rulesOld && !k("msg").textContent) msg("⚠ 보안 규칙이 옛 것이라 폰 리모컨과 함께 쓸 수 없습니다(이 PC에서는 됩니다). 홈 → 🩺 설치 확인 ⑤에서 보안 규칙을 새로 붙여 넣어 주세요.");
+    const key = `${nowIdx()}|${(s.prog && s.prog.v) || (s.media && s.media.v) || ""}`;
+    if (key !== lastKey) { lastKey = key; paintList(); }
+  });
   paintList();
-  return { open() { if (k("pop").hidden) k("open").click(); } };
+  return {
+    /** 발표자 화면이 '소리만'을 직접 틀 때 재생기를 넣을 자리 */
+    ownBox() { const el = k("own"); el.innerHTML = `<div id="md-own-player"></div>`; return "md-own-player"; },
+    clearOwn() { k("own").innerHTML = ""; },
+  };
 }
 
-/** 발표자 화면의 작은 영상: 소리 없이, 송출 창 시간에 맞춰 따라감 (조절은 송출 창 것을 함) */
+/** 발표자 화면의 작은 영상: 송출 창에서 나오는 영상을 소리 없이 시간 맞춰 따라감 */
 function mountMirror(box) {
   let player = null, vid = "", ready = false, want = null, lastSeek = 0;
-  box.innerHTML = `<div class="md-mir"></div><img class="md-mir-img" alt="" referrerpolicy="no-referrer">`;
+  box.innerHTML = `<div class="md-mir-p"></div><img class="md-mir-img" alt="" referrerpolicy="no-referrer">`;
   const img = box.querySelector("img");
   async function load(v, at) {
     vid = v; ready = false;
     try { if (player) player.destroy(); } catch (e) {}
-    player = null; img.src = ytThumb(v).replace("hqdefault", "mqdefault"); img.hidden = false;
+    player = null; img.src = small(v); img.hidden = false;
     let YT; try { YT = await loadYT(); } catch (e) { return; }
     if (vid !== v) return;
-    const el = document.createElement("div"); el.id = "md-mir-" + Math.random().toString(36).slice(2, 8); box.querySelector(".md-mir").replaceChildren(el);
+    const el = document.createElement("div"); el.id = "md-mir-" + Math.random().toString(36).slice(2, 8); box.querySelector(".md-mir-p").replaceChildren(el);
     player = new YT.Player(el.id, {
       width: "100%", height: "100%", videoId: v, host: "https://www.youtube-nocookie.com",
       playerVars: { autoplay: 1, mute: 1, start: Math.floor(at || 0), controls: 0, rel: 0, playsinline: 1, iv_load_policy: 3, fs: 0, disablekb: 1, origin: location.origin },
@@ -287,7 +426,7 @@ function mountMirror(box) {
   function sync() {
     if (!player || !ready || !want) return;
     try {
-      const playing = want.st === "playing" || want.st === "muted";
+      const playing = want.st === "playing" || want.st === "muted" || want.st === "fading";
       const ps = player.getPlayerState();
       if (playing && ps !== 1 && ps !== 3) player.playVideo();
       if (!playing && ps === 1) player.pauseVideo();
@@ -298,31 +437,8 @@ function mountMirror(box) {
   return {
     set(p) {
       want = p;
-      if (!p) { vid = ""; try { player && player.destroy(); } catch (e) {} player = null; box.querySelector(".md-mir").innerHTML = ""; img.hidden = true; return; }
+      if (!p) { if (!vid) return; vid = ""; try { player && player.destroy(); } catch (e) {} player = null; box.querySelector(".md-mir-p").innerHTML = ""; img.hidden = true; return; }
       if (p.v !== vid) load(p.v, p.cur); else sync();
     },
   };
-}
-
-/* ---------- 송출 창 쪽: 실제로 틀고, 지금 상태를 알림 ---------- */
-export function watchMedia(fn) {
-  onValue(ref(rtdb, MEDIA), (snap) => fn(snap.val(), "cloud"), () => {});
-  if (bc) bc.addEventListener("message", (e) => {
-    const d = e.data || {};
-    if ("media" in d) fn(d.media, "local");
-    else if (d.cmd) fn({ __cmd: d.cmd, go: d.go }, "local");
-  });
-}
-let lastCloud = 0, lastCloudNull = false;
-/** 송출 창이 지금 재생 상태를 알림: 같은 PC는 0.5초마다, 폰 리모컨(인터넷)은 1초마다 */
-export function reportProg(p) {
-  if (bc) bc.postMessage({ prog: p });
-  const now = Date.now();
-  if (!p) { if (lastCloudNull) return; lastCloudNull = true; set(ref(rtdb, PROG), null).catch(() => {}); return; }
-  lastCloudNull = false;
-  if (now - lastCloud < 950 && p.st !== "ended" && p.st !== "error") return;
-  lastCloud = now;
-  const o = { v: p.v, t: String(p.t || "").slice(0, 200), list: p.list || "", i: p.i ?? -1, audio: !!p.audio, cur: Math.round((p.cur || 0) * 10) / 10, dur: Math.round(p.dur || 0), vol: Math.round(p.vol ?? 100), muted: !!p.muted, st: p.st || "", at: now };
-  if (p.msg) o.msg = String(p.msg).slice(0, 200);
-  set(ref(rtdb, PROG), o).catch(() => {});
 }
