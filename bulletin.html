@@ -60,6 +60,7 @@ addEventListener("error", function (e) {
       </ol>
       <p class="muted">글상자와 배분 정렬 없이 <b>표로만</b> 만들어서 구글 문서로 바꿔도 모양이 그대로입니다. 첫 주에 칸을 한 번 채우면 다음 주부터는 지난주 값과 예배 준비 내용으로 저절로 채워집니다.</p>
     </details>
+    <p style="margin:6px 0 4px"><b>교회 주보 파일을 고르세요.</b> 한글 주보는 <b>가장 최근(지난주) 주보</b>를 고르면 됩니다. 처음에 맞춰 골라 두었습니다.</p>
     <div class="row"><select id="tpl" class="grow" style="flex:1"></select><button class="btn" id="tpl-reload">↻ 다시 읽기</button><a class="btn" id="tpl-open" target="_blank" rel="noopener" hidden>📄 문서 열기</a></div>
     <p id="tpl-info" class="muted"></p>
     <p id="tpl-check" style="margin:0"></p>
@@ -216,7 +217,17 @@ requireAdmin($("gate"), async () => {
     try { files = (await callGas("bulletinFiles")).files; } catch (e) { files = []; err(e); }
     const saved = (await get(ref(rtdb, "private/bulletinTpl")).catch(() => null))?.val();
     const opts = files.map((f) => `<option value="${esc(f.id)}">${esc(f.name)}</option>`).join("");
-    $("tpl").innerHTML = opts || `<option value="">(주보틀 폴더가 비어 있습니다)</option>`;
+    {   // 주보 틀 목록: 한글 주보는 표시가 필요 없음 → 가장 최근 실제 주보를 맨 위에, 예전 '(표시됨)' 한글 파일은 맨 아래에 '예전 방식'으로
+      const dOf = (f) => { const m = String(f.name).match(/(\d{4})[.\-_ ]?(\d{2})[.\-_ ]?(\d{2})|(\d{2})(\d{2})(?!\d)/); return m ? (m[1] ? +(m[1] + m[2] + m[3]) : +("2000" + m[4] + m[5])) : 0; };
+      const oldHwp = (f) => f.kind === "hwp" && /표시됨/.test(f.name);
+      const list = [...files].sort((a, b) => (oldHwp(a) - oldHwp(b)) || (dOf(b) - dOf(a)) || (b.updated - a.updated));
+      $("tpl").innerHTML = list.map((f) => `<option value="${esc(f.id)}">${esc(f.name)}${oldHwp(f) ? " (예전 방식 · 안 써도 됨)" : ""}</option>`).join("") || `<option value="">(주보틀 폴더가 비어 있습니다)</option>`;
+      const s0 = files.find((f) => f.id === saved);
+      if (!s0 || oldHwp(s0)) {   // 고른 적 없거나 예전 방식 한글 틀이면: 표시된 PPT·워드 틀 > 가장 최근 실제 주보
+        const pick = files.find((f) => !oldHwp(f) && /표시/.test(f.name) && f.kind !== "hwp") || list.find((f) => !oldHwp(f)) || list[0];
+        if (pick && (!s0 || pick.kind === "hwp")) files.__pick = pick.id;
+      }
+    }
     $("h-prev").innerHTML = opts; $("h-cur").innerHTML = opts;
     {   // 도우미 기본값: '표시됨'이 아닌 원래 주보 중 날짜(파일 이름, 없으면 고친 때)가 가장 늦은 두 개
       const dateOf = (f) => { const m = String(f.name).match(/(\d{4})[.\-_ ]?(\d{2})[.\-_ ]?(\d{2})|(\d{2})(\d{2})(?!\d)/); return m ? (m[1] ? +(m[1] + m[2] + m[3]) : +("2000" + m[4] + m[5])) : 0; };
@@ -224,7 +235,8 @@ requireAdmin($("gate"), async () => {
       const pick = orig.length > 1 ? orig : files;
       if (pick.length > 1) { $("h-cur").value = pick[0].id; $("h-prev").value = pick[1].id; }
     }
-    tplId = files.some((f) => f.id === saved) ? saved : (files.find((f) => /표시/.test(f.name)) || files[0] || {}).id || "";
+    tplId = files.__pick || (files.some((f) => f.id === saved) ? saved : (files.find((f) => /표시/.test(f.name)) || files[0] || {}).id || "");
+    if (files.__pick && files.__pick !== saved) set(ref(rtdb, "private/bulletinTpl"), tplId).catch(() => {});
     $("tpl").value = tplId;
     await useTpl();
   }
