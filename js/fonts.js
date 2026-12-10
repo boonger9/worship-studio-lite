@@ -126,7 +126,10 @@ const added = [];
  * 한글 파일을 열기 **전에** 불러야 줄 나눔·글자 자리가 바꾼 글꼴에 맞음.
  * 돌려줌: 바꾼 글꼴 목록 [{ name, label }]
  */
+let usedSig = null, usedDone = [];
 export async function useFonts(plan) {
+  const sig = JSON.stringify((plan || []).map((p) => [p.name, p.key]));
+  if (sig === usedSig) return usedDone;   // 같은 계획이면 다시 등록하지 않음 (미리보기마다 불림)
   for (const f of added.splice(0)) try { document.fonts.delete(f); } catch (e) { /* 없음 */ }
   const css = [], done = [];
   const esc = (s) => s.replace(/["\\]/g, "");
@@ -144,6 +147,8 @@ export async function useFonts(plan) {
     done.push({ name: p.name, label: FONTS[p.key][1] });
   }
   svgCss = css.join("");
+  if (globalThis.hwpMeasureReset) globalThis.hwpMeasureReset();
+  usedSig = sig; usedDone = done;
   return done;
 }
 /** 쪽 그림(SVG)에 바꾼 글꼴을 넣음 (그 쪽에 쓰인 글꼴만) */

@@ -195,3 +195,26 @@ body.live { background: #000; color: #fff; overflow: hidden; }
 .ed-hint { font-size: 13px; color: var(--muted); }
 .ed-hint.bad { color: var(--warn); }
 .prog { font-size: 14px; color: var(--blue); }
+
+/* ---------- 주보: 순서 안내 · 주보 그림 위에서 고치기 ---------- */
+.steps ol { margin: 0; padding-left: 22px; line-height: 1.8; }
+.hl { background: rgba(255, 214, 0, .45); border: 1px solid #e0b400; border-radius: 3px; padding: 0 4px; }
+#pv { position: relative; display: grid; gap: 10px; }
+.pv-page { position: relative; width: 100%; background: #fff; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
+.pv-page img { position: absolute; inset: 0; width: 100%; height: 100%; }
+.fbox { position: absolute; padding: 0; margin: 0; border: 1.5px solid #e0b400; background: rgba(255, 214, 0, .28); border-radius: 3px; cursor: pointer; }
+.fbox:hover, .fbox.hot { background: rgba(255, 170, 0, .45); border-color: #d97706; box-shadow: 0 0 0 3px rgba(217, 119, 6, .35); animation: blink 1s ease-in-out 2; }
+@keyframes blink { 50% { box-shadow: 0 0 0 6px rgba(217, 119, 6, .15); } }
+.noboxes .fbox { background: transparent; border-color: transparent; }
+.noboxes .fbox:hover, .noboxes .fbox.hot { border-color: #d97706; }
+.pop { position: absolute; z-index: 20; width: min(420px, 100%); background: #fff; border: 2px solid #d97706; border-radius: 12px; padding: 12px; box-shadow: 0 10px 30px rgba(20,33,61,.2); display: grid; gap: 8px; }
+.pop .btn { padding: 4px 10px; }
+.warn-box { display: inline-block; margin-top: 6px; padding: 10px 12px; border-radius: 10px; background: #fff4e5; color: #7c4a03; line-height: 1.6; }
+.pick2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+@media (max-width: 640px) { .pick2 { grid-template-columns: 1fr; } }
+.grp { margin-top: 6px; padding: 6px 10px; border-radius: 8px; background: #eef3fb; color: #24406e; font-weight: 700; }
+.where { display: block; font-size: 13px; color: #6b7280; font-weight: 400; }
+.crop { position: relative; width: 100%; max-width: 560px; overflow: hidden; border: 1px solid var(--line); border-radius: 6px; background: #fff; cursor: pointer; margin: 4px 0; }
+.crop img { position: absolute; max-width: none; height: auto; }
+.crop i { position: absolute; border: 2px solid #d97706; background: rgba(255, 214, 0, .22); border-radius: 3px; }
+@media (max-width: 640px) { .pv-page { touch-action: pinch-zoom; } .pop { position: fixed; left: 8px !important; right: 8px; top: auto !important; bottom: 8px; width: auto; } }
