@@ -60,7 +60,8 @@ import { watchChurch } from "./js/church.js";
 import { watchDeck, expandItems, sectionsOf } from "./js/deck.js";
 import { createLive, clamp, keepAwake, watchDisplayPresence } from "./js/live.js";
 import { mountViewerButton } from "./js/viewers.js";
-import { createMediaCtl, mountMediaUI } from "./js/player.js";
+import { createMediaCtl, mountMediaUI, MAX_LIST } from "./js/player.js";   // MAX_LIST: 새 부품인지 확인용 (옛 부품이 섞이면 스스로 새로 받음)
+void MAX_LIST;
 
 const $ = (id) => document.getElementById(id);
 const buzz = () => { try { navigator.vibrate && navigator.vibrate(15); } catch (e) {} };
