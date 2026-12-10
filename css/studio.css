@@ -367,3 +367,15 @@ body.pr-dragging, body.pr-dragging * { cursor: grabbing !important; }
 .logo-opt-bg { display: grid; place-items: center; aspect-ratio: 16/9; border-radius: 6px; padding: 10px; }
 .logo-opt-bg img { max-width: 80%; max-height: 70%; }
 .logo-opt .muted { font-size: 12px; line-height: 1.4; }
+/* 한글 주보: 주보 그림에서 글을 눌러 바로 고치기 */
+#hx { position: relative; }
+.hx-pages .pv-page { cursor: text; margin: 8px 0; }
+.hx-pages.zoom { overflow-x: auto; }
+.hx-pages.zoom .pv-page { width: 200%; }
+.hx-hov, .hx-sel { position: absolute; pointer-events: none; outline: 1.5px solid rgba(37, 99, 235, .55); outline-offset: 1px; border-radius: 3px; }
+.hx-sel { outline: 2px solid #2563eb; }
+.hx-ov { position: absolute; pointer-events: none; background: #fff; white-space: nowrap; display: flex; align-items: center; line-height: 1; overflow: visible; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.chip { border: 1px solid var(--line); background: #f4f7fb; border-radius: 999px; padding: 3px 10px; font-size: 14px; cursor: pointer; }
+.chip:hover { background: #e6eefb; }
+@media (max-width: 640px) { #hx-chips { flex-wrap: nowrap; overflow-x: auto; } .chip { white-space: nowrap; font-size: 13px; } }
