@@ -261,8 +261,8 @@ requireAdmin($("gate"), async () => {
       if (!r) continue;
       const rs = rects.filter((q) => q.name === n && q.page === r.page);
       const x0 = Math.min(...rs.map((q) => q.x)), y0 = Math.min(...rs.map((q) => q.y)), x1 = Math.max(...rs.map((q) => q.x + q.w)), y1 = Math.max(...rs.map((q) => q.y + q.h));
-      const sz = pages[r.page].size, cw = Math.min(sz.w, Math.max(360, Math.min(700, x1 - x0 + 160))), ch = Math.min(sz.h, y1 - y0 + 36);
-      const cx = Math.max(0, Math.min(sz.w - cw, (x0 + x1) / 2 - cw / 2)), cy = Math.max(0, Math.min(sz.h - ch, y0 - 18));
+      const sz = pages[r.page].size, cw = Math.min(sz.w, 300), ch = Math.min(sz.h, y1 - y0 + 36);   // 조각 너비를 늘 같게(핸드폰에서도 글씨가 읽히게). 긴 칸은 앞부분을 보여 줌
+      const cx = Math.max(0, Math.min(sz.w - cw, x1 - x0 + 80 <= cw ? (x0 + x1) / 2 - cw / 2 : x0 - 40)), cy = Math.max(0, Math.min(sz.h - ch, y0 - 18));
       const c = document.createElement("div"); c.className = "crop"; c.title = "주보 속 이 칸의 자리";
       c.style.aspectRatio = `${cw}/${ch}`;
       c.innerHTML = `<img src="${pvUrls[r.page]}" alt="" style="width:${pct(sz.w, cw)};left:${pct(-cx, cw)};top:${pct(-cy, ch)}"><i style="left:${pct(x0 - cx - 3, cw)};top:${pct(y0 - cy - 2, ch)};width:${pct(x1 - x0 + 6, cw)};height:${pct(y1 - y0 + 4, ch)}"></i>`;

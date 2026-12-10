@@ -805,6 +805,9 @@ export function cleanHwpDiffs(diffs, rows) {
     const f = String(d.find || "").trim();
     if (!f || /^[\s·.,:;\-–~()\[\]'"‘’“”]+$/.test(f)) return false;
     if (/\t/.test(f)) return false;                 // 탭 칸을 넘는 표시는 칸 자리를 무너뜨림
+    // 줄 앞 번호("4. 2027년…"의 4)는 매주 바뀌는 칸이 아님
+    const rt = rows && rows[d.p] && rows[d.p].text;
+    if (rt && /^\d{1,2}$/.test(f) && /^[\s\-·]*$/.test(rt.slice(0, d.at || 0)) && /^[.)]/.test(rt.slice((d.at || 0) + f.length))) return false;
     return f.length >= 2 || /\d/.test(f);
   }).map((d) => {
     // 확실해 보이는 것만 미리 체크: 숫자·날짜끼리 바뀐 곳, 또는 앞뒤 글이 조금이라도 닮은 긴 글
