@@ -2,6 +2,16 @@
 <html lang="ko">
 <head>
 <meta charset="utf-8">
+<script>/* 새 버전을 받은 직후, 브라우저가 10분 동안 저장해 둔 옛 부품(js)을 섞어 쓰면 화면이 빈 채로 멈춤
+   → 그런 오류가 나면 부품을 새로 받아 한 번만 다시 엶 (어느 교회나 저절로). js 파일을 새로 만들면 아래 목록에도 넣을 것 */
+addEventListener("error", function (e) {
+  if (!/export|import|binding|module/i.test(String((e && e.message) || ""))) return;
+  try { var t = +sessionStorage.getItem("wsl:heal") || 0; if (Date.now() - t < 60000) return; sessionStorage.setItem("wsl:heal", Date.now()); } catch (x) { return; }
+  var u = [location.href, "js/bulletin.js","js/church.js","js/conti.js","js/dateinput.js","js/deck.js","js/drive.js","js/firebase.js","js/fonts.js","js/fresh.js","js/hwp.js","js/live.js","js/media.js","js/printkit.js","js/render.js","js/version.js","js/viewers.js","firebase-config.js","css/studio.css"];
+  try { performance.getEntriesByType("resource").forEach(function (r) { if (r.name.indexOf(location.origin) === 0 && /\.(m?js|css)(\?|$)/.test(r.name)) u.push(r.name); }); } catch (x) {}
+  Promise.all(u.map(function (x) { return fetch(new URL(x, location.href).href, { cache: "reload" }).catch(function () {}); })).then(function () { location.reload(); });
+}, true);
+</script>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>예배 스튜디오</title>
 <link rel="icon" href="assets/icon.svg">
