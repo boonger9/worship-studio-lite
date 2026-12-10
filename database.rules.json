@@ -19,7 +19,7 @@
       "rulesVersion": {
         ".read": true,
         ".write": "auth != null && auth.token.email_verified == true && root.child('admins').child(auth.token.email.toLowerCase().replace('.', ',')).val() == true",
-        ".validate": "newData.isNumber() && newData.val() == 1"
+        ".validate": "newData.isNumber() && newData.val() == 2"
       }
     },
     "church": {
@@ -30,7 +30,7 @@
         ".validate": "newData.isString() && newData.val().length <= 40"
       },
       "logo": {
-        ".validate": "newData.isString() && newData.val().length <= 500 && (newData.val() == '' || newData.val().beginsWith('https://'))"
+        ".validate": "newData.isString() && newData.val().length <= 300000 && (newData.val() == '' || newData.val().beginsWith('https://') || newData.val().beginsWith('data:image/'))"
       },
       "color": {
         ".validate": "newData.isString() && newData.val().length <= 7"
@@ -54,6 +54,41 @@
           ".validate": "newData.isNumber()"
         },
         "items": {
+          "$i": {
+            ".validate": "newData.hasChildren(['type'])",
+            "type": {
+              ".validate": "newData.val() == 'cover' || newData.val() == 'title' || newData.val() == 'text' || newData.val() == 'lyrics' || newData.val() == 'image' || newData.val() == 'logo' || newData.val() == 'black' || newData.val() == 'hymn' || newData.val() == 'responsive' || newData.val() == 'gospel'"
+            },
+            "section": {
+              ".validate": "newData.isString() && newData.val().length <= 60"
+            },
+            "title": {
+              ".validate": "newData.isString() && newData.val().length <= 200"
+            },
+            "subtitle": {
+              ".validate": "newData.isString() && newData.val().length <= 200"
+            },
+            "body": {
+              ".validate": "newData.isString() && newData.val().length <= 20000"
+            },
+            "no": {
+              ".validate": "newData.isNumber() && newData.val() >= 1 && newData.val() <= 999"
+            },
+            "pages": {
+              ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 200"
+            },
+            "pick": {
+              ".validate": "newData.isString() && newData.val().length <= 20"
+            },
+            "mkey": {
+              ".validate": "newData.isString() && newData.val().length <= 40 && newData.val().matches(/^[a-z0-9-]+$/)"
+            },
+            "$other": {
+              ".validate": false
+            }
+          }
+        },
+        "base": {
           "$i": {
             ".validate": "newData.hasChildren(['type'])",
             "type": {

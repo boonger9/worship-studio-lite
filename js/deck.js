@@ -148,8 +148,9 @@ export function expandItems(items = [], deckId = "") {
     const kind = uiType(it);
     if (kind === "ppt") {
       if (!it.mkey || !it.pages) { slides.push({ ...base, type: "title", title: it.title || "PPT", subtitle: "⚠ 아직 파일을 올리지 않았습니다", warn: true }); return; }
-      for (let n = 0; n < +it.pages; n++) slides.push({ ...base, type: "image", ppt: true, title: it.title || "PPT",
-        image: "rtdb:" + mediaPath(deckId, it.mkey, n), page: +it.pages > 1 ? `${n + 1}/${it.pages}` : "" });
+      const idx = pickPages(it.pick, +it.pages);
+      idx.forEach((n, p) => slides.push({ ...base, type: "image", ppt: true, title: it.title || "PPT",
+        image: "rtdb:" + mediaPath(deckId, it.mkey, n), page: idx.length > 1 ? `${p + 1}/${idx.length}` : "" }));
       return;
     }
     if (kind === "video" || it.type === "video") {
@@ -167,7 +168,45 @@ export function expandItems(items = [], deckId = "") {
     }
     slides.push({ ...base, type: it.type || "title", title: it.title || "", subtitle: it.subtitle || "" });
   });
+  const cnt = {};
+  slides.forEach((s) => { s.k = cnt[s.itemIndex] = (cnt[s.itemIndex] ?? -1) + 1; s.of = 0; });
+  slides.forEach((s) => { s.of = cnt[s.itemIndex] + 1; });   // k: 그 순서 안에서 몇째 장(0부터), of: 그 순서의 장 수
   return slides;
+}
+
+/* ---------- 장 하나하나 옮기기 (발표자 화면 왼쪽 목록) ----------
+ 순서(item)는 그대로 두고, 옮긴 장만 떼어 새 순서 조각으로 만듭니다. (보안 규칙을 바꾸지 않도록 기존 칸만 씀)
+ seq: 화면에 나올 차례대로 [{ it: 순서, k: 그 순서의 몇째 장 }] → 같은 순서가 이어진 묶음마다 조각 하나 */
+const ranges = (nums) => {   // [1,2,3,5] → "1-3,5"
+  const out = []; let a = null, b = null;
+  for (const n of nums) { if (a !== null && n === b + 1) b = n; else { if (a !== null) out.push(a === b ? `${a}` : `${a}-${b}`); a = b = n; } }
+  if (a !== null) out.push(a === b ? `${a}` : `${a}-${b}`);
+  return out.join(",");
+};
+/** 순서 it에서 ks번째 장들만 담은 조각 (전부 그대로면 it 자체) */
+export function pieceItem(it, ks) {
+  const n = expandItems([it], "x").length;
+  if (ks.length === n && ks.every((k, i) => k === i)) return it;
+  const o = { ...it }, kind = uiType(it);
+  if (it.type === "text") { const pages = paginateBody(it.body); if (pages.length) o.body = ks.map((k) => pages[k]).join("\n---\n"); }
+  else if (it.type === "lyrics") { const pages = lyricPages(it.body); o.body = ks.map((k) => pages[k]).join("\n\n"); }
+  else if ((kind === "ppt" || ["hymn", "responsive", "gospel"].includes(it.type)) && it.mkey && +it.pages) {
+    const idx = pickPages(it.pick, +it.pages);
+    o.pick = ranges(ks.map((k) => idx[k] + 1));
+    if (o.pick.length > 20) throw new Error("이 곡은 장이 많아 이렇게 나눌 수 없습니다. 예배 준비 화면에서 '보일 쪽'으로 나눠 주세요.");
+  } else if (it.type === "image" && kind === "image") {
+    const urls = String(it.body || "").split(/\s+/).filter((u) => /^https:\/\//.test(u));
+    if (urls.length) o.body = ks.map((k) => urls[k]).join("\n");
+  }
+  return o;
+}
+/** 지금 순서 → seq */
+export const seqOf = (items) => expandItems(items, "x").map((s) => ({ it: items[s.itemIndex], k: s.k }));
+/** seq → 새 순서 목록 */
+export function itemsFromSeq(seq) {
+  const runs = [];
+  for (const r of seq) { const last = runs[runs.length - 1]; if (last && last.it === r.it) last.ks.push(r.k); else runs.push({ it: r.it, ks: [r.k] }); }
+  return runs.map((r) => pieceItem(r.it, r.ks));
 }
 
 /** 순서 바로가기 목록 */
@@ -212,19 +251,22 @@ export async function saveDeck(id, deck) {
 /** 저장 직전 정리 (보안 규칙에 맞는 모양으로) */
 export function cleanDeck(id, deck) {
   if (!validDeckId(id)) throw new Error("날짜 형식이 맞지 않습니다.");
-  return { date: id, title: String(deck.title || "").slice(0, 80), updatedAt: Date.now(),
-    items: (deck.items || []).map((it) => {
-      const o = { type: storeType(it.type) };
-      for (const k of ["section", "title", "subtitle", "body", "pick", "mkey"]) if (it[k]) o[k] = String(it[k]);
-      if (!["text", "lyrics", "image"].includes(o.type)) delete o.body;   // 종류를 바꾸면 남은 본문은 버림
-      if (o.type === "image") {   // PPT는 그림 열쇠만, 유튜브·그림 주소는 본문만 남김
-        if (it.type === "ppt" || (it.type === "image" && it.mkey)) delete o.body;
-        else { delete o.mkey; delete o.pages; }
-      }
-      if (+it.no > 0) o.no = Math.min(999, Math.floor(+it.no));
-      if (+it.pages > 0) o.pages = Math.min(200, Math.floor(+it.pages));
-      return o;
-    }) };
+  const out = { date: id, title: String(deck.title || "").slice(0, 80), updatedAt: Date.now(), items: (deck.items || []).map(cleanItem) };
+  // base: 발표자 화면에서 순서를 바꾸기 전, 예배 준비에서 저장한 순서 ([기본 정렬]로 되돌릴 때 씀)
+  if (Array.isArray(deck.base) && deck.base.length) out.base = deck.base.map(cleanItem);
+  return out;
+}
+function cleanItem(it) {
+  const o = { type: storeType(it.type) };
+  for (const k of ["section", "title", "subtitle", "body", "pick", "mkey"]) if (it[k]) o[k] = String(it[k]);
+  if (!["text", "lyrics", "image"].includes(o.type)) delete o.body;   // 종류를 바꾸면 남은 본문은 버림
+  if (o.type === "image") {   // PPT는 그림 열쇠만, 유튜브·그림 주소는 본문만 남김
+    if (it.type === "ppt" || (it.type === "image" && it.mkey)) delete o.body;
+    else { delete o.mkey; delete o.pages; }
+  }
+  if (+it.no > 0) o.no = Math.min(999, Math.floor(+it.no));
+  if (+it.pages > 0) o.pages = Math.min(200, Math.floor(+it.pages));
+  return o;
 }
 
 /** 다음(또는 오늘) 주일 날짜 YYYY-MM-DD (한국 시간 기준) */
@@ -256,4 +298,20 @@ export function starterItems(date) {
     { section: "축도", type: "title", title: "축도" },
     { section: "예배 후", type: "logo" },
   ];
+}
+
+/** [기본 정렬]: 예배 준비에서 저장한 순서(base)로 되돌림.
+ *  발표자 화면에서 나눈 조각은 원래 순서로 다시 합치고, 빠진 순서는 되살림.
+ *  발표자 화면에서 새로 넣은 PPT 등(base에 없는 것)은 버리지 않고, 바로 앞에 있던 원래 순서 뒤에 그대로 둠 */
+export function restoreBase(items, base) {
+  const same = (a, b) => a && b && a.type === b.type && (a.section || "") === (b.section || "") && (a.title || "") === (b.title || "")
+    && (a.mkey || "") === (b.mkey || "") && (+a.no || 0) === (+b.no || 0);
+  const out = base.map((b) => ({ b, extras: [] })), head = [];
+  let anchor = -1;
+  for (const it of items) {
+    const bi = base.findIndex((b) => same(b, it));
+    if (bi >= 0) { anchor = bi; continue; }
+    (anchor < 0 ? head : out[anchor].extras).push(it);
+  }
+  return [...head, ...out.flatMap((o) => [o.b, ...o.extras])];
 }
