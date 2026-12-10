@@ -35,6 +35,11 @@
     </details>
     <div class="row"><select id="tpl" class="grow" style="flex:1"></select><button class="btn" id="tpl-reload">↻ 다시 읽기</button><a class="btn" id="tpl-open" target="_blank" rel="noopener" hidden>📄 문서 열기</a></div>
     <p id="tpl-info" class="muted"></p>
+    <details id="font-box" hidden>
+      <summary id="font-sum"></summary>
+      <p class="muted">한글 주보에 쓰인 글꼴입니다. 이 컴퓨터에 없는 글꼴은 굵기·느낌이 비슷한 무료 글꼴로 바꿔 그립니다. 마음에 들지 않으면 직접 골라 주세요(이 컴퓨터에 기억됩니다). 원래 글꼴을 이 컴퓨터에 설치하면 그 글꼴을 그대로 씁니다. 고친 한글 파일(.hwp)에는 원래 글꼴 이름이 그대로 남습니다.</p>
+      <table id="font-list" style="width:100%;border-collapse:collapse;font-size:14px"></table>
+    </details>
   </section>
 
   <section class="card" id="helper" hidden>
@@ -50,7 +55,8 @@
     <details>
       <summary><b>방법 2. 직접 표시하기</b></summary>
       <p style="line-height:1.8">[📄 문서 열기]로 주보를 열고, 매주 바뀌는 글자를 지우고 그 자리에 <code>{{이름}}</code>을 적으세요. 예) <code>{{날짜}}</code> <code>{{호수}}</code> <code>{{설교제목}}</code> <code>{{본문}}</code> <code>{{설교자}}</code> <code>{{대표기도}}</code> <code>{{찬송1}}</code> <code>{{찬송2}}</code> <code>{{성시교독}}</code> <code>{{광고}}</code><br>
-      <b>한글 파일</b>이면 한글 프로그램에서 똑같이 글자를 지우고 <code>{{이름}}</code>을 적은 뒤 저장해서 주보틀 폴더에 올리세요. 글자 모양(크기·색·굵기)은 그 자리 모양을 따릅니다.<br>
+      <b>한글 파일</b>이면 한글 프로그램에서 똑같이 글자를 지우고 <code>{{이름}}</code>을 적은 뒤 저장해서 주보틀 폴더에 올리세요. 글자 모양(크기·색·굵기)은 그 자리 모양을 따릅니다.
+      글자를 지우기 싫으면 그 글자를 블록으로 잡고 <b>[입력 → 책갈피]</b>에서 이름을 <code>{{설교제목}}</code>처럼 달아도 됩니다(글자·모양이 그대로 남음).<br>
       이 이름들은 예배 준비에 넣은 내용으로 <b>저절로 채워집니다</b>. 다른 이름도 마음대로 만들 수 있고, 그런 칸은 지난주 값을 이어 씁니다. 다 하고 [↻ 다시 읽기].</p>
     </details>
   </section>
@@ -59,6 +65,17 @@
     <h2>② 이번 주 내용</h2>
     <p class="muted">예배 준비 내용과 지난주 주보로 미리 채웠습니다. 고칠 곳만 고치세요.</p>
     <div id="fields" style="display:grid;gap:10px"></div>
+    <details id="rare-box" hidden style="margin-top:10px"><summary id="rare-sum"></summary>
+      <p class="muted">표어처럼 가끔(해마다) 바뀌는 곳입니다. 지난번 값을 그대로 이어 씁니다. 바뀔 때만 고치세요.</p>
+      <div id="rare-fields" style="display:grid;gap:10px"></div>
+    </details>
+    <details id="rare-add" style="margin:10px 0">
+      <summary>＋ 가끔 바뀌는 곳 추가하기 (표어·교회 비전처럼 해마다 바뀌는 글)</summary>
+      <p class="muted">주보에 있는 글을 그대로 적고 [찾기]를 누르세요. 찾은 곳을 체크하고 [표시하기]를 누르면 그 자리가 <b>가끔 바뀌는 칸</b>이 됩니다. 원래 틀 파일은 그대로 두고 새 틀을 만듭니다.</p>
+      <div class="row"><input type="text" id="ra-text" class="grow" placeholder="예) 그리스도 예수 안에서"><input type="text" id="ra-name" placeholder="이름 예) 표어" style="width:130px"><button class="btn" id="ra-find">찾기</button></div>
+      <div id="ra-list"></div>
+      <div class="row" id="ra-act" hidden><button class="btn primary" id="ra-make">체크한 곳 표시하기</button><span class="prog" id="ra-prog"></span></div>
+    </details>
     <div class="row"><button class="btn primary big" id="make">📰 주보 만들기</button><span class="prog" id="prog"></span></div>
   </section>
 
@@ -77,7 +94,7 @@ import { requireAdmin, rtdb, ref, get, set } from "./js/firebase.js";
 import { esc } from "./js/render.js";
 import { loadDeck, upcomingSunday } from "./js/deck.js";
 import { callGas } from "./js/drive.js";
-import { loadBulletin, saveBulletin, previousBulletin, autoValues, isLong, diffParagraphs, parseDate } from "./js/bulletin.js";
+import { loadBulletin, saveBulletin, previousBulletin, autoValues, isLong, diffParagraphs, parseDate, isRare, rareLabel, RARE } from "./js/bulletin.js";
 // 한글(hwp) 주보일 때만 한글 읽기 도구를 불러옴
 const hwpLib = () => import("./js/hwp.js");
 
@@ -103,6 +120,7 @@ requireAdmin($("gate"), async () => {
     if (!bytesCache.has(id)) { const H = await hwpLib(); bytesCache.set(id, H.fromB64((await callGas("file", { id })).base64)); }
     return bytesCache.get(id);
   }
+  let fontPlan = [], fontSrc = [];   // 한글 주보 글꼴: 쓰인 글꼴들과 바꿀 계획
   let hwpCur = null;   // 표시 도우미: 이번 주 한글 주보 { id, lines, name }
 
   async function loadFiles() {
@@ -121,13 +139,14 @@ requireAdmin($("gate"), async () => {
   async function useTpl() {
     const f = files.find((x) => x.id === tplId);
     $("tpl-open").hidden = !f; if (f) $("tpl-open").href = f.url;
-    $("helper").hidden = $("fill").hidden = true;
+    $("helper").hidden = $("fill").hidden = $("font-box").hidden = true; fontPlan = [];
     if (!f) { $("tpl-info").textContent = ""; return; }
     $("tpl-info").textContent = f.kind === "hwp" ? "한글 주보 읽는 중… (처음엔 30초~1분)" : "표시 읽는 중…";
     try {
       if (f.kind === "hwp") {
         const H = await hwpLib(), doc = await H.openHwp(await hwpBytes(tplId));
-        try { fields = await H.hwpFields(doc); } finally { doc.free && doc.free(); }
+        try { fields = await H.hwpFields(doc); fontSrc = H.docFonts(doc); } finally { doc.free && doc.free(); }
+        await showFonts();
       } else fields = (await callGas("bulletinFields", { id: tplId })).fields;
     } catch (e) { fields = []; err(e); }
     $("tpl-info").innerHTML = fields.length ? `✔ 표시 ${fields.length}개: ${fields.map((n) => `<code>{{${esc(n)}}}</code>`).join(" ")}` : "⚠ 이 문서에는 {{ }} 표시가 없습니다.";
@@ -141,13 +160,38 @@ requireAdmin($("gate"), async () => {
     const items = deck ? (Array.isArray(deck.items) ? deck.items : Object.values(deck.items || {})) : [];
     const auto = autoValues(fields, { date, items, prev });
     const savedMap = new Map((mine && mine.values) || []);
-    $("fields").innerHTML = fields.map((n) => {
+    const box = (n) => {
       const v = savedMap.has(n) ? savedMap.get(n) : auto[n];
-      return `<label class="f">${esc(n)}${isLong(n) || /\n/.test(v) ? `<textarea data-f="${esc(n)}">${esc(v)}</textarea>` : `<input type="text" data-f="${esc(n)}" value="${esc(v)}">`}</label>`;
-    }).join("");
+      return `<label class="f">${esc(rareLabel(n))}${isLong(n) || /\n/.test(v) ? `<textarea data-f="${esc(n)}">${esc(v)}</textarea>` : `<input type="text" data-f="${esc(n)}" value="${esc(v)}">`}</label>`;
+    };
+    const rare = fields.filter(isRare);
+    $("fields").innerHTML = fields.filter((n) => !isRare(n)).map(box).join("");
+    $("rare-fields").innerHTML = rare.map(box).join("");
+    $("rare-box").hidden = !rare.length;
+    $("rare-sum").innerHTML = `가끔 바뀌는 칸 <b>${rare.length}</b>개: ${rare.map((n) => esc(rareLabel(n))).join(", ")}`;
     $("fill").hidden = false;
     $("result").hidden = !(mine && mine.pdfUrl);
     if (mine && mine.pdfUrl) { $("r-drive").href = mine.pdfUrl; $("r-open").href = mine.pdfUrl; viewBytes = null; $("r-down").removeAttribute("href"); }
+  }
+
+  /** 글꼴 표: 쓰인 글꼴마다 이 컴퓨터에 있는지, 없으면 무엇으로 바꾸는지 (직접 고를 수 있음) */
+  async function showFonts() {
+    const H = await hwpLib();
+    fontPlan = await H.planFonts(fontSrc);
+    const sub = fontPlan.filter((p) => p.key);
+    $("font-sum").innerHTML = sub.length ? `🔤 글꼴 ${fontPlan.length}개 중 <b>${sub.length}개</b>는 이 컴퓨터에 없어 비슷한 무료 글꼴로 바꿔 그립니다: ${sub.map((p) => `${esc(p.name)} → ${esc(H.FONTS[p.key][1])}`).join(", ")}`
+      : `🔤 글꼴 ${fontPlan.length}개: 모두 이 컴퓨터에 있습니다`;
+    const opts = (p) => (p.local ? `<option value="원래" ${p.key ? "" : "selected"}>원래 글꼴 (이 컴퓨터에 있음)</option>` : "")
+      + Object.entries(H.FONTS).map(([k, v]) => `<option value="${esc(k)}" ${p.key === k ? "selected" : ""}>${esc(v[1])}${k === p.guessed ? " ← 추천" : ""}</option>`).join("");
+    $("font-list").innerHTML = `<tr><th align="left">주보에 쓰인 글꼴</th><th align="left">글자 예</th><th align="left">이 컴퓨터</th><th align="left">그릴 글꼴</th></tr>` + fontPlan.map((p, i) =>
+      `<tr style="border-top:1px solid var(--line)"><td>${esc(p.name)}</td><td class="muted">${esc(p.sample.slice(0, 10))}</td><td>${p.local ? "✔ 있음" : "없음"}</td>
+       <td><select data-font="${i}">${opts(p)}</select></td></tr>`).join("");
+    $("font-list").querySelectorAll("[data-font]").forEach((el) => el.onchange = () => {
+      const p = fontPlan[+el.dataset.font];
+      H.saveChoice(p.name, el.value === (p.local ? "원래" : p.guessed) ? null : el.value);
+      showFonts();
+    });
+    $("font-box").hidden = !fontPlan.length;
   }
 
   $("tpl").onchange = async () => { tplId = $("tpl").value; await set(ref(rtdb, "private/bulletinTpl"), tplId).catch(() => {}); useTpl(); };
@@ -165,10 +209,11 @@ requireAdmin($("gate"), async () => {
       if (hc) {
         $("h-list").innerHTML = `<p class="prog">두 한글 주보를 읽는 중… (처음엔 30초~1분)</p>`;
         const H = await hwpLib();
-        const lines = async (id) => { const d = await H.openHwp(await hwpBytes(id)); try { return await H.hwpLines(d); } finally { d.free && d.free(); } };
-        const [la, lb] = [await lines($("h-prev").value), await lines($("h-cur").value)];
-        diffs = H.cleanHwpDiffs(diffParagraphs(la, lb));
-        hwpCur = { id: $("h-cur").value, lines: lb, name: (files.find((f) => f.id === $("h-cur").value) || {}).name };
+        // 낱말마다 따로 놓인 글상자는 눈에 보이는 한 줄로 이어서 비교
+        const read = async (id) => { const d = await H.openHwp(await hwpBytes(id)); try { return await H.hwpRows(d); } finally { d.free && d.free(); } };
+        const [ra, rb] = [await read($("h-prev").value), await read($("h-cur").value)];
+        diffs = H.cleanHwpDiffs(diffParagraphs(ra.rows.map((r) => r.text), rb.rows.map((r) => r.text)), rb.rows);
+        hwpCur = { id: $("h-cur").value, lines: rb.lines, rows: rb.rows, name: (files.find((f) => f.id === $("h-cur").value) || {}).name };
       } else {
         const [a, b] = await Promise.all([callGas("docParagraphs", { id: $("h-prev").value }), callGas("docParagraphs", { id: $("h-cur").value })]);
         diffs = diffParagraphs(a.paragraphs, b.paragraphs);
@@ -183,18 +228,19 @@ requireAdmin($("gate"), async () => {
     } catch (e) { $("h-list").innerHTML = ""; err(e); }
   };
   $("h-make").onclick = async () => {
-    const marks = diffs.map((d, i) => ({ p: d.p, find: d.find, name: (document.querySelector(`[data-n="${i}"]`).value || d.name).trim(), on: document.querySelector(`[data-c="${i}"]`).checked }))
+    const marks = diffs.map((d, i) => ({ p: d.p, at: d.at, find: d.find, name: (document.querySelector(`[data-n="${i}"]`).value || d.name).trim(), on: document.querySelector(`[data-c="${i}"]`).checked }))
       .filter((m) => m.on && m.name).map(({ on, ...m }) => m);
     if (!marks.length) return err("표시할 곳을 하나 이상 골라 주세요.");
     err(); $("h-make").disabled = true; $("h-make").textContent = "만드는 중…";
     try {
-      let r;
+      let r, seedVals = null;
       if (hwpCur && hwpCur.id === $("h-cur").value) {
         const H = await hwpLib(), doc = await H.openHwp(await hwpBytes(hwpCur.id));
         try {
-          const n = H.markHwp(doc, hwpCur.lines, marks);
+          const n = H.markHwp(doc, hwpCur.lines, H.rowMarks(hwpCur.rows, marks));
           if (!n) throw new Error("표시를 넣지 못했습니다. 한글 프로그램에서 직접 {{이름}}을 적는 방법을 써 주세요.");
-          const out = /\.hwpx$/i.test(hwpCur.name || "") ? doc.exportHwpx() : doc.exportHwp();
+          seedVals = H.hwpFieldValues(doc);   // 표시한 자리마다 이번 주 글 (다음 주에 이어 씀)
+          const out = await H.templateBytes(doc, /\.hwpx$/i.test(hwpCur.name || ""));
           r = await callGas("saveHwpTemplate", { base64: H.toB64(out), ext: hwpCur.name });
         } finally { doc.free && doc.free(); }
       } else r = await callGas("markTemplate", { id: $("h-cur").value, marks });
@@ -202,12 +248,66 @@ requireAdmin($("gate"), async () => {
       // 이번 주 주보의 값은 그 날짜 주보로 기억 → 다음 주에 호수·고정 값을 이어 씀
       const dm = marks.find((m) => m.name === "날짜"), seedDate = dm && parseDate(dm.find);
       if (seedDate && !(await loadBulletin(seedDate))) {
-        const vals = []; marks.forEach((m) => { if (!vals.some((v) => v[0] === m.name)) vals.push([m.name, m.find]); });
+        const vals = []; marks.forEach((m) => { if (!vals.some((v) => v[0] === m.name)) vals.push([m.name, seedVals && seedVals[m.name] != null ? seedVals[m.name] : m.find]); });
         await saveBulletin(seedDate, { tplId: r.id, values: vals }).catch(() => {});
       }
       await loadFiles();
     } catch (e) { err(e); }
     finally { $("h-make").disabled = false; $("h-make").textContent = "이 표시로 틀 만들기"; }
+  };
+
+  // 가끔 바뀌는 곳 추가: 지금 틀에서 고른 글을 {{이름(가끔)}}으로 바꾼 새 틀을 만듦
+  let raRows = null, raFound = [];
+  $("ra-find").onclick = async () => {
+    err(); const q = $("ra-text").value.trim(); if (!q) return err("찾을 글을 적어 주세요.");
+    $("ra-list").innerHTML = `<p class="prog">틀에서 찾는 중…</p>`; $("ra-act").hidden = true;
+    try {
+      if (!raRows || raRows.id !== tplId) {
+        if (isHwpFile(tplId)) {
+          const H = await hwpLib(), d = await H.openHwp(await hwpBytes(tplId));
+          try { const r = await H.hwpRows(d); raRows = { id: tplId, lines: r.lines, rows: r.rows, texts: r.rows.map((x) => x.text) }; } finally { d.free && d.free(); }
+        } else raRows = { id: tplId, texts: (await callGas("docParagraphs", { id: tplId })).paragraphs };
+      }
+      // 띄어쓰기는 달라도 찾음
+      const re = new RegExp(q.split(/\s+/).map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("\\s*"), "g");
+      const base = ($("ra-name").value.trim() || "가끔").replace(/[{}]/g, "").replace(/\s*\(가끔\)$/, "").slice(0, 20);
+      raFound.forEach((f, i) => { const el = document.querySelector(`[data-rn="${i}"]`); if (el && el.value.trim() && el.value !== f.name) f.custom = el.value.trim(); });   // 앞서 찾아 둔 것은 그대로 두고 더함
+      raRows.texts.forEach((t, p) => { let m; while ((m = re.exec(t))) { if (m[0] && !raFound.some((f) => f.p === p && f.at === m.index)) raFound.push({ p, at: m.index, find: m[0], context: t, base }); if (!m[0]) re.lastIndex++; } });
+      if (!raFound.length) { $("ra-list").innerHTML = `<p>틀에서 그 글을 찾지 못했습니다. 주보에 있는 그대로(한 줄씩) 적어 주세요.</p>`; return; }
+      const count = {}; raFound.forEach((f) => count[f.base] = (count[f.base] || 0) + 1);
+      const k = {}; raFound.forEach((f) => { k[f.base] = (k[f.base] || 0) + 1; f.name = f.custom || (count[f.base] > 1 ? f.base + k[f.base] : f.base); });
+      $("ra-list").innerHTML = `<table style="width:100%;border-collapse:collapse;font-size:14px"><tr><th></th><th align="left">찾은 곳</th><th align="left">이름</th></tr>${raFound.map((f, i) =>
+        `<tr style="border-top:1px solid var(--line)"><td><input type="checkbox" data-rc="${i}" checked></td><td><b>${esc(f.find)}</b><div class="muted" style="font-size:12px">${esc(f.context.slice(0, 80))}</div></td><td><input type="text" data-rn="${i}" value="${esc(f.name)}" style="width:120px"></td></tr>`).join("")}</table>`;
+      $("ra-act").hidden = false;
+    } catch (e) { $("ra-list").innerHTML = ""; err(e); }
+  };
+  $("ra-make").onclick = async () => {
+    const marks = raFound.map((f, i) => ({ p: f.p, at: f.at, find: f.find, name: (document.querySelector(`[data-rn="${i}"]`).value || f.name).trim().replace(/[{}]/g, "").replace(/\s*\(가끔\)$/, "").slice(0, 24) + RARE, on: document.querySelector(`[data-rc="${i}"]`).checked }))
+      .filter((m) => m.on).map(({ on, ...m }) => m);
+    if (!marks.length) return err("표시할 곳을 하나 이상 골라 주세요.");
+    err(); $("ra-make").disabled = true; $("ra-prog").textContent = "새 틀 만드는 중…";
+    try {
+      let r;
+      if (isHwpFile(tplId)) {
+        const H = await hwpLib(), name = (files.find((f) => f.id === tplId) || {}).name, doc = await H.openHwp(await hwpBytes(tplId));
+        try {
+          if (!H.markHwp(doc, raRows.lines, H.rowMarks(raRows.rows, marks))) throw new Error("표시를 넣지 못했습니다. 한글 프로그램에서 그 글을 블록으로 잡아 [입력 → 책갈피]로 {{표어(가끔)}} 이름을 달아 주세요.");
+          const fv = H.hwpFieldValues(doc); marks.forEach((m) => { if (fv[m.name] != null) m.find = fv[m.name]; });
+          const out = await H.templateBytes(doc, /\.hwpx$/i.test(name || ""));
+          r = await callGas("saveHwpTemplate", { base64: H.toB64(out), ext: name });
+        } finally { doc.free && doc.free(); }
+      } else r = await callGas("markTemplate", { id: tplId, marks });
+      // 지금 글을 그 칸의 값으로 기억 → 다음 주보부터 그대로 이어 씀
+      const date = $("date").value, mine = await loadBulletin(date), prev = mine ? null : await previousBulletin(date);
+      const tgt = mine ? { date, b: mine } : prev ? { date: prev.date, b: prev } : { date, b: { values: [] } };
+      const { date: _d, ...b } = tgt.b, vals = (b.values || []).filter((v) => !marks.some((m) => m.name === v[0]));
+      marks.forEach((m) => { if (!vals.some((v) => v[0] === m.name)) vals.push([m.name, m.find]); });
+      await saveBulletin(tgt.date, { ...b, values: vals }).catch(() => {});
+      await set(ref(rtdb, "private/bulletinTpl"), r.id).catch(() => {});
+      raRows = null; raFound = []; $("ra-list").innerHTML = ""; $("ra-act").hidden = true; $("ra-text").value = ""; $("rare-add").open = false;
+      await loadFiles();
+    } catch (e) { err(e); }
+    finally { $("ra-make").disabled = false; $("ra-prog").textContent = ""; }
   };
 
   // 주보 만들기
@@ -221,15 +321,19 @@ requireAdmin($("gate"), async () => {
       if (isHwpFile(tplId)) {
         // 한글 주보: 이 화면에서 직접 채우고 쪽마다 그려 PDF로 → 드라이브에 PDF와 한글 파일 저장
         const H = await hwpLib(), name = (files.find((f) => f.id === tplId) || {}).name;
+        $("prog").textContent = "글꼴 준비하는 중…";
+        const swapped = await H.useFonts(fontPlan);   // 한글 파일을 열기 전에 (줄 나눔이 글꼴에 맞게)
         $("prog").textContent = "한글 주보 여는 중…";
         const doc = await H.openHwp(await hwpBytes(tplId));
         try {
           H.fillHwp(doc, values, fields);
+          const hwpOut = /\.hwpx$/i.test(name || "") ? doc.exportHwpx() : doc.exportHwp();   // 한글 파일은 한글이 줄을 다시 계산함
+          H.settleHwp(doc);   // 그림(PDF)은 원래 줄 높이에 맞춰서
           pdfBytes = await H.hwpToPdf(doc, (i, n) => { $("prog").textContent = `쪽 그리는 중… ${i}/${n}`; });
-          const hwpOut = /\.hwpx$/i.test(name || "") ? doc.exportHwpx() : doc.exportHwp();
           $("prog").textContent = "드라이브에 저장하는 중…";
           r = await callGas("saveBulletinFiles", { date, pdf: H.toB64(pdfBytes), hwp: H.toB64(hwpOut), ext: name });
           r.name = date + " 주보.pdf";
+          if (swapped.length) r.warn = (r.warn ? r.warn + " · " : "") + "이 컴퓨터에 없는 글꼴을 비슷한 무료 글꼴로 바꿨습니다: " + swapped.map((x) => `${x.name} → ${x.label}`).join(", ");
         } finally { doc.free && doc.free(); }
       } else r = await callGas("makeBulletin", { id: tplId, date, values });
       await saveBulletin(date, { tplId, values, pdfUrl: r.url });

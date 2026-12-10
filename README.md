@@ -50,3 +50,4 @@
 ## 라이선스
 
 MIT. 함께 들어 있는 라이브러리: qrcode-generator (MIT, Kazuhiko Arase), pdf-lib (MIT), PDF.js (Apache-2.0, Mozilla), rhwp (MIT, Edward Kim · `js/vendor/rhwp`, 함께 쓰는 라이브러리 목록은 그 폴더의 THIRD_PARTY_LICENSES.md).
+주보용 무료 글꼴 24개(고딕 A1·나눔명조·고운바탕·나눔손글씨 등)는 모두 SIL Open Font License 1.1 · `js/vendor/fonts` (목록과 라이선스 전문은 그 폴더의 README.md·licenses/).
