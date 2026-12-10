@@ -80,7 +80,7 @@ async function syncVideo(slide, index) {
   try { YT = await loadYT(); } catch (e) { tell({ status: "error", msg: e.message }); return; }
   if (vKey !== key) return;   // 기다리는 동안 다른 장으로 넘어감
   player = new YT.Player("yt-player", {
-    width: "100%", height: "100%", videoId: slide.vid, host: "https://www.youtube-nocookie.com",
+    width: "100%", height: "100%", videoId: slide.vid, host: "https://www.youtube.com",
     playerVars: { autoplay: 1, start: slide.start || 0, controls: 0, rel: 0, playsinline: 1, iv_load_policy: 3, fs: 0, disablekb: 1, origin: location.origin },
     events: {
       onReady: (e) => {
