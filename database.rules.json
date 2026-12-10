@@ -35,6 +35,9 @@
       "color": {
         ".validate": "newData.isString() && newData.val().length <= 7"
       },
+      "bible": {
+        ".validate": "newData.isString() && newData.val().length <= 20 && newData.val().matches(/^[a-z0-9]*$/)"
+      },
       "$other": {
         ".validate": false
       }

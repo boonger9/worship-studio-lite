@@ -101,6 +101,9 @@ export async function saveChurch(c) {
     logo: String(c.logo || "").trim().slice(0, 300000),
     color: /^#[0-9a-fA-F]{6}$/.test(c.color || "") ? c.color : DEFAULT_CHURCH.color,
   };
+  // 성경 번역 (예배 준비에서 고름. 예: kornkrv = 개역개정). 고른 적이 있을 때만 (옛 보안 규칙과 부딪히지 않게)
+  const bible = String(c.bible || "").toLowerCase().replace(/[^a-z0-9]/g, "").slice(0, 20);
+  if (bible) clean.bible = bible;
   await set(ref(rtdb, "church"), clean);
 }
 
