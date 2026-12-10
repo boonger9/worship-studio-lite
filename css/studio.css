@@ -242,7 +242,16 @@ body.live { background: #000; color: #fff; overflow: hidden; }
 .tg-n { font-size: 11px; color: #9fb0d6; background: #24304d; padding: 1px 6px; border-radius: 6px; }
 .th-pg { position: absolute; right: 3px; bottom: 3px; font-size: 11px; background: rgba(30,111,217,.9); color: #fff; padding: 0 5px; border-radius: 4px; pointer-events: none; }
 .th { touch-action: none; user-select: none; -webkit-user-select: none; }
-.th.dragging { opacity: .3; }
+.th.dragging { opacity: .28; filter: grayscale(.6); }
+.tg.dragging { opacity: .3; }
+/* 끌 때: 집은 그림이 살짝 커져 떠오르고 마우스를 따라감 · 놓을 자리는 점선 빈칸 */
+.pr-lift { position: fixed; z-index: 60; margin: 0; pointer-events: none; opacity: .95; border: 2px solid #4f8cff; border-radius: 6px; box-shadow: 0 2px 6px rgba(0,0,0,.3); transition: transform .12s ease, box-shadow .12s ease; will-change: left, top; overflow: hidden; }
+.pr-lift.up { transform: scale(1.06) rotate(-1.5deg); box-shadow: 0 14px 34px rgba(0,0,0,.55); }
+.pr-lift-g { background: #1c2742; border-radius: 8px; }
+.pr-ph { aspect-ratio: 16/9; border: 2px dashed #4f8cff; border-radius: 6px; background: rgba(79,140,255,.14); animation: pr-ph-in .16s ease; }
+.pr-ph-g { aspect-ratio: auto; margin: 2px 2px 6px; }
+@keyframes pr-ph-in { from { opacity: 0; transform: scale(.85); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .pr-lift, .pr-ph { transition: none; animation: none; } }
 body.pr-dragging, body.pr-dragging * { cursor: grabbing !important; }
 .pr-ghost { position: fixed; z-index: 60; pointer-events: none; background: #1e6fd9; color: #fff; padding: 6px 10px; border-radius: 8px; font-size: 13px; max-width: 280px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; box-shadow: 0 6px 20px rgba(0,0,0,.4); }
 .pr-side-msg { margin: 0 10px 6px; font-size: 12px; color: #ffd27a; line-height: 1.5; }
