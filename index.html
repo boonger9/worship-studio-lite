@@ -69,7 +69,7 @@
 
     <section class="card" id="drive-card">
       <h2>📂 구글 드라이브 연결 <span class="pill" id="d-state">확인 중</span></h2>
-      <p>찬송가 악보·PPT, 복음송가 악보, 성시교독은 <b>교회 구글 드라이브</b>에서 가져옵니다. 파일은 공개되지 않습니다. 처음 한 번만 하면 됩니다.</p>
+      <p>찬송가·복음송가 악보와 PPT, 성시교독은 <b>교회 구글 드라이브</b>에서 가져옵니다. 파일은 공개되지 않습니다. 처음 한 번만 하면 됩니다.</p>
       <details id="d-howto">
         <summary><b>연결하는 방법 (5분)</b></summary>
         <ol style="line-height:1.9">
@@ -84,11 +84,13 @@
       <div id="d-health"></div>
       <div class="row"><button class="btn" id="d-setup" hidden>📁 폴더 틀 만들기</button><a class="btn" id="d-open" target="_blank" rel="noopener" hidden>📂 드라이브 폴더 열기</a></div>
       <details><summary>폴더에 넣는 파일 이름 규칙</summary>
+        <p class="muted" style="line-height:1.7">💡 <b>이름을 바꾸지 않아도 됩니다.</b> 폴더 안에 하위 폴더(예: 성시교독/교독문1-15/)가 있어도 다 찾고, 이름 속 숫자를 장·번호로 알아봅니다. 여러 장이면 끝에 -1, -2 (또는 _1, _2). '장'·'번'이 붙은 숫자가 있으면 그 숫자를 씁니다.</p>
         <pre style="white-space:pre-wrap;line-height:1.7;font-size:14px">예배스튜디오/
-├─ 찬송가악보/    001.jpg 002.jpg … (이름 앞 숫자 = 장. 여러 장이면 001-1.jpg, 001-2.jpg. PDF도 됨)
-├─ 찬송가PPT/     001.pptx …  (있는 교회만. 있으면 예배 화면에 PPT를, 없으면 악보를 띄움)
+├─ 찬송가악보/    교회가 가진 악보 그대로 (이름 속 숫자 = 장. 001.jpg · hymn_001.jpg · 찬송가 1장.jpg 모두 됨)
+├─ 찬송가PPT/     있는 교회만 (있으면 예배 화면에 PPT를, 없으면 악보를 띄움)
 ├─ 복음송가악보/  곡 제목.jpg (여러 장이면 곡 제목_1.jpg, 곡 제목_2.jpg)
-├─ 성시교독/      001.pptx 또는 001.jpg … (숫자 = 교독문 번호)
+├─ 복음송가PPT/   곡 제목.pptx  있는 교회만 (있으면 PPT를, 없으면 악보를 띄움)
+├─ 성시교독/      교회가 가진 파일 그대로 (이름 속 숫자 = 번호. 001.pptx · 교독문137.pptx 모두 됨)
 ├─ 주보틀/        (다음 단계에서 씀)
 ├─ 주보PDF/       (프로그램이 저장)
 └─ 콘티PDF/       (프로그램이 저장)</pre></details>

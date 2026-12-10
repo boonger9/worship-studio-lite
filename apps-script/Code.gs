@@ -1,7 +1,8 @@
 /**
  * 예배 스튜디오 라이트 · 구글 드라이브 다리 (Apps Script, 무료)
  *
- * 하는 일: 교회 구글 드라이브의 '예배스튜디오' 폴더에서 찬송가 악보·PPT, 복음송가 악보, 성시교독을 읽어
+ * 하는 일: 교회 구글 드라이브의 '예배스튜디오' 폴더에서 찬송가 악보·PPT, 복음송가 악보·PPT, 성시교독을 읽어
+ *          (폴더 안의 하위 폴더까지 모두 찾습니다. 파일 이름은 바꾸지 않아도 됩니다)
  *          예배 스튜디오에 건네 주고, 콘티 PDF를 '콘티PDF' 폴더에 저장합니다.
  *          '주보틀'의 교회 주보 문서를 복사해 {{표시}} 자리를 채운 뒤 PDF로 '주보PDF' 폴더에 저장합니다.
  *          파일은 공개 링크로 바꾸지 않습니다. (이 스크립트가 교회 계정으로 대신 읽어 줌)
@@ -14,9 +15,10 @@
  *   ※ 비밀값은 예배 스튜디오가 처음 연결할 때 저절로 정해 이 스크립트에 저장합니다.
  *      다시 연결하려면 Apps Script → 프로젝트 설정 → 스크립트 속성에서 STUDIO_SECRET을 지우세요.
  */
-const VERSION = '2026-12-09d';
+const VERSION = '2026-12-10a';
 const ROOT_NAME = '예배스튜디오';
-const FOLDERS = ['찬송가악보', '찬송가PPT', '복음송가악보', '성시교독', '주보틀', '주보PDF', '콘티PDF'];
+const LIBRARY = ['찬송가악보', '찬송가PPT', '복음송가악보', '복음송가PPT', '성시교독'];
+const FOLDERS = ['찬송가악보', '찬송가PPT', '복음송가악보', '복음송가PPT', '성시교독', '주보틀', '주보PDF', '콘티PDF'];
 const MAX_BYTES = 30 * 1024 * 1024;
 
 function doGet() {
@@ -57,17 +59,20 @@ function sub_(root, name, create) {
   return create ? root.createFolder(name) : null;
 }
 
-/** 🩺 상태: 버전, 폴더가 있는지, 파일 수 */
+/** 🩺 상태: 버전, 폴더가 있는지, 파일 수 (하위 폴더 안 파일까지 셈) */
 function health_() {
   const root = root_();
   const out = { ok: true, version: VERSION, root: !!root, rootUrl: root ? root.getUrl() : '', folders: {} };
   if (root) FOLDERS.forEach(function (n) {
     const f = sub_(root, n, false);
-    let c = 0;
-    if (f) { const it = f.getFiles(); while (it.hasNext() && c < 2000) { it.next(); c++; } }
-    out.folders[n] = f ? c : -1;
+    out.folders[n] = f ? countFiles_(f, 0, 3000) : -1;
   });
   return out;
+}
+function countFiles_(folder, c, max) {
+  const it = folder.getFiles(); while (it.hasNext() && c < max) { it.next(); c++; }
+  const subs = folder.getFolders(); while (subs.hasNext() && c < max) c = countFiles_(subs.next(), c, max);
+  return c;
 }
 
 /** 폴더 틀 만들기 (이미 있는 폴더는 그대로 둠) */
@@ -77,14 +82,15 @@ function setup_() {
   return health_();
 }
 
-/** 악보·PPT·교독문 파일 목록 (이름만). 파일 이름 규칙은 예배 스튜디오가 읽음 */
+/** 악보·PPT·교독문 파일 목록 (이름과 하위 폴더 이름만). 이름 속 번호·제목은 예배 스튜디오가 읽음
+ *  dir: 그 폴더 안에서의 하위 폴더 길 (예: '교독문126-137'). 바로 아래 파일은 '' */
 function list_() {
   const root = root_();
   if (!root) throw new Error('내 드라이브에 "' + ROOT_NAME + '" 폴더가 없습니다. 홈 → [드라이브 연결] → [폴더 틀 만들기]를 눌러 주세요.');
   const out = {};
-  ['찬송가악보', '찬송가PPT', '복음송가악보', '성시교독'].forEach(function (n) {
+  LIBRARY.forEach(function (n) {
     const f = sub_(root, n, false), files = [];
-    if (f) walk_(f, function (file) { files.push({ id: file.getId(), name: file.getName(), mime: file.getMimeType() }); });
+    if (f) walk_(f, function (file, dir) { files.push({ id: file.getId(), name: file.getName(), mime: file.getMimeType(), dir: dir }); });
     out[n] = files;
   });
   return { ok: true, files: out };
@@ -352,9 +358,12 @@ function pdf_(req) {
   return { ok: true, name: f.getName(), url: f.getUrl(), base64: Utilities.base64Encode(bytes) };
 }
 
-function walk_(folder, fn) {
-  const files = folder.getFiles(); while (files.hasNext()) fn(files.next());
-  const subs = folder.getFolders(); while (subs.hasNext()) walk_(subs.next(), fn);
+function walk_(folder, fn, dir, depth) {
+  dir = dir || ''; depth = depth || 0;
+  const files = folder.getFiles(); while (files.hasNext()) fn(files.next(), dir);
+  if (depth >= 5) return;   // 너무 깊은 폴더는 건너뜀
+  const subs = folder.getFolders();
+  while (subs.hasNext()) { const s = subs.next(); walk_(s, fn, dir ? dir + '/' + s.getName() : s.getName(), depth + 1); }
 }
 function inside_(file, rootId) {
   const seen = {};

@@ -54,65 +54,105 @@ export async function callGas(action, payload = {}) {
   return post(cfg.gasUrl, { action, secret: cfg.secret, ...payload });
 }
 
-/* ---------- 파일 이름 규칙 읽기 ---------- */
-// 찬송가악보 / 찬송가PPT / 성시교독: 이름 앞 숫자 = 번호. 여러 장이면 끝에 -1, -2 (또는 _1, _2)
-//   예) 001.jpg, 1.jpg, 001-1.jpg, 001_2.png, 001 만복의근원.pptx, 115.pdf
-// 복음송가악보: 이름 = 곡 제목. 여러 장이면 끝에 _1, _2   예) 은혜.jpg, 주님의 마음을 가진 자_1.jpg
+/* ---------- 파일 이름 읽기 (교회가 이름을 바꾸지 않아도 되게) ---------- */
+// 하위 폴더 안 파일까지 다 찾습니다 (Apps Script가 dir = 하위 폴더 길을 함께 줌).
+// 찬송가악보 / 찬송가PPT / 성시교독: 이름 속 숫자 = 장·번호
+//   예) 001.jpg · 1.jpg · hymn_001.jpg · 교독문137.pptx · 찬송가 1장.jpg · 새찬송가 001장 만복의근원.pptx · 115.pdf
+//   '장'·'번'이 붙은 숫자가 있으면 그것을, 없으면 이름의 첫 숫자를 씀 ("21세기 찬송가"의 21은 건너뜀)
+//   여러 장이면 끝에 -1, -2 (또는 _1, _2, (1), (2)). 이름에 숫자가 없으면 하위 폴더 이름의 숫자 (예: 304장/1.jpg)
+// 복음송가악보 / 복음송가PPT: 이름 = 곡 제목. 여러 장이면 끝에 _1, _2   예) 은혜.jpg, 주님의 마음을 가진 자_1.jpg
+//   이름이 숫자뿐이면 하위 폴더 이름이 곡 제목 (예: 은혜/1.jpg, 은혜/2.jpg)
 const EXT = /\.(pptx?|pdf|jpe?g|png|webp|gif)$/i;
 const USABLE = /presentation|powerpoint|pdf|image\//;
-export const titleKey = (s) => String(s || "").replace(EXT, "").replace(/[_\-\s]+\d{1,2}$/, "").replace(/[^가-힣a-zA-Z0-9]/g, "").toLowerCase();
-const pageOf = (name) => { const m = String(name).replace(EXT, "").match(/[_\-\s](\d{1,2})$/); return m ? +m[1] : 0; };
-const byPage = (a, b) => pageOf(a.name) - pageOf(b.name) || a.name.localeCompare(b.name, "ko", { numeric: true });
+const PAGE_END = /(?:[_\-\s]+|\s*\()(\d{1,2})\)?$/;            // 끝의 쪽 번호: _2 -2 " 2" (2)
+const NUMS = /(?<!\d)0*(\d{1,3})(?!\d|\s*세기)/g;              // 1~3자리 숫자 (더 긴 숫자·'21세기'는 빼고)
+const bare = (name) => String(name || "").replace(EXT, "").trim();
+const nums = (s) => [...String(s).matchAll(NUMS)].map((m) => +m[1]).filter((n) => n > 0);
+const lastDir = (dir) => String(dir || "").split("/").filter(Boolean).pop() || "";
+export const titleKey = (s) => bare(s).replace(PAGE_END, "").replace(/[^가-힣a-zA-Z0-9]/g, "").toLowerCase();
+
+/** 파일 이름(+하위 폴더) → 장·번호. 못 찾으면 0 */
+export function numberOf(name, dir = "") {
+  const b = bare(name);
+  const unit = b.match(/(?<!\d)0*(\d{1,3})\s*(?:장|번)/);
+  if (unit && +unit[1] > 0) return +unit[1];
+  const n = nums(b);
+  if (n.length) return n[0];
+  const d = nums(lastDir(dir));
+  return d.length === 1 ? d[0] : 0;
+}
+/** 여러 장일 때의 쪽 번호 (없으면 0). 숫자가 하나뿐이면 그것은 번호이지 쪽이 아님 (hymn_01.jpg) */
+export function pageOf(name, numbered = true) {
+  const b = bare(name), m = b.match(PAGE_END);
+  if (!m) return 0;
+  if (!numbered) return +m[1];
+  return nums(b).length >= 2 ? +m[1] : 0;
+}
+const sorter = (numbered) => (a, b) => (a.dir || "").localeCompare(b.dir || "", "ko", { numeric: true })
+  || pageOf(a.name, numbered) - pageOf(b.name, numbered) || a.name.localeCompare(b.name, "ko", { numeric: true });
 
 function byNumber(files) {
   const out = {};
   for (const f of files || []) {
     if (!USABLE.test(f.mime)) continue;
-    const m = String(f.name).match(/^0*(\d{1,3})(?!\d)/);
-    if (!m) continue;
-    (out[+m[1]] = out[+m[1]] || []).push(f);
+    const n = numberOf(f.name, f.dir);
+    if (!n) continue;
+    (out[n] = out[n] || []).push(f);
   }
-  Object.values(out).forEach((l) => l.sort(byPage));
+  Object.values(out).forEach((l) => l.sort(sorter(true)));
   return out;
 }
 function byTitle(files) {
   const map = new Map();
   for (const f of files || []) {
     if (!USABLE.test(f.mime)) continue;
-    const k = titleKey(f.name); if (!k) continue;
-    const title = String(f.name).replace(EXT, "").replace(/[_\-\s]+\d{1,2}$/, "").trim();
+    let title = bare(f.name).replace(PAGE_END, "").trim();
+    if (!/[가-힣a-zA-Z]/.test(title) && lastDir(f.dir)) title = lastDir(f.dir);   // 은혜/1.jpg → 은혜
+    const k = titleKey(title); if (!k) continue;
     if (!map.has(k)) map.set(k, { key: k, title, files: [] });
     map.get(k).files.push(f);
   }
   const list = [...map.values()];
-  list.forEach((g) => g.files.sort(byPage));
+  list.forEach((g) => g.files.sort(sorter(false)));
   return list.sort((a, b) => a.title.localeCompare(b.title, "ko"));
 }
 
 let indexCache = null;
-/** 드라이브 파일 목록 → { hymnScore, hymnPpt, responsive, gospel } */
+/** 드라이브 파일 목록 → { hymnScore, hymnPpt, responsive, gospel(악보), gospelPpt, gospelTitles } */
 export async function loadDriveIndex(force = false) {
   if (indexCache && !force) return indexCache;
   const { files } = await callGas("list");
-  indexCache = {
-    hymnScore: byNumber(files["찬송가악보"]), hymnPpt: byNumber(files["찬송가PPT"]),
-    responsive: byNumber(files["성시교독"]), gospel: byTitle(files["복음송가악보"]),
-  };
+  indexCache = buildIndex(files);
   return indexCache;
 }
-
-/** 복음송가 제목 → 가장 잘 맞는 곡 (완전 일치 > 앞부분 일치) */
-export function findGospel(index, title) {
-  const k = titleKey(title); if (!k) return null;
-  return index.gospel.find((g) => g.key === k)
-    || index.gospel.find((g) => g.key.length >= 3 && (g.key.startsWith(k) || k.startsWith(g.key))) || null;
+export function buildIndex(files) {
+  const gospel = byTitle(files["복음송가악보"]), gospelPpt = byTitle(files["복음송가PPT"]);
+  const titles = new Map();
+  [...gospelPpt, ...gospel].forEach((g) => { if (!titles.has(g.key)) titles.set(g.key, g.title); });
+  return {
+    hymnScore: byNumber(files["찬송가악보"]), hymnPpt: byNumber(files["찬송가PPT"]),
+    responsive: byNumber(files["성시교독"]), gospel, gospelPpt,
+    gospelTitles: [...titles.values()].sort((a, b) => a.localeCompare(b, "ko")),
+  };
 }
 
-/** 예배 화면용: 순서 항목 → 쓸 파일들 (찬송은 PPT가 있으면 PPT, 없으면 악보) */
+/** 곡 목록에서 제목이 가장 잘 맞는 곡 (완전 일치 > 앞부분 일치) */
+function findTitle(list, title) {
+  const k = titleKey(title); if (!k || !list) return null;
+  return list.find((g) => g.key === k)
+    || list.find((g) => g.key.length >= 3 && (g.key.startsWith(k) || k.startsWith(g.key))) || null;
+}
+/** 복음송가 제목 → 곡. prefer "ppt"(예배 화면: PPT 먼저) | "score"(콘티: 악보 먼저) */
+export function findGospel(index, title, prefer = "ppt") {
+  const [a, b] = prefer === "score" ? [index.gospel, index.gospelPpt] : [index.gospelPpt, index.gospel];
+  return findTitle(a, title) || findTitle(b, title);
+}
+
+/** 예배 화면용: 순서 항목 → 쓸 파일들 (찬송가·복음송가는 PPT가 있으면 PPT, 없으면 악보) */
 export function filesForItem(index, it) {
   if (it.type === "hymn") return index.hymnPpt[+it.no] || index.hymnScore[+it.no] || [];
   if (it.type === "responsive") return index.responsive[+it.no] || [];
-  if (it.type === "gospel") { const g = findGospel(index, it.title); return g ? g.files : []; }
+  if (it.type === "gospel") { const g = findGospel(index, it.title, "ppt"); return g ? g.files : []; }
   return [];
 }
 

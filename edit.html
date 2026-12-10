@@ -82,14 +82,14 @@ requireAdmin($("gate"), () => {
   (async () => {
     const cfg = await loadBackend();
     if (!cfg.gasUrl) { driveErr = "드라이브가 아직 연결되지 않았습니다 (홈 → 드라이브 연결)"; paint(); return; }
-    try { driveIndex = await loadDriveIndex(); $("gospel-list").innerHTML = driveIndex.gospel.map((g) => `<option value="${esc(g.title)}">`).join(""); }
+    try { driveIndex = await loadDriveIndex(); $("gospel-list").innerHTML = driveIndex.gospelTitles.map((t) => `<option value="${esc(t)}">`).join(""); }
     catch (e) { driveErr = e.message; }
     paint();
   })();
   function driveHint(it) {
     if (!driveIndex) return `<span class="ed-hint${driveErr ? " bad" : ""}">${esc(driveErr || "드라이브 목록 읽는 중…")}</span>`;
     const files = filesForItem(driveIndex, it);
-    if (!files.length) return `<span class="ed-hint bad">⚠ 드라이브에서 찾지 못했습니다 (${it.type === "gospel" ? "복음송가악보 폴더의 파일 이름 = 곡 제목" : "파일 이름 앞 숫자 = 번호"})</span>`;
+    if (!files.length) return `<span class="ed-hint bad">⚠ 드라이브에서 찾지 못했습니다 (${it.type === "gospel" ? "복음송가 폴더의 파일 이름 = 곡 제목" : "파일 이름 속 숫자 = 번호. 예) 001.jpg, hymn_001.jpg, 교독문137.pptx"})</span>`;
     return `<span class="ed-hint">✔ ${files.map((f) => esc(f.name)).join(", ")}${it.pages ? ` · 준비된 그림 ${it.pages}장` : " · [저장]하면 그림으로 바뀝니다"}</span>`;
   }
 
