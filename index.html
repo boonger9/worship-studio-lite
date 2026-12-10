@@ -70,11 +70,23 @@ addEventListener("error", function (e) {
 
     <section class="card">
       <h2>⛪ 교회 설정</h2>
-      <label class="f">교회 이름 <input type="text" id="c-name" maxlength="40" placeholder="예) 사랑의교회"></label>
-      <label class="f">로고 그림 주소 (없으면 비워 두세요. 교회 이름 글자로 나옵니다)
-        <input type="url" id="c-logo" placeholder="https://… 로 시작하는 그림 주소"></label>
-      <label class="f">화면 바탕색 <input type="color" id="c-color" value="#14213d" style="width:80px;height:44px"></label>
-      <div class="row"><button class="btn primary" id="c-save">저장</button><span class="muted" id="c-msg"></span></div>
+      <label class="f">① 교회 이름 <input type="text" id="c-name" maxlength="40" placeholder="예) 사랑의교회"></label>
+      <div class="f">② 교회 로고 <span class="muted">(없으면 그냥 두세요. 교회 이름 글자로 나옵니다)</span>
+        <div class="row logo-row">
+          <span class="logo-prev" id="c-logo-prev"></span>
+          <label class="btn">🖼 로고 그림 파일 고르기<input type="file" id="c-logo-file" accept="image/*" hidden></label>
+          <button class="btn" id="c-logo-del" hidden>로고 빼기</button>
+        </div>
+        <span class="muted" style="font-size:13px">PC나 폰에 있는 로고 그림(jpg·png)을 고르면 됩니다. 바탕이 투명한 png가 가장 보기 좋습니다.</span>
+      </div>
+      <div class="row"><button class="btn primary" id="c-save">이름·로고 저장</button><span class="muted" id="c-msg"></span></div>
+      <p class="muted" style="font-size:13px">🎨 슬라이드 바탕색은 <b>🎛 발표자 화면</b> 오른쪽에서 고릅니다 (절기색 포함).</p>
+      <hr>
+      <h3 style="margin:4px 0">③ 관리자 (방송 담당자)</h3>
+      <p class="muted">여기에 넣은 구글 계정만 예배를 준비하고 화면을 넘길 수 있습니다. 방송실 봉사자의 구글 이메일을 넣어 주세요.</p>
+      <ul class="admins" id="admins"></ul>
+      <div class="row"><input type="email" id="a-email" class="grow" placeholder="추가할 구글 이메일 (예: helper@gmail.com)" style="flex:1"><button class="btn" id="a-add">추가</button></div>
+      <p class="err" id="a-err"></p>
     </section>
 
     <section class="card" id="drive-card">
@@ -107,14 +119,7 @@ addEventListener("error", function (e) {
       <p class="err" id="d-err"></p>
     </section>
 
-    <section class="card">
-      <h2>👥 관리자 (방송 담당자)</h2>
-      <p class="muted">여기에 넣은 구글 계정만 예배를 준비하고 화면을 넘길 수 있습니다.</p>
-      <ul class="admins" id="admins"></ul>
-      <div class="row"><input type="email" id="a-email" class="grow" placeholder="추가할 구글 이메일 (예: helper@gmail.com)" style="flex:1"><button class="btn" id="a-add">추가</button></div>
-      <p class="err" id="a-err"></p>
-      <div class="row"><button class="btn" data-logout>로그아웃</button></div>
-    </section>
+    <div class="row"><button class="btn" data-logout>로그아웃</button></div>
   </section>
 
   <p class="muted" style="font-size:13px"><a href="check.html">🩺 설치 확인</a> · 예배 스튜디오 라이트 · MIT 라이선스 · 무료로 있는 그대로 제공되며 따로 지원하지 않습니다.</p>
@@ -124,7 +129,13 @@ addEventListener("error", function (e) {
 import { checkFresh } from "./js/fresh.js";
 import { configured, auth, rtdb, ref, onValue, set, remove, onAuthStateChanged,
   login, logout, checkAdmin, isUnclaimed, claimAdmin, emailKey } from "./js/firebase.js";
-import { watchChurch, saveChurch } from "./js/church.js";
+import { watchChurch, saveChurch, getChurch, logoFromFile } from "./js/church.js";
+let logoVal = "";
+function paintLogo() {
+  const el = document.getElementById("c-logo-prev"); if (!el) return;
+  el.innerHTML = logoVal ? `<img src="${logoVal.replace(/"/g, "&quot;")}" alt="로고" referrerpolicy="no-referrer">` : `<span class="muted">로고 없음</span>`;
+  document.getElementById("c-logo-del").hidden = !logoVal;
+}
 import { loadBackend, pairBackend, callGas, rawLink } from "./js/drive.js";
 
 const $ = (id) => document.getElementById(id);
@@ -133,8 +144,7 @@ const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "
 
 watchChurch((c) => { $("church").textContent = `${c.name} 예배 스튜디오`; document.title = `${c.name} · 예배 스튜디오`;
   if (document.activeElement !== $("c-name")) $("c-name").value = c.name;
-  if (document.activeElement !== $("c-logo")) $("c-logo").value = c.logo || "";
-  $("c-color").value = c.color || "#14213d"; });
+  logoVal = c.logo || ""; paintLogo(); });
 
 document.querySelectorAll("[data-logout]").forEach((b) => { b.onclick = () => logout(); });
 
@@ -164,9 +174,16 @@ else {
 
   $("c-save").onclick = async () => {
     $("c-msg").textContent = "저장 중…";
-    try { await saveChurch({ name: $("c-name").value, logo: $("c-logo").value, color: $("c-color").value }); $("c-msg").textContent = "✔ 저장했습니다"; }
-    catch (e) { $("c-msg").textContent = "저장하지 못했습니다: " + e.message; }
+    try { await saveChurch({ ...getChurch(), name: $("c-name").value, logo: logoVal }); $("c-msg").textContent = "✔ 저장했습니다"; }
+    catch (e) { $("c-msg").textContent = "저장하지 못했습니다: " + (/permission/i.test(e.message) ? "보안 규칙이 옛 것입니다. 🩺 설치 확인에서 보안 규칙을 새로 붙여 넣어 주세요." : e.message); }
   };
+  $("c-logo-file").onchange = async () => {
+    const f = $("c-logo-file").files[0]; if (!f) return;
+    try { logoVal = await logoFromFile(f); paintLogo(); $("c-msg").textContent = "로고를 골랐습니다. [이름·로고 저장]을 눌러 주세요."; }
+    catch (e) { $("c-msg").textContent = e.message; }
+    $("c-logo-file").value = "";
+  };
+  $("c-logo-del").onclick = () => { logoVal = ""; paintLogo(); $("c-msg").textContent = "[이름·로고 저장]을 누르면 로고가 빠집니다."; };
 
   // 📂 드라이브 연결
   $("d-copy").onclick = async () => {
