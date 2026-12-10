@@ -5,7 +5,6 @@
 //  1) 베들레헴 성경 자료(.bdf): 폴더째 넣으면 됨. 번역마다 1~7번 파일 (예: kornkrv1.bdf … kornkrv7.bdf = 개역개정)
 //     한글 완성형(CP949) 글, 한 줄에 한 절: "01창 1:1 태초에 하나님이…" (앞 두 자리 = 책 번호)
 //  2) 그 밖의 '한 줄에 한 절' 글 파일(.txt): "창1:1 태초에…", "창세기 1:1 태초에…", "Gen 1:1 In the…" 모두 됨 (UTF-8·CP949 저절로)
-import { callGas } from "./drive.js";
 
 /* 66권: [번호, 이름, 약칭들…] (약칭은 개역개정 표기 + 흔히 쓰는 것) */
 const BOOKS = [
@@ -36,9 +35,15 @@ const bookNo = (s) => NAME.get(String(s || "").replace(/\s+/g, "").toLowerCase()
 export function parseRef(text) {
   let t = String(text || "").replace(/[()（）\[\]]/g, " ").replace(/[～〜~–—]/g, "-").replace(/\s+/g, " ").trim();
   t = t.replace(/(\d+)\s*(?:장|편)\s*(\d+)\s*절/g, "$1:$2").replace(/(\d+)\s*절/g, "$1").replace(/(\d+)\s*(?:장|편)/g, "$1");
-  const m = t.match(/^(?:.*?\s)?([1-3]?\s?[가-힣A-Za-z]+)\s*\.?\s*(\d{1,3})(?:\s*:\s*(\d{1,3}))?(?:\s*-\s*(\d{1,3})(?:\s*:\s*(\d{1,3}))?)?((?:\s*,\s*\d{1,3}(?:\s*-\s*\d{1,3})?)*)/);
+  // 앞에서부터 '책 이름 + 숫자'를 찾되, 책 이름이 아닌 것("성경봉독", 괄호 속 "신290p"의 '신' 앞에 진짜 장절이 있으면 그것)은 건너뜀
+  const RE = /([1-3]?\s?[가-힣A-Za-z]+)\s*\.?\s*(\d{1,3})(?:\s*:\s*(\d{1,3}))?(?:\s*-\s*(\d{1,3})(?:\s*:\s*(\d{1,3}))?)?((?:\s*,\s*\d{1,3}(?:\s*-\s*\d{1,3})?)*)/g;
+  let m = null, book = 0;
+  for (const x of t.matchAll(RE)) {
+    const w = x[1].replace(/\s+/g, "");
+    for (let k = 0; k < w.length && !book; k++) book = bookNo(w.slice(k));   // "성경봉독고린도후서" → "고린도후서"
+    if (book) { m = x; break; }
+  }
   if (!m) return null;
-  const book = bookNo(m[1]); if (!book) return null;
   const ch = +m[2], v = m[3] ? +m[3] : 0;
   let ch2 = ch, v2 = v;
   if (m[4] && m[5]) { ch2 = +m[4]; v2 = +m[5]; }          // 8:28-9:2
@@ -106,6 +111,7 @@ export function parseBibleText(text) {
 }
 function loadFile(id) {
   if (!parsed.has(id)) parsed.set(id, (async () => {
+    const { callGas } = await import("./drive.js");   // (드라이브 다리는 쓸 때만 불러옴)
     const f = await callGas("file", { id, raw: true });
     if (typeof f.base64 !== "string") throw new Error("성경 파일을 받지 못했습니다.");
     const bin = atob(f.base64), bytes = new Uint8Array(bin.length);
