@@ -103,6 +103,15 @@ label.f { display: grid; gap: 6px; font-weight: 600; font-size: 14px; }
 .ly-body { flex: 1; display: flex; flex-direction: column; justify-content: center; line-height: 1.5; font-weight: 700; overflow: hidden; word-break: keep-all; }
 .sl-image { background: #000; align-items: center; justify-content: center; }
 .sl-image img { width: 100%; height: 100%; object-fit: contain; }
+.sl-video { background: #000; align-items: center; justify-content: center; position: relative; }
+.sl-video img { width: 100%; height: 100%; object-fit: cover; opacity: .75; }
+.sl-video .v-badge { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: 260px; height: 180px; border-radius: 44px;
+  background: #e62117; color: #fff; font-size: 110px; display: flex; align-items: center; justify-content: center; padding-left: 14px; }
+.sl-video .v-title { position: absolute; left: 0; right: 0; bottom: 0; padding: 40px 60px; font-size: 64px; font-weight: 700;
+  background: linear-gradient(transparent, rgba(0,0,0,.85)); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.yt-box { position: fixed; inset: 0; background: #000; z-index: 4; }
+.yt-box iframe, .yt-box #yt-player { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
+.yt-cover { position: absolute; inset: 0; cursor: inherit; }
 [data-overflow] { outline: 6px dashed rgba(255,180,0,.0); }
 
 /* ---------- 송출 화면 ---------- */
@@ -120,20 +129,52 @@ body.presenter { background: #0f1523; color: #e6e9f0; }
 .pr-top { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .pr-top .grow { flex: 1; }
 .pr-top input[type=date] { width: auto; }
-.pr-main { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) 300px; gap: 10px; min-height: 0; }
+.pr-main { display: grid; grid-template-columns: clamp(250px, 22vw, 380px) minmax(0, 2fr) minmax(0, 1fr); gap: 10px; min-height: 0; }
 .pr-main .cap { font-size: 13px; color: #9aa3b5; margin-bottom: 4px; }
 .pr-cur, .pr-next { aspect-ratio: 16/9; border-radius: 8px; }
-.pr-list { overflow: auto; background: #161e30; border-radius: 10px; padding: 6px; }
-.pr-list button { display: block; width: 100%; text-align: left; background: none; border: 0; color: inherit; padding: 8px 10px; border-radius: 8px; cursor: pointer; font-size: 14px; }
-.pr-list button.cur { background: var(--blue); color: #fff; }
-.pr-list .sec { font-size: 12px; color: #7f8aa3; padding: 10px 10px 2px; }
+.pr-side { display: flex; flex-direction: column; min-height: 0; background: #161e30; border-radius: 10px; }
+.pr-side-hd { display: flex; align-items: center; gap: 8px; padding: 8px 8px 0 10px; }
+.pr-side-hd .grow { flex: 1; }
+.pr-side-tip { font-size: 12px; color: #7f8aa3; margin: 4px 10px 6px; line-height: 1.5; }
+.btn.sm { padding: 5px 10px; font-size: 13px; }
+.pr-list { position: relative; overflow: auto; padding: 0 6px 10px; flex: 1; min-height: 0; }
+.tg { border-radius: 8px; padding: 2px 2px 6px; margin-bottom: 4px; }
+.tg.cur { background: #1c2742; }
+.tg.dragging { opacity: .35; }
+.tg-hd { display: flex; align-items: center; gap: 6px; padding: 5px 4px; font-size: 13px; color: #c3cadb; cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none; }
+.tg-hd:active { cursor: grabbing; }
+.tg-grip { color: #66718b; font-size: 15px; }
+.tg-name { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: 600; }
+.tg-tag { font-size: 11px; padding: 1px 6px; border-radius: 6px; background: #2f3d63; color: #cfe0ff; }
+.tg-tag.yt { background: #6b1c1c; color: #ffd6d6; }
+.tg-b { background: none; border: 0; color: #8f9ab3; font-size: 15px; padding: 2px 6px; border-radius: 6px; cursor: pointer; }
+.tg-b:hover { background: #2a3552; color: #fff; }
+.tg-slides { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+.th { position: relative; padding: 0; border: 2px solid transparent; border-radius: 6px; background: #000; cursor: pointer; overflow: hidden; aspect-ratio: 16/9; }
+.th:hover { border-color: #4a5a85; }
+.th.cur { border-color: #4f8cff; box-shadow: 0 0 0 2px #4f8cff; }
+.th-stage { position: absolute; inset: 0; pointer-events: none; }
+.th-no { position: absolute; left: 3px; top: 3px; font-size: 11px; background: rgba(0,0,0,.65); color: #fff; padding: 0 5px; border-radius: 4px; pointer-events: none; }
+.tg-drop { position: absolute; left: 4px; right: 4px; height: 4px; border-radius: 2px; background: #4f8cff; pointer-events: none; z-index: 2; }
+.pr-video { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-top: 8px; padding: 8px 10px; background: #2a1620; border-radius: 10px; font-size: 14px; }
+.pr-video span { flex: 1; min-width: 200px; }
+.pr-dlg { border: 0; border-radius: 14px; padding: 0; width: min(560px, 94vw); background: #fff; color: var(--ink); }
+.pr-dlg::backdrop { background: rgba(0,0,0,.55); }
+.pr-dlg-in { padding: 18px 20px; display: grid; gap: 8px; }
+.pr-dlg h2 { margin: 0; font-size: 19px; }
+.pr-tabs { display: flex; gap: 6px; }
+.pr-tabs .btn.on { background: var(--blue); border-color: var(--blue); color: #fff; }
+.pr-dlg input[type=url], .pr-dlg input[type=text] { width: 100%; }
+.pr-ytprev { display: flex; gap: 10px; align-items: center; margin-top: 6px; }
+.pr-ytprev img { width: 180px; border-radius: 8px; }
+.pr-ytprev .bad { color: #c0392b; }
 .pr-now { font-size: 18px; font-weight: 700; margin-top: 8px; }
 .pr-pad { display: flex; gap: 8px; }
 .pr-pad .btn { flex: 1; padding: 16px; font-size: 18px; }
 .pr-pad .btn.next { flex: 2; background: var(--blue); border-color: var(--blue); color: #fff; }
 .presenter .btn:not(.primary):not(.next):not(.on) { background: #1e2740; border-color: #2c3756; color: #e6e9f0; }
 .presenter .pill { background: #1e2740; }
-@media (max-width: 900px) { .pr-main { grid-template-columns: 1fr; overflow: auto; } }
+@media (max-width: 900px) { .pr-main { grid-template-columns: 1fr; overflow: auto; } .pr-side { order: 3; max-height: 70vh; } }
 
 /* ---------- 폰 리모컨 ---------- */
 body.remote { background: #0f1523; color: #e6e9f0; }
@@ -195,3 +236,4 @@ body.live { background: #000; color: #fff; overflow: hidden; }
 .ed-hint { font-size: 13px; color: var(--muted); }
 .ed-hint.bad { color: var(--warn); }
 .prog { font-size: 14px; color: var(--blue); }
+.presenter .pr-dlg .btn:not(.primary):not(.on) { background: #f3f4f6; color: var(--ink); border-color: #d1d5db; }

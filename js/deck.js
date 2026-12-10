@@ -28,6 +28,8 @@ export const ITEM_TYPES = {
   gospel: "복음송가 PPT·악보 (드라이브)",
   lyrics: "찬양 가사 (빈 줄마다 다음 화면)",
   image: "그림 (인터넷 주소)",
+  ppt: "미리 만든 PPT·PDF (파일 올리기)",
+  video: "유튜브 영상 (주소 붙여 넣기)",
   logo: "교회 로고",
   black: "검은 화면",
 };
@@ -77,6 +79,34 @@ export function lyricPages(text, max = 4) {
   return out.length ? out : [""];
 }
 
+/* ---------- 유튜브 ----------
+ PPT와 유튜브는 데이터베이스에 type "image"로 저장합니다 (보안 규칙을 다시 붙여 넣지 않아도 되게).
+   - 미리 만든 PPT·PDF: { type: "image", mkey, pages, title }  (그림은 media/{날짜}/{mkey}/{쪽})
+   - 유튜브 영상:       { type: "image", body: "https://youtu.be/…", title }
+ 화면에서는 각각 "ppt" · "video"로 다룹니다 (uiType). */
+const YT = /(?:youtube\.com\/(?:watch\?(?:.*&)?v=|shorts\/|live\/|embed\/)|youtu\.be\/)([\w-]{11})/i;
+/** 유튜브 주소 → { id, start(초) } . 유튜브 주소가 아니면 null */
+export function parseYouTube(url) {
+  const u = String(url || "").trim(), m = u.match(YT);
+  if (!m) return null;
+  const t = (u.match(/[?&#](?:t|start)=([\dhms]+)/) || [])[1] || "";
+  let start = 0;
+  if (/^\d+$/.test(t)) start = +t;
+  else if (t) { const h = t.match(/(\d+)h/), mi = t.match(/(\d+)m/), se = t.match(/(\d+)s/); start = (h ? +h[1] * 3600 : 0) + (mi ? +mi[1] * 60 : 0) + (se ? +se[1] : 0); }
+  return { id: m[1], start };
+}
+export const ytThumb = (id) => `https://i.ytimg.com/vi/${id}/hqdefault.jpg`;
+
+/** 저장된 항목 → 화면에서 쓰는 종류 (image 중 PPT·유튜브를 가려냄) */
+export function uiType(it) {
+  if (!it) return "title";
+  if (it.type === "image" && it.mkey) return "ppt";
+  if (it.type === "image" && parseYouTube(it.body)) return "video";
+  return it.type || "title";
+}
+/** 화면 종류 → 저장할 종류 */
+export const storeType = (t) => (t === "ppt" || t === "video" ? "image" : t || "title");
+
 /** 찬송·교독·복음송가 항목의 이름표 */
 export function itemLabel(it) {
   if (it.type === "hymn") return `찬송가 ${it.no || "?"}장${it.title ? " " + it.title : ""}`;
@@ -113,6 +143,19 @@ export function expandItems(items = [], deckId = "") {
       const idx = pickPages(it.pick, +it.pages);
       idx.forEach((n, p) => slides.push({ ...base, type: "image", score: true, title: label,
         image: "rtdb:" + mediaPath(deckId, it.mkey, n), page: idx.length > 1 ? `${p + 1}/${idx.length}` : "" }));
+      return;
+    }
+    const kind = uiType(it);
+    if (kind === "ppt") {
+      if (!it.mkey || !it.pages) { slides.push({ ...base, type: "title", title: it.title || "PPT", subtitle: "⚠ 아직 파일을 올리지 않았습니다", warn: true }); return; }
+      for (let n = 0; n < +it.pages; n++) slides.push({ ...base, type: "image", ppt: true, title: it.title || "PPT",
+        image: "rtdb:" + mediaPath(deckId, it.mkey, n), page: +it.pages > 1 ? `${n + 1}/${it.pages}` : "" });
+      return;
+    }
+    if (kind === "video" || it.type === "video") {
+      const y = parseYouTube(it.body);
+      if (!y) { slides.push({ ...base, type: "title", title: it.title || "유튜브 영상", subtitle: "⚠ 유튜브 주소가 없습니다", warn: true }); return; }
+      slides.push({ ...base, type: "video", title: it.title || "유튜브 영상", vid: y.id, start: y.start });
       return;
     }
     if (it.type === "image") {
@@ -161,18 +204,27 @@ export async function loadDeck(id) {
 }
 
 export async function saveDeck(id, deck) {
+  const clean = cleanDeck(id, deck);
+  await set(ref(rtdb, "decks/" + id), clean);
+  cacheSave(id, clean);
+}
+
+/** 저장 직전 정리 (보안 규칙에 맞는 모양으로) */
+export function cleanDeck(id, deck) {
   if (!validDeckId(id)) throw new Error("날짜 형식이 맞지 않습니다.");
-  const clean = { date: id, title: String(deck.title || "").slice(0, 80), updatedAt: Date.now(),
+  return { date: id, title: String(deck.title || "").slice(0, 80), updatedAt: Date.now(),
     items: (deck.items || []).map((it) => {
-      const o = { type: it.type || "title" };
+      const o = { type: storeType(it.type) };
       for (const k of ["section", "title", "subtitle", "body", "pick", "mkey"]) if (it[k]) o[k] = String(it[k]);
       if (!["text", "lyrics", "image"].includes(o.type)) delete o.body;   // 종류를 바꾸면 남은 본문은 버림
+      if (o.type === "image") {   // PPT는 그림 열쇠만, 유튜브·그림 주소는 본문만 남김
+        if (it.type === "ppt" || (it.type === "image" && it.mkey)) delete o.body;
+        else { delete o.mkey; delete o.pages; }
+      }
       if (+it.no > 0) o.no = Math.min(999, Math.floor(+it.no));
       if (+it.pages > 0) o.pages = Math.min(200, Math.floor(+it.pages));
       return o;
     }) };
-  await set(ref(rtdb, "decks/" + id), clean);
-  cacheSave(id, clean);
 }
 
 /** 다음(또는 오늘) 주일 날짜 YYYY-MM-DD (한국 시간 기준) */

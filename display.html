@@ -33,10 +33,87 @@ let slides = [], deckId = null, unwatch = null;
 
 function render() {
   const s = live.state;
-  draw(s.mode === "black" ? { type: "black" } : s.mode === "logo" ? { type: "logo" }
-    : (slides[s.index] || (slides.length ? slides[slides.length - 1] : { type: "logo" })));
+  const slide = s.mode === "black" ? { type: "black" } : s.mode === "logo" ? { type: "logo" }
+    : (slides[s.index] || (slides.length ? slides[slides.length - 1] : { type: "logo" }));
+  // 유튜브 장: 바탕은 검은 화면, 그 위에 실제 영상
+  draw(slide.type === "video" ? { type: "black" } : slide);
+  syncVideo(slide.type === "video" ? slide : null, s.index);
   if (s.mode === "slide") preloadSlides(slides.slice(s.index, s.index + 4));
 }
+
+/* ---------- 유튜브 영상 ----------
+ 그 장에 오면 저절로 재생, 다른 장으로 넘기면 멈추고 지움.
+ 같은 PC의 발표자 화면이 ⏯ 일시정지·처음부터·소리를 보낼 수 있음 (BroadcastChannel "wsl-video").
+ 브라우저가 소리 있는 자동 재생을 막으면 소리 없이 재생하고 발표자 화면에 알림 → 이 창을 한 번 클릭하면 소리가 남 */
+const vbc = "BroadcastChannel" in window ? new BroadcastChannel("wsl-video") : null;
+const tell = (o) => vbc && vbc.postMessage({ from: "display", ...o });
+let vKey = "", player = null, vBox = null, vTimer = 0;
+let ytApi = null;
+function loadYT() {
+  if (ytApi) return ytApi;
+  ytApi = new Promise((ok, bad) => {
+    if (window.YT && window.YT.Player) return ok(window.YT);
+    window.onYouTubeIframeAPIReady = () => ok(window.YT);
+    const sc = document.createElement("script"); sc.src = "https://www.youtube.com/iframe_api";
+    sc.onerror = () => { ytApi = null; bad(new Error("유튜브에 연결하지 못했습니다 (인터넷 확인)")); };
+    document.head.appendChild(sc);
+  });
+  return ytApi;
+}
+function stopVideo() {
+  clearTimeout(vTimer);
+  try { player && player.destroy(); } catch (e) {}
+  player = null; if (vBox) vBox.remove(); vBox = null;
+}
+async function syncVideo(slide, index) {
+  const key = slide ? `${deckId}/${index}/${slide.vid}/${slide.start || 0}` : "";
+  if (key === vKey) return;
+  vKey = key; stopVideo();
+  if (!slide) { tell({ status: "none" }); return; }
+  vBox = document.createElement("div"); vBox.className = "yt-box";
+  vBox.innerHTML = `<div id="yt-player"></div><div class="yt-cover" title="소리가 안 나면 한 번 클릭"></div>`;
+  document.body.appendChild(vBox);
+  vBox.querySelector(".yt-cover").onclick = () => { try { player.unMute(); player.setVolume(100); if (player.getPlayerState() !== 1) player.playVideo(); tell({ status: "playing" }); } catch (e) {} };
+  tell({ status: "loading", title: slide.title });
+  let YT;
+  try { YT = await loadYT(); } catch (e) { tell({ status: "error", msg: e.message }); return; }
+  if (vKey !== key) return;   // 기다리는 동안 다른 장으로 넘어감
+  player = new YT.Player("yt-player", {
+    width: "100%", height: "100%", videoId: slide.vid, host: "https://www.youtube-nocookie.com",
+    playerVars: { autoplay: 1, start: slide.start || 0, controls: 0, rel: 0, playsinline: 1, iv_load_policy: 3, fs: 0, disablekb: 1, origin: location.origin },
+    events: {
+      onReady: (e) => {
+        e.target.unMute(); e.target.setVolume(100); e.target.playVideo();
+        // 2.5초 안에 재생이 안 되면 브라우저가 소리 있는 자동 재생을 막은 것 → 소리 없이라도 재생
+        vTimer = setTimeout(() => {
+          if (!player || vKey !== key) return;
+          const st = player.getPlayerState();
+          if (st !== 1 && st !== 3 && st !== 0) { player.mute(); player.playVideo(); tell({ status: "muted" }); }
+        }, 2500);
+      },
+      onStateChange: (e) => {
+        if (e.data === 1) tell({ status: player.isMuted() ? "muted" : "playing" });
+        else if (e.data === 2) tell({ status: "paused" });
+        else if (e.data === 0) { tell({ status: "ended" }); if (vBox) vBox.hidden = true; }   // 끝나면 검은 화면 (추천 영상 안 보이게)
+      },
+      onError: (e) => {
+        const msg = e.data === 101 || e.data === 150 || e.data === 153 ? "이 영상은 올린 사람이 다른 사이트에서 재생하지 못하게 막아 두었습니다. 다른 영상을 쓰거나 유튜브 사이트에서 직접 틀어 주세요."
+          : e.data === 100 ? "영상을 찾을 수 없습니다 (지워졌거나 비공개)." : "영상을 틀지 못했습니다 (오류 " + e.data + ").";
+        tell({ status: "error", msg }); stopVideo();
+      },
+    },
+  });
+}
+if (vbc) vbc.onmessage = (e) => {
+  const d = e.data || {}; if (d.from === "display") return;
+  if (d.ask) { tell({ status: !vKey ? "none" : !player ? "loading" : player.getPlayerState() === 1 ? (player.isMuted() ? "muted" : "playing") : "paused" }); return; }
+  if (!player) return;
+  try {
+    if (d.cmd === "toggle") { if (player.getPlayerState() === 1) player.pauseVideo(); else { if (vBox) vBox.hidden = false; player.playVideo(); } }
+    if (d.cmd === "restart") { if (vBox) vBox.hidden = false; const sl = slides[live.state.index]; player.seekTo((sl && sl.start) || 0, true); player.playVideo(); }
+    if (d.cmd === "unmute") { player.unMute(); player.setVolume(100); }
+  } catch (err) {}
+};
 function useDeck(id) {
   if (!id || id === deckId) return;
   deckId = id;

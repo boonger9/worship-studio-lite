@@ -46,6 +46,10 @@ function slideHTML(s) {
       return String(s.image).startsWith("rtdb:")
         ? `<div class="sl sl-image${s.score ? " sl-score" : ""}"><img data-rtdb="${esc(s.image.slice(5))}" alt="${esc(s.title || "")}"></div>`
         : `<div class="sl sl-image"><img src="${esc(s.image)}" alt="" referrerpolicy="no-referrer"></div>`;
+    case "video":
+      // 유튜브: 발표자·리모컨·성도 폰에서는 미리보기 그림만. 송출 화면은 이 위에 실제 영상을 띄움 (display.html)
+      return `<div class="sl sl-video"><img src="https://i.ytimg.com/vi/${esc(s.vid)}/hqdefault.jpg" alt="" referrerpolicy="no-referrer">
+        <div class="v-badge">▶</div><div class="v-title">${esc(s.title || "유튜브 영상")}</div></div>`;
     default:
       return `<div class="sl sl-title"><div class="t-main">${esc(s.title || "")}</div></div>`;
   }
@@ -112,6 +116,8 @@ export function preloadSlides(slides) {
 export function slideLabel(s) {
   if (!s) return "";
   if (s.type === "lyric") return `찬양 ${s.title || ""} · “${String(s.body || "").split("\n")[0].slice(0, 24)}”${s.page ? " (" + s.page + ")" : ""}`;
+  if (s.type === "video") return `▶ 영상 ${s.title || ""}`;
+  if (s.type === "image" && s.ppt) return `PPT ${s.title || ""}${s.page ? " (" + s.page + ")" : ""}`;
   if (s.type === "image") return `${s.score ? "" : "그림 "}${s.title || ""}${s.page ? " (" + s.page + ")" : ""}`;
   if (s.type === "logo") return "교회 로고";
   if (s.type === "black") return "검은 화면";

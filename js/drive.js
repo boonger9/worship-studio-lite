@@ -192,21 +192,55 @@ export async function fileToImages(fileId, kind = "screen") {
   const maxW = kind === "print" ? 2000 : 1600;
   const f = await callGas("file", { id: fileId });
   if (typeof f.base64 !== "string" || !f.base64) throw new Error("파일 내용을 받지 못했습니다. 화면을 새로 고친 뒤 다시 해 주세요.");
-  if (/pdf/.test(f.mime)) {
-    const lib = await loadPdfJs();
-    const doc = await lib.getDocument({ data: b64bytes(f.base64) }).promise;
-    const out = [];
-    for (let p = 1; p <= doc.numPages; p++) {
-      const page = await doc.getPage(p);
-      const v1 = page.getViewport({ scale: 1 });
-      const vp = page.getViewport({ scale: maxW / v1.width });
-      const c = document.createElement("canvas"); c.width = Math.round(vp.width); c.height = Math.round(vp.height);
-      const g = c.getContext("2d"); g.fillStyle = "#fff"; g.fillRect(0, 0, c.width, c.height);
-      await page.render({ canvasContext: g, viewport: vp }).promise;
-      out.push({ url: canvasToDataUrl(c, kind), w: c.width, h: c.height });
-    }
-    return out;
+  if (/pdf/.test(f.mime)) return pdfToImages(b64bytes(f.base64), kind);
+  return [await imageToSlide(`data:${f.mime};base64,${f.base64}`, f.name, kind)];
+}
+
+/** PDF 내용(바이트) → 쪽마다 그림 [{url, w, h}]. onPage(지금 쪽, 전체 쪽) */
+export async function pdfToImages(bytes, kind = "screen", onPage) {
+  const maxW = kind === "print" ? 2000 : 1600;
+  const lib = await loadPdfJs();
+  const doc = await lib.getDocument({ data: bytes }).promise;
+  const out = [];
+  for (let p = 1; p <= doc.numPages; p++) {
+    if (onPage) onPage(p, doc.numPages);
+    const page = await doc.getPage(p);
+    const v1 = page.getViewport({ scale: 1 });
+    const vp = page.getViewport({ scale: maxW / v1.width });
+    const c = document.createElement("canvas"); c.width = Math.round(vp.width); c.height = Math.round(vp.height);
+    const g = c.getContext("2d"); g.fillStyle = "#fff"; g.fillRect(0, 0, c.width, c.height);
+    await page.render({ canvasContext: g, viewport: vp }).promise;
+    out.push({ url: canvasToDataUrl(c, kind), w: c.width, h: c.height });
   }
-  const im = await new Promise((ok, bad) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => bad(new Error("그림을 읽지 못했습니다: " + f.name)); i.src = `data:${f.mime};base64,${f.base64}`; });
-  return [drawScaled(im, im.naturalWidth, im.naturalHeight, maxW, kind)];
+  return out;
+}
+
+/** 그림 주소(data: 또는 blob:) → 화면용 그림 하나 */
+export async function imageToSlide(src, name = "", kind = "screen") {
+  const maxW = kind === "print" ? 2000 : 1600;
+  const im = await new Promise((ok, bad) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => bad(new Error("그림을 읽지 못했습니다: " + name)); i.src = src; });
+  return drawScaled(im, im.naturalWidth, im.naturalHeight, maxW, kind);
+}
+
+/** PC에서 고른 PPT·PDF·그림 파일 → 화면용 그림 목록. PPT는 드라이브 다리(Apps Script)가 PDF로 바꿔 줌
+ *  onStep(글): 진행 상황 */
+export async function localFileToImages(file, onStep = () => {}) {
+  const name = file.name || "", low = name.toLowerCase();
+  if (file.size > 25 * 1024 * 1024) throw new Error(`파일이 너무 큽니다 (${Math.round(file.size / 1048576)}MB). 25MB 아래로 줄여 주세요. PowerPoint에서 [파일 → 내보내기 → PDF]로 저장하면 작아집니다.`);
+  if (/^image\//.test(file.type) || /\.(jpe?g|png|webp|gif)$/.test(low)) {
+    const url = URL.createObjectURL(file);
+    try { return [await imageToSlide(url, name)]; } finally { URL.revokeObjectURL(url); }
+  }
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  if (/pdf/.test(file.type) || low.endsWith(".pdf"))
+    return pdfToImages(bytes, "screen", (p, n) => onStep(`화면으로 바꾸는 중 ${p}/${n}`));
+  if (/\.(pptx?|odp)$/.test(low) || /presentation|powerpoint/.test(file.type)) {
+    onStep("PPT를 구글 드라이브에서 화면으로 바꾸는 중… (장 수에 따라 10초~1분)");
+    let b64 = ""; const CH = 0x8000;
+    for (let i = 0; i < bytes.length; i += CH) b64 += String.fromCharCode.apply(null, bytes.subarray(i, i + CH));
+    const r = await callGas("convertPpt", { name, base64: btoa(b64) });
+    if (typeof r.base64 !== "string" || !r.base64) throw new Error("PPT를 바꾸지 못했습니다. 다시 해 주세요.");
+    return pdfToImages(b64bytes(r.base64), "screen", (p, n) => onStep(`화면으로 바꾸는 중 ${p}/${n}`));
+  }
+  throw new Error("PPT(.pptx), PDF, 그림(jpg·png) 파일만 넣을 수 있습니다. 한쇼·키노트 파일은 PDF로 저장해서 넣어 주세요.");
 }
