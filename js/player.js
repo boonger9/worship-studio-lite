@@ -61,7 +61,7 @@ export function loadYT() {
 export function createMediaCtl(who) {
   let media = null, prog = null, progAt = 0, bcAt = 0, rulesOld = false;
   const subs = new Set();
-  const fresh = () => (prog && Date.now() - progAt < 6000 ? prog : null);
+  const fresh = () => (prog && Date.now() - progAt < 10000 ? prog : null);
   const fire = () => subs.forEach((f) => f({ media, prog: fresh() }));
   const nearAt = () => Date.now() - bcAt < 2500;
   onValue(ref(rtdb, MEDIA), (snap) => { media = snap.val(); fire(); }, () => {});
@@ -72,7 +72,10 @@ export function createMediaCtl(who) {
   const gotNear = (p) => { bcAt = Date.now(); prog = p; progAt = p ? Date.now() : 0; fire(); };
   if (bc) bc.addEventListener("message", (e) => { const d = e.data || {}; if ("prog" in d) gotNear(d.prog); });
   window.addEventListener("wsl-mprog", (e) => gotNear(e.detail));
-  setInterval(() => { if (prog && Date.now() - progAt > 6000) fire(); }, 3000);
+  setInterval(() => { if (prog && Date.now() - progAt > 10000) fire(); }, 3000);
+  // 송출 창이 다른 창에 가려져 있으면 크롬이 그 창의 시계를 느리게 돌려서 상태 알림이 늦어짐
+  // → 1초마다 "지금 어때?"를 물어봄 (물음에 대한 대답은 느려지지 않음)
+  setInterval(() => { if (media) { if (bc) bc.postMessage({ ask: 1 }); local("wsl-media", { ask: 1 }); } }, 1000);
 
   async function write(m) {
     media = m; fire();
@@ -139,14 +142,16 @@ export function createEngine(audio, host) {
     try { YT = await loadYT(); } catch (e) { if (cur === c) { stat = "error"; err = e.message; report(); } return; }
     if (cur !== c) return;
     player = new YT.Player(id, {
-      width: "100%", height: "100%", videoId: c.v, host: "https://www.youtube-nocookie.com",
+      width: "100%", height: "100%", videoId: c.v, host: "https://www.youtube.com",
       playerVars: { autoplay: 1, start: c.s || 0, controls: 0, rel: 0, playsinline: 1, iv_load_policy: 3, fs: 0, disablekb: 1, origin: location.origin },
       events: {
         onReady: (e) => {
           if (cur !== c) return;
           e.target.unMute(); e.target.setVolume(vol); e.target.playVideo();
-          // 브라우저가 소리 있는 자동 재생을 막으면 소리 없이라도 재생 → 이 창을 한 번 클릭하면 소리가 남
-          timer = setTimeout(() => { if (cur !== c || !player) return; const st = player.getPlayerState(); if (st !== 1 && st !== 3 && st !== 0) { player.mute(); player.playVideo(); } }, 2500);
+          // 이 창을 한 번도 누르지 않아 브라우저가 소리 있는 자동 재생을 막을 때만 소리 없이 재생 (→ 창을 한 번 클릭하면 소리가 남)
+          // 이미 누른 적이 있으면 소리 없이 바꾸지 않음 (광고·느린 인터넷으로 늦게 시작하는 것까지 소리를 꺼 버리던 문제)
+          const clicked = !navigator.userActivation || navigator.userActivation.hasBeenActive;
+          if (!clicked) timer = setTimeout(() => { if (cur !== c || !player) return; const st = player.getPlayerState(); if (st === -1 || st === 5) { player.mute(); player.playVideo(); } }, 3000);
         },
         onStateChange: (e) => {
           if (cur !== c || !player) return;
@@ -190,7 +195,9 @@ export function createEngine(audio, host) {
     if (cm.op === "slide") return api.slideMoved(cm.val || 1500);   // 슬라이드로 넘어감: 영상은 바로 내리고 소리는 줄이며
     const p = player; if (!p) return;
     try {
-      if (cm.op === "toggle") { if (p.getPlayerState() === 1) p.pauseVideo(); else p.playVideo(); }
+      if (cm.op === "pause") { p.pauseVideo(); stat = "paused"; }
+      if (cm.op === "play") { if (p.isMuted() && vol > 0 && stat === "muted") p.unMute(); p.playVideo(); }
+      if (cm.op === "toggle") { if (p.getPlayerState() === 1 || p.getPlayerState() === 3) { p.pauseVideo(); stat = "paused"; } else p.playVideo(); }
       if (cm.op === "seek") p.seekTo(Math.max(0, cm.val || 0), true);
       if (cm.op === "skip") p.seekTo(Math.max(0, p.getCurrentTime() + (cm.val || 0)), true);
       if (cm.op === "vol") { vol = Math.max(0, Math.min(100, cm.val || 0)); p.setVolume(vol); if (vol > 0) p.unMute(); else p.mute(); }
@@ -204,6 +211,7 @@ export function createEngine(audio, host) {
     const mine = m && m.v && !!m.audio === audio;
     if (!mine) { first = false; if (go) { go = ""; if (cur) { stop(); host.changed(); report(); } } return; }
     if (m.cmd && (first || m.go !== go)) seen.add(m.cmd.n);   // 창을 새로 열기 전에 보낸 옛 명령은 무시
+    if (first && m.at && Date.now() - m.at > 3 * 3600e3) dead = m.go;   // 몇 시간 전에 끄지 않고 둔 곡은 창을 새로 열 때 틀지 않음
     first = false;
     if (m.go !== go) {
       if (m.go === dead) return;   // 이미 끝낸 것 (넘겨서 멈춘 영상 · 천천히 끈 곡)
@@ -212,7 +220,7 @@ export function createEngine(audio, host) {
     if (m.cmd) runCmd(m.cmd);
   }
   onValue(ref(rtdb, MEDIA), (snap) => onMedia(snap.val()), () => {});
-  const fromMsg = (d) => { if ("media" in d) onMedia(d.media); else if (d.cmd) onMedia({ __cmd: d.cmd, go: d.go }); };
+  const fromMsg = (d) => { if (d.ask) { if (cur) report(); return; } if ("media" in d) onMedia(d.media); else if (d.cmd) onMedia({ __cmd: d.cmd, go: d.go }); };
   if (bc) bc.addEventListener("message", (e) => fromMsg(e.data || {}));
   window.addEventListener("wsl-media", (e) => fromMsg(e.detail || {}));
   function report() {
@@ -313,7 +321,12 @@ export function mountMediaUI(root, ctl, { full = true } = {}) {
     const i = +b.closest("[data-i]").dataset.i, items = [...list], x = items[i]; if (!x) return;
     const act = b.dataset.act;
     if (act === "screen" || act === "audio") { msg(""); ctl.play(x, i, act === "audio"); return; }
-    if (act === "del") { if (!confirm(`'${x.t || "영상"}'을(를) 목록에서 뺄까요?`)) return; items.splice(i, 1); }
+    if (act === "del") {
+      if (!confirm(`'${x.t || "영상"}'을(를) 목록에서 뺄까요?`)) return;
+      items.splice(i, 1);
+      const nowV = (st.prog && st.prog.v) || (st.media && st.media.v);
+      if (nowV === x.v || !items.length) ctl.stop();   // 틀고 있던 곡을 빼거나 목록을 다 비우면 멈추고 화면도 깨끗이
+    }
     if (act === "up" && i > 0) items.splice(i - 1, 2, items[i], items[i - 1]);
     try { await saveList(items); msg(""); } catch (err) { msg("⚠ " + err.message); }
   };
@@ -346,6 +359,7 @@ export function mountMediaUI(root, ctl, { full = true } = {}) {
     else if (c === "switch") ctl.switchMode();
     else if (c === "back") ctl.cmd("skip", -10);
     else if (c === "fwd") ctl.cmd("skip", 10);
+    else if (c === "toggle") { const s2 = st.prog && st.prog.st; ctl.cmd(s2 === "paused" || s2 === "ended" ? "play" : "pause"); }
     else ctl.cmd(c);
   });
   seek.addEventListener("pointerdown", () => seeking = true);
@@ -388,6 +402,7 @@ export function mountMediaUI(root, ctl, { full = true } = {}) {
   }
   watchList((l, hasOld) => {
     list = l; paintList(); paintNow();
+    if (full && !l.length && st.media) ctl.stop();   // 목록이 비면 틀던 것도 멈춤
     if (full && hasOld) saveList(l).catch(() => {});   // 예전 3칸에 넣은 곡을 하나로 합쳐 저장
   });
   let lastKey = "";
@@ -418,7 +433,7 @@ function mountMirror(box) {
     if (vid !== v) return;
     const el = document.createElement("div"); el.id = "md-mir-" + Math.random().toString(36).slice(2, 8); box.querySelector(".md-mir-p").replaceChildren(el);
     player = new YT.Player(el.id, {
-      width: "100%", height: "100%", videoId: v, host: "https://www.youtube-nocookie.com",
+      width: "100%", height: "100%", videoId: v, host: "https://www.youtube.com",
       playerVars: { autoplay: 1, mute: 1, start: Math.floor(at || 0), controls: 0, rel: 0, playsinline: 1, iv_load_policy: 3, fs: 0, disablekb: 1, origin: location.origin },
       events: { onReady: (e) => { ready = true; e.target.mute(); img.hidden = true; e.target.playVideo(); sync(); } },
     });
