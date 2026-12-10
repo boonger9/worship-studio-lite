@@ -468,11 +468,14 @@ requireAdmin($("gate"), async () => {
       try { bytes = await hwpBytes(st.base); }
       catch (e) { if (st.base === tplId) throw e; st = { ...st, base: tplId, pre: [], named: [], from: "주보틀 (지난주 파일을 찾지 못함)" }; bytes = await hwpBytes(tplId); }
       if (seq !== HX.seq) return;
+      const doc = await H.openHwp(bytes);
+      if (seq !== HX.seq) { doc.free && doc.free(); return; }   // 그새 날짜를 바꿈
       if (HX.doc && HX.doc.free) HX.doc.free();
-      HX.doc = await H.openHwp(bytes); HX.st = st; HX.hwpx = bytes[0] === 0x50;   // hwpx는 zip(PK)
+      HX.doc = doc; HX.st = st; HX.hwpx = bytes[0] === 0x50;   // hwpx는 zip(PK)
       hxDraw(H);   // 원래 주보를 먼저 보여 주고
       hxState("이번 주 날짜로 바꾸고, 고친 곳을 넣는 중…"); await tick();
-      const r = await H.prepDoc(HX.doc, st, date, true);
+      if (seq !== HX.seq) return;
+      const r = await H.prepDoc(doc, st, date, true);
       if (seq !== HX.seq) return;
       hxDraw(H);
       const a = r.auto.filter((x) => x.what !== "새벽기도 날짜"), dawn = r.auto.filter((x) => x.what === "새벽기도 날짜");
