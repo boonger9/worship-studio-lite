@@ -45,9 +45,10 @@ function render() {
   const s = live.state;
   const slide = s.mode === "black" ? { type: "black" } : s.mode === "logo" ? { type: "logo" }
     : (slides[s.index] || (slides.length ? slides[slides.length - 1] : { type: "logo" }));
-  // 유튜브 장: 바탕은 검은 화면, 그 위에 실제 영상
-  draw(slide.type === "video" ? { type: "black" } : slide);
-  syncVideo(slide.type === "video" ? slide : null, s.index);
+  // 유튜브: 발표자 화면 오른쪽 '유튜브 바로 송출'(panel)이 먼저, 아니면 유튜브 장. 바탕은 검은 화면, 그 위에 실제 영상
+  const vslide = panel ? { type: "video", vid: panel.vid, start: panel.start || 0, title: panel.title || "" } : slide.type === "video" ? slide : null;
+  draw(vslide ? { type: "black" } : slide);
+  syncVideo(vslide, panel ? "panel" : s.index);
   if (s.mode === "slide") preloadSlides(slides.slice(s.index, s.index + 4));
 }
 
@@ -57,7 +58,8 @@ function render() {
  브라우저가 소리 있는 자동 재생을 막으면 소리 없이 재생하고 발표자 화면에 알림 → 이 창을 한 번 클릭하면 소리가 남 */
 const vbc = "BroadcastChannel" in window ? new BroadcastChannel("wsl-video") : null;
 const tell = (o) => vbc && vbc.postMessage({ from: "display", ...o });
-let vKey = "", player = null, vBox = null, vTimer = 0;
+let vKey = "", player = null, vBox = null, vTimer = 0, vStart = 0;
+let panel = null;   // 발표자 화면에서 바로 보낸 유튜브 { vid, start, title }
 let ytApi = null;
 function loadYT() {
   if (ytApi) return ytApi;
@@ -80,6 +82,7 @@ async function syncVideo(slide, index) {
   if (key === vKey) return;
   vKey = key; stopVideo();
   if (!slide) { tell({ status: "none" }); return; }
+  vStart = slide.start || 0;
   vBox = document.createElement("div"); vBox.className = "yt-box";
   vBox.innerHTML = `<div id="yt-player"></div><div class="yt-cover" title="소리가 안 나면 한 번 클릭"></div>`;
   document.body.appendChild(vBox);
@@ -116,11 +119,12 @@ async function syncVideo(slide, index) {
 }
 if (vbc) vbc.onmessage = (e) => {
   const d = e.data || {}; if (d.from === "display") return;
+  if ("panel" in d) { panel = d.panel && d.panel.vid ? d.panel : null; render(); return; }
   if (d.ask) { tell({ status: !vKey ? "none" : !player ? "loading" : player.getPlayerState() === 1 ? (player.isMuted() ? "muted" : "playing") : "paused" }); return; }
   if (!player) return;
   try {
     if (d.cmd === "toggle") { if (player.getPlayerState() === 1) player.pauseVideo(); else { if (vBox) vBox.hidden = false; player.playVideo(); } }
-    if (d.cmd === "restart") { if (vBox) vBox.hidden = false; const sl = slides[live.state.index]; player.seekTo((sl && sl.start) || 0, true); player.playVideo(); }
+    if (d.cmd === "restart") { if (vBox) vBox.hidden = false; player.seekTo(vStart, true); player.playVideo(); }
     if (d.cmd === "unmute") { player.unMute(); player.setVolume(100); }
   } catch (err) {}
 };
@@ -130,7 +134,15 @@ function useDeck(id) {
   if (unwatch) unwatch();
   unwatch = watchDeck(id, (deck) => { slides = deck ? expandItems(deck.items, id) : []; preloadSlides(slides); render(); });
 }
-live.onState((s) => { if (s.deckId) useDeck(s.deckId); render(); });
+let lastPos = "";
+live.onState((s) => {
+  if (s.deckId) useDeck(s.deckId);
+  // 폰 리모컨 등에서 장을 넘기면 바로 보낸 유튜브는 끝내고 슬라이드로
+  const pos = `${s.deckId}/${s.index}/${s.mode}`;
+  if (panel && lastPos && pos !== lastPos) { panel = null; tell({ panelEnded: true }); }
+  lastPos = pos;
+  render();
+});
 live.onConnection((on) => { $("conn").className = "pill " + (on ? "ok" : "warn"); $("conn").textContent = on ? "리모컨 연결됨" : "오프라인 (같은 PC 발표자 화면은 계속 동작)"; });
 announceDisplay();
 keepAwake();
