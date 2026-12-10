@@ -29,7 +29,7 @@
 
 <script type="module">
 import { configured, auth, rtdb, ref, onValue, get, set, onAuthStateChanged, checkAdmin } from "./js/firebase.js";
-import { loadBackend, callGas, rawLink } from "./js/drive.js";
+import { loadBackend, callGas, rawLink, buildIndex } from "./js/drive.js";
 import { APP_VERSION, RULES_VERSION, GAS_VERSION } from "./js/version.js";
 import { esc } from "./js/render.js";
 
@@ -86,8 +86,19 @@ async function run() {
   const f = h.folders || {}, missing = Object.keys(f).filter((k) => f[k] < 0);
   add(missing.length ? "warn" : "ok", missing.length ? `⑧ 빠진 폴더: ${missing.map(esc).join(", ")}` : "⑧ 예배스튜디오 폴더 틀 있음", missing.length ? "<a href='index.html'>홈</a> → 📂 [빠진 폴더 채우기]." : "");
   const empty = ["찬송가악보", "성시교독"].filter((k) => !(f[k] > 0));
-  add(empty.length ? "warn" : "ok", empty.length ? `⑨ 아직 파일이 없는 폴더: ${empty.map(esc).join(", ")}` : `⑨ 악보 파일 있음 (찬송가악보 ${f["찬송가악보"]}개 · 성시교독 ${f["성시교독"]}개)`,
-    empty.length ? "교회가 가진 파일을 이름 규칙대로 넣어 주세요. (예: 찬송가악보/001.jpg, 성시교독/001.pptx)" : "");
+  add(empty.length ? "warn" : "ok", empty.length ? `⑨ 아직 파일이 없는 폴더: ${empty.map(esc).join(", ")}` : `⑨ 악보 파일 있음 (찬송가악보 ${f["찬송가악보"]}개 · 성시교독 ${f["성시교독"]}개, 하위 폴더 포함)`,
+    empty.length ? "교회가 가진 파일을 그 폴더에 넣어 주세요. 이름은 바꾸지 않아도 되고 하위 폴더째 넣어도 됩니다. (이름 속 숫자 = 장·번호. 예: 001.jpg, hymn_001.jpg, 교독문137.pptx)"
+      + (h.version !== GAS_VERSION ? "<br>⚠ 파일을 넣었는데도 이렇게 나오면 위 ⑦의 드라이브 다리를 먼저 새 버전으로 바꿔 주세요. (옛 버전은 하위 폴더 안 파일을 세지 못합니다)" : "") : "");
+  // 이름 속 숫자를 알아봤는지 (번호를 하나도 못 찾은 폴더는 이름 모양을 알려 줌)
+  if (!empty.length && h.version === GAS_VERSION) {
+    try {
+      const ix = buildIndex((await timeout(callGas("list"), 60000)).files || {});
+      const nh = Object.keys(ix.hymnScore).length, nr = Object.keys(ix.responsive).length;
+      const bad = [nh ? "" : "찬송가악보", nr ? "" : "성시교독"].filter(Boolean);
+      add(bad.length ? "warn" : "ok", bad.length ? `⑨-2 파일 이름에서 번호를 찾지 못한 폴더: ${bad.join(", ")}` : `⑨-2 번호 알아봄 (찬송가 ${nh}장 · 성시교독 ${nr}번)`,
+        bad.length ? "파일 이름에 장·번호 숫자가 들어 있어야 합니다. 예) 001.jpg, hymn_001.jpg, 찬송가 1장.jpg, 교독문137.pptx" : "");
+    } catch (e) { add("warn", "⑨-2 파일 목록을 읽지 못했습니다", esc(e.message)); }
+  }
   add(f["주보틀"] > 0 ? "ok" : "warn", f["주보틀"] > 0 ? "⑩ 주보틀에 문서 있음" : "⑩ 주보틀이 비어 있습니다", f["주보틀"] > 0 ? "" : "주보를 쓰려면 교회 주보(구글 문서·워드)를 넣고 📰 주보 화면에서 표시하세요.");
 }
 $("again").onclick = run;

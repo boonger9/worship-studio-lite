@@ -1,6 +1,6 @@
 // 콘티: 이번 주 부를 찬송·찬양 악보를 모아 A4 가로 PDF로 (반주자·찬양팀용)
 //  - 찬송가: 드라이브 '찬송가악보' 폴더 (없으면 '찬송가PPT')
-//  - 복음송가: 드라이브 '복음송가악보' 폴더 (파일 이름 = 곡 제목)
+//  - 복음송가: 드라이브 '복음송가악보' 폴더 (없으면 '복음송가PPT', 파일 이름 = 곡 제목)
 //  - 한 곡 = 한 칸. 한 쪽에 두 칸(왼쪽·오른쪽). 긴 악보는 쪽 높이를 꽉 채우고, 여러 장이면 위아래로 쌓거나 다음 칸으로
 import { fileToImages, findGospel } from "./drive.js";
 
@@ -34,7 +34,7 @@ export function songsFromItems(items) {
 /** 콘티용 파일: 찬송은 악보 폴더 먼저 */
 export function contiFiles(index, s) {
   if (s.kind === "hymn") return index.hymnScore[s.no] || index.hymnPpt[s.no] || [];
-  const g = findGospel(index, s.title); return g ? g.files : [];
+  const g = findGospel(index, s.title, "score"); return g ? g.files : [];
 }
 
 const stackScale = (pics) => Math.min(1, (AREA_H - GAP * (pics.length - 1)) / pics.reduce((a, p) => a + COL_W * p.h / p.w, 0));
