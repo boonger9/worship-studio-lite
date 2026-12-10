@@ -25,7 +25,7 @@ export const ITEM_TYPES = {
   text: "본문 (성경·광고 등, 길면 저절로 나눔)",
   hymn: "찬송가 (드라이브 악보·PPT)",
   responsive: "성시교독 (드라이브)",
-  gospel: "복음송가 악보 (드라이브)",
+  gospel: "복음송가 PPT·악보 (드라이브)",
   lyrics: "찬양 가사 (빈 줄마다 다음 화면)",
   image: "그림 (인터넷 주소)",
   logo: "교회 로고",

@@ -105,7 +105,7 @@ requireAdmin($("gate"), async () => {
   };
 
   await load();
-  try { index = await loadDriveIndex(); $("gospel-list").innerHTML = index.gospel.map((g) => `<option value="${esc(g.title)}">`).join(""); paint(); }
+  try { index = await loadDriveIndex(); $("gospel-list").innerHTML = index.gospelTitles.map((t) => `<option value="${esc(t)}">`).join(""); paint(); }
   catch (e) { $("err").textContent = e.message; }
 });
 </script>
