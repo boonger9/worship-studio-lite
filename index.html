@@ -21,8 +21,8 @@ addEventListener("error", function (e) {
 <main class="page">
   <div class="row"><h1 class="grow" id="church">예배 스튜디오</h1><span id="who" class="muted"></span></div>
 
-  <!-- 누구나 (로그인 없이) -->
-  <section class="tiles">
+  <!-- 누구나 (로그인 없이). 관리자에게는 아래 '한 주의 흐름' 안에 같은 칸이 있어 숨김 -->
+  <section class="tiles" id="public-tiles">
     <a class="tile" href="live.html"><b>📱 성도 폰 화면</b><span>로그인 없이 예배 화면을 폰으로 봅니다.</span></a>
     <a class="tile" href="display.html"><b>📺 송출 화면</b><span>프로젝터(예배당 화면)에 띄우는 창입니다.</span></a>
   </section>
@@ -59,13 +59,35 @@ addEventListener("error", function (e) {
 
   <!-- 관리자 -->
   <section id="admin" hidden style="display:grid; gap:18px">
-    <section class="tiles">
-      <a class="tile" href="edit.html"><b>📝 예배 준비</b><span>이번 주 예배 순서와 화면을 만듭니다.</span></a>
-      <a class="tile" href="presenter.html"><b>🎛 발표자 화면</b><span>방송실 PC에서 화면을 넘깁니다. 송출 창도 여기서 엽니다.</span></a>
-      <a class="tile" href="remote.html"><b>🕹 폰 리모컨</b><span>폰으로 화면을 넘깁니다.</span></a>
-      <a class="tile" href="bulletin.html"><b>📰 주보</b><span>교회 원래 주보 모양 그대로, 바뀌는 칸만 채워 PDF로 만듭니다.</span></a>
-      <a class="tile" href="print.html"><b>🖨 인쇄</b><span>주보·콘티를 PC나 폰(아이폰·안드로이드)으로 인쇄합니다.</span></a>
-      <a class="tile" href="conti.html"><b>🎼 콘티</b><span>이번 주 찬양 악보를 모아 PDF로 만들고 드라이브에 저장합니다.</span></a>
+    <!-- 한 주의 흐름: ① 주중 준비 → ② 예배 당일 → ③ 나누기. 이번 주에 끝낸 단계에는 ✓ -->
+    <section class="flow" aria-label="한 주의 흐름">
+      <div class="flow-step">
+        <h2 class="flow-h"><span class="flow-no">1</span> 주중 준비 <span class="muted" id="flow-week"></span></h2>
+        <div class="flow-row">
+          <a class="tile" href="bulletin.html" data-done="bulletin"><b>📰 주보</b><span>교회 원래 주보 모양 그대로, 바뀌는 글만 고쳐 PDF로 만듭니다.</span><em class="flow-ok" hidden>✓ 이번 주 함</em></a>
+          <span class="flow-arrow" aria-hidden="true">→</span>
+          <a class="tile" href="edit.html" data-done="deck"><b>📝 예배 준비</b><span>예배 순서와 화면을 만들고 미리 넘겨 봅니다.</span><em class="flow-ok" hidden>✓ 이번 주 함</em></a>
+          <span class="flow-arrow" aria-hidden="true">→</span>
+          <a class="tile" href="conti.html" data-done="conti"><b>🎼 콘티</b><span>찬양 악보를 모아 PDF로 만들고 드라이브에 저장합니다.</span><em class="flow-ok" hidden>✓ 이번 주 함</em></a>
+        </div>
+      </div>
+      <div class="flow-down" aria-hidden="true">↓</div>
+      <div class="flow-step">
+        <h2 class="flow-h"><span class="flow-no">2</span> 예배 당일</h2>
+        <div class="flow-row">
+          <a class="tile" href="presenter.html"><b>🎛 발표자 화면</b><span>방송실 PC에서 화면을 넘깁니다. 송출 창도 여기서 엽니다.</span></a>
+          <a class="tile" href="display.html"><b>📺 송출 화면</b><span>프로젝터(예배당 화면)에 띄우는 창입니다.</span></a>
+          <a class="tile" href="remote.html"><b>🕹 폰 리모컨</b><span>폰으로 화면을 넘깁니다.</span></a>
+        </div>
+      </div>
+      <div class="flow-down" aria-hidden="true">↓</div>
+      <div class="flow-step">
+        <h2 class="flow-h"><span class="flow-no">3</span> 나누기</h2>
+        <div class="flow-row">
+          <a class="tile" href="live.html"><b>📱 성도 폰 화면</b><span>성도가 로그인 없이 예배 화면을 폰으로 봅니다 (QR).</span></a>
+          <a class="tile" href="print.html"><b>🖨 인쇄</b><span>주보·콘티를 PC나 폰(아이폰·안드로이드)으로 인쇄합니다.</span></a>
+        </div>
+      </div>
     </section>
 
     <section class="card">
@@ -132,7 +154,8 @@ addEventListener("error", function (e) {
 
 <script type="module">
 import { checkFresh } from "./js/fresh.js";
-import { configured, auth, rtdb, ref, onValue, set, remove, onAuthStateChanged,
+import { upcomingSunday } from "./js/deck.js";
+import { configured, auth, rtdb, ref, onValue, get, set, remove, onAuthStateChanged,
   login, logout, checkAdmin, isUnclaimed, claimAdmin, emailKey } from "./js/firebase.js";
 import { watchChurch, saveChurch, getChurch, logoVariants, slideLayers } from "./js/church.js";
 let logoVal = "";
@@ -144,7 +167,15 @@ function paintLogo() {
 import { loadBackend, pairBackend, callGas, rawLink } from "./js/drive.js";
 
 const $ = (id) => document.getElementById(id);
-const show = (id) => ["not-configured", "signed-out", "claim", "not-admin", "admin"].forEach((k) => { $(k).hidden = k !== id; });
+const show = (id) => { ["not-configured", "signed-out", "claim", "not-admin", "admin"].forEach((k) => { $(k).hidden = k !== id; }); $("public-tiles").hidden = id === "admin"; if (id === "admin") weekDone(); };
+/** 이번 주(다가오는 주일)에 주보·예배 준비·콘티를 이미 했으면 ✓ */
+async function weekDone() {
+  const day = upcomingSunday();
+  $("flow-week").textContent = `· 이번 주일 ${+day.slice(5, 7)}월 ${+day.slice(8, 10)}일`;
+  const has = async (p) => { try { return (await get(ref(rtdb, p))).exists(); } catch (e) { return false; } };
+  const done = { bulletin: await has("bulletins/" + day), deck: await has("decks/" + day), conti: await has("contis/" + day) };
+  document.querySelectorAll("[data-done]").forEach((el) => { const ok = !!done[el.dataset.done]; el.classList.toggle("done", ok); el.querySelector(".flow-ok").hidden = !ok; });
+}
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
 watchChurch((c) => { $("church").textContent = `${c.name} 예배 스튜디오`; document.title = `${c.name} · 예배 스튜디오`;
