@@ -18,9 +18,13 @@
 
   <section class="card">
     <h2>① 주보 틀</h2>
-    <p class="muted">드라이브 <b>예배스튜디오/주보틀</b> 폴더에 교회가 지금 쓰는 주보(구글 문서나 워드)를 넣어 두세요.</p>
+    <p class="muted">드라이브 <b>예배스튜디오/주보틀</b> 폴더에 교회가 지금 쓰는 주보를 넣어 두세요. <b>한글(.hwp·.hwpx)</b>, 워드, 구글 문서 모두 됩니다.</p>
     <details class="hwp">
-      <summary><b>한글(hwp) 주보인가요?</b> 한글에서 워드로 바꾸면 모양이 많이 깨집니다. 이렇게 하세요</summary>
+      <summary><b>한글(hwp) 주보인가요?</b> 한글 파일을 그대로 올리세요. 워드로 바꾸지 마세요</summary>
+      <p style="line-height:1.8">한글 파일은 바꾸지 않고 <b>그대로</b> 씁니다. 글꼴·글상자·표·그림이 한글에서 보던 모양 그대로 PDF가 되고, 고친 한글 파일(.hwp)도 함께 저장됩니다.<br>
+      처음 열 때 한글 읽기 도구(약 11MB)를 내려받느라 30초~1분쯤 걸립니다. 그 뒤로는 빠릅니다.<br>
+      매주 바뀌는 자리는 아래 <b>표시 도우미</b>(두 주 치 한글 주보 비교)로 찾거나, 한글 프로그램에서 그 글자를 지우고 <code>{{설교제목}}</code>처럼 직접 적어 저장해 올리면 됩니다.</p>
+      <p class="muted">한글 파일이 글자마다 따로 놓인 글상자로 되어 있으면 도우미가 엉뚱한 곳을 찾을 수 있습니다. 그때는 직접 적는 방법이 가장 확실합니다. 원래 주보 파일을 쓰기 어렵다면 아래 기본 틀을 쓰셔도 됩니다.</p>
       <ol style="line-height:1.8">
         <li><a class="btn" href="docs/bulletin-basic.docx" download="주보틀-기본.docx">⬇ 기본 주보틀 받기</a> (가로 A4 2장, 4쪽 주보. <code>{{ }}</code> 표시가 이미 붙어 있습니다)</li>
         <li>받은 파일을 드라이브 <b>예배스튜디오/주보틀</b> 폴더에 올리고 [↻ 다시 읽기].</li>
@@ -46,6 +50,7 @@
     <details>
       <summary><b>방법 2. 직접 표시하기</b></summary>
       <p style="line-height:1.8">[📄 문서 열기]로 주보를 열고, 매주 바뀌는 글자를 지우고 그 자리에 <code>{{이름}}</code>을 적으세요. 예) <code>{{날짜}}</code> <code>{{호수}}</code> <code>{{설교제목}}</code> <code>{{본문}}</code> <code>{{설교자}}</code> <code>{{대표기도}}</code> <code>{{찬송1}}</code> <code>{{찬송2}}</code> <code>{{성시교독}}</code> <code>{{광고}}</code><br>
+      <b>한글 파일</b>이면 한글 프로그램에서 똑같이 글자를 지우고 <code>{{이름}}</code>을 적은 뒤 저장해서 주보틀 폴더에 올리세요. 글자 모양(크기·색·굵기)은 그 자리 모양을 따릅니다.<br>
       이 이름들은 예배 준비에 넣은 내용으로 <b>저절로 채워집니다</b>. 다른 이름도 마음대로 만들 수 있고, 그런 칸은 지난주 값을 이어 씁니다. 다 하고 [↻ 다시 읽기].</p>
     </details>
   </section>
@@ -60,7 +65,7 @@
   <section class="card" id="result" hidden>
     <h2>✔ 주보가 만들어졌습니다</h2>
     <p class="muted">드라이브 <b>예배스튜디오/주보PDF</b> 폴더에 저장했습니다.</p>
-    <div class="row"><a class="btn primary" id="r-open" target="_blank" rel="noopener">📄 PDF 보기</a><a class="btn" id="r-down">⬇ 내려받기</a><a class="btn" id="r-drive" target="_blank" rel="noopener">📂 드라이브에서 보기</a><a class="btn" id="r-print" href="print.html">🖨 인쇄하러 가기</a></div>
+    <div class="row"><a class="btn primary" id="r-open" target="_blank" rel="noopener">📄 PDF 보기</a><a class="btn" id="r-down">⬇ 내려받기</a><a class="btn" id="r-drive" target="_blank" rel="noopener">📂 드라이브에서 보기</a><a class="btn" id="r-hwp" target="_blank" rel="noopener" hidden>📝 한글 파일</a><a class="btn" id="r-print" href="print.html">🖨 인쇄하러 가기</a></div>
   </section>
   <p class="err" id="err"></p>
 </main>
@@ -73,6 +78,8 @@ import { esc } from "./js/render.js";
 import { loadDeck, upcomingSunday } from "./js/deck.js";
 import { callGas } from "./js/drive.js";
 import { loadBulletin, saveBulletin, previousBulletin, autoValues, isLong, diffParagraphs, parseDate } from "./js/bulletin.js";
+// 한글(hwp) 주보일 때만 한글 읽기 도구를 불러옴
+const hwpLib = () => import("./js/hwp.js");
 
 const $ = (id) => document.getElementById(id);
 // 폰: [📄 PDF 보기]는 새 탭 대신 이 화면 위에 쪽 그림으로 (아이폰에서 빈 화면이 되는 일을 막음)
@@ -89,6 +96,14 @@ requireAdmin($("gate"), async () => {
   $("app").hidden = false;
   $("date").value = new URLSearchParams(location.search).get("date") || upcomingSunday();
   let files = [], tplId = "", fields = [], diffs = [];
+  const isHwpFile = (id) => (files.find((f) => f.id === id) || {}).kind === "hwp";
+  const bytesCache = new Map();
+  /** 드라이브의 한글 파일 바이트 (한 번 받은 것은 기억) */
+  async function hwpBytes(id) {
+    if (!bytesCache.has(id)) { const H = await hwpLib(); bytesCache.set(id, H.fromB64((await callGas("file", { id })).base64)); }
+    return bytesCache.get(id);
+  }
+  let hwpCur = null;   // 표시 도우미: 이번 주 한글 주보 { id, lines, name }
 
   async function loadFiles() {
     err(); $("tpl-info").textContent = "주보틀 폴더 읽는 중…";
@@ -108,8 +123,13 @@ requireAdmin($("gate"), async () => {
     $("tpl-open").hidden = !f; if (f) $("tpl-open").href = f.url;
     $("helper").hidden = $("fill").hidden = true;
     if (!f) { $("tpl-info").textContent = ""; return; }
-    $("tpl-info").textContent = "표시 읽는 중…";
-    try { fields = (await callGas("bulletinFields", { id: tplId })).fields; } catch (e) { fields = []; err(e); }
+    $("tpl-info").textContent = f.kind === "hwp" ? "한글 주보 읽는 중… (처음엔 30초~1분)" : "표시 읽는 중…";
+    try {
+      if (f.kind === "hwp") {
+        const H = await hwpLib(), doc = await H.openHwp(await hwpBytes(tplId));
+        try { fields = await H.hwpFields(doc); } finally { doc.free && doc.free(); }
+      } else fields = (await callGas("bulletinFields", { id: tplId })).fields;
+    } catch (e) { fields = []; err(e); }
     $("tpl-info").innerHTML = fields.length ? `✔ 표시 ${fields.length}개: ${fields.map((n) => `<code>{{${esc(n)}}}</code>`).join(" ")}` : "⚠ 이 문서에는 {{ }} 표시가 없습니다.";
     $("helper").hidden = fields.length > 0;
     if (fields.length) await fillForm();
@@ -139,11 +159,23 @@ requireAdmin($("gate"), async () => {
     err(); $("h-list").innerHTML = `<p class="prog">두 주보를 읽는 중…</p>`;
     if ($("h-prev").value === $("h-cur").value) { $("h-list").innerHTML = ""; return err("지난주와 이번 주에 서로 다른 파일을 골라 주세요."); }
     try {
-      const [a, b] = await Promise.all([callGas("docParagraphs", { id: $("h-prev").value }), callGas("docParagraphs", { id: $("h-cur").value })]);
-      diffs = diffParagraphs(a.paragraphs, b.paragraphs);
-      $("h-list").innerHTML = diffs.length ? `<p>바뀐 곳 <b>${diffs.length}</b>군데를 찾았습니다. 표시할 곳만 체크하고, 이름을 알아보기 쉽게 고쳐 주세요.</p>
+      const hp = isHwpFile($("h-prev").value), hc = isHwpFile($("h-cur").value);
+      if (hp !== hc) throw new Error("지난주와 이번 주를 같은 종류(둘 다 한글, 또는 둘 다 워드·구글 문서)로 골라 주세요.");
+      hwpCur = null;
+      if (hc) {
+        $("h-list").innerHTML = `<p class="prog">두 한글 주보를 읽는 중… (처음엔 30초~1분)</p>`;
+        const H = await hwpLib();
+        const lines = async (id) => { const d = await H.openHwp(await hwpBytes(id)); try { return await H.hwpLines(d); } finally { d.free && d.free(); } };
+        const [la, lb] = [await lines($("h-prev").value), await lines($("h-cur").value)];
+        diffs = H.cleanHwpDiffs(diffParagraphs(la, lb));
+        hwpCur = { id: $("h-cur").value, lines: lb, name: (files.find((f) => f.id === $("h-cur").value) || {}).name };
+      } else {
+        const [a, b] = await Promise.all([callGas("docParagraphs", { id: $("h-prev").value }), callGas("docParagraphs", { id: $("h-cur").value })]);
+        diffs = diffParagraphs(a.paragraphs, b.paragraphs);
+      }
+      $("h-list").innerHTML = diffs.length ? `<p>바뀐 곳 <b>${diffs.length}</b>군데를 찾았습니다. 표시할 곳만 체크하고, 이름을 알아보기 쉽게 고쳐 주세요.${hwpCur ? " 한글 주보는 확실해 보이는 곳만 미리 체크해 두었습니다." : ""}</p>
         <table style="width:100%;border-collapse:collapse;font-size:14px"><tr><th></th><th align="left">지난주</th><th align="left">이번 주 (이 자리를 표시)</th><th align="left">이름</th></tr>
-        ${diffs.map((d, i) => `<tr style="border-top:1px solid var(--line)"><td><input type="checkbox" data-c="${i}" checked></td>
+        ${diffs.map((d, i) => `<tr style="border-top:1px solid var(--line)"><td><input type="checkbox" data-c="${i}" ${d.sure === false ? "" : "checked"}></td>
           <td class="muted">${esc(d.before)}</td><td><b>${esc(d.find)}</b><div class="muted" style="font-size:12px">${esc(d.context.slice(0, 80))}</div></td>
           <td><input type="text" data-n="${i}" value="${esc(d.name)}" style="width:120px"></td></tr>`).join("")}</table>`
         : `<p>바뀐 곳을 찾지 못했습니다. 두 파일이 같은 주보인지 확인해 주세요.</p>`;
@@ -156,7 +188,16 @@ requireAdmin($("gate"), async () => {
     if (!marks.length) return err("표시할 곳을 하나 이상 골라 주세요.");
     err(); $("h-make").disabled = true; $("h-make").textContent = "만드는 중…";
     try {
-      const r = await callGas("markTemplate", { id: $("h-cur").value, marks });
+      let r;
+      if (hwpCur && hwpCur.id === $("h-cur").value) {
+        const H = await hwpLib(), doc = await H.openHwp(await hwpBytes(hwpCur.id));
+        try {
+          const n = H.markHwp(doc, hwpCur.lines, marks);
+          if (!n) throw new Error("표시를 넣지 못했습니다. 한글 프로그램에서 직접 {{이름}}을 적는 방법을 써 주세요.");
+          const out = /\.hwpx$/i.test(hwpCur.name || "") ? doc.exportHwpx() : doc.exportHwp();
+          r = await callGas("saveHwpTemplate", { base64: H.toB64(out), ext: hwpCur.name });
+        } finally { doc.free && doc.free(); }
+      } else r = await callGas("markTemplate", { id: $("h-cur").value, marks });
       await set(ref(rtdb, "private/bulletinTpl"), r.id).catch(() => {});
       // 이번 주 주보의 값은 그 날짜 주보로 기억 → 다음 주에 호수·고정 값을 이어 씀
       const dm = marks.find((m) => m.name === "날짜"), seedDate = dm && parseDate(dm.find);
@@ -176,10 +217,25 @@ requireAdmin($("gate"), async () => {
     const date = $("date").value;
     const values = [...document.querySelectorAll("[data-f]")].map((el) => [el.dataset.f, el.value]);
     try {
-      const r = await callGas("makeBulletin", { id: tplId, date, values });
+      let r, pdfBytes = null;
+      if (isHwpFile(tplId)) {
+        // 한글 주보: 이 화면에서 직접 채우고 쪽마다 그려 PDF로 → 드라이브에 PDF와 한글 파일 저장
+        const H = await hwpLib(), name = (files.find((f) => f.id === tplId) || {}).name;
+        $("prog").textContent = "한글 주보 여는 중…";
+        const doc = await H.openHwp(await hwpBytes(tplId));
+        try {
+          H.fillHwp(doc, values, fields);
+          pdfBytes = await H.hwpToPdf(doc, (i, n) => { $("prog").textContent = `쪽 그리는 중… ${i}/${n}`; });
+          const hwpOut = /\.hwpx$/i.test(name || "") ? doc.exportHwpx() : doc.exportHwp();
+          $("prog").textContent = "드라이브에 저장하는 중…";
+          r = await callGas("saveBulletinFiles", { date, pdf: H.toB64(pdfBytes), hwp: H.toB64(hwpOut), ext: name });
+          r.name = date + " 주보.pdf";
+        } finally { doc.free && doc.free(); }
+      } else r = await callGas("makeBulletin", { id: tplId, date, values });
       await saveBulletin(date, { tplId, values, pdfUrl: r.url });
-      if (r.base64) {
-        const blob = new Blob([Uint8Array.from(atob(r.base64), (c) => c.charCodeAt(0))], { type: "application/pdf" });
+      $("r-hwp").hidden = !r.hwpUrl; if (r.hwpUrl) $("r-hwp").href = r.hwpUrl;
+      if (pdfBytes || r.base64) {
+        const blob = new Blob([pdfBytes || Uint8Array.from(atob(r.base64), (c) => c.charCodeAt(0))], { type: "application/pdf" });
         const url = URL.createObjectURL(blob);
         $("r-open").href = url; $("r-down").href = url; $("r-down").download = downloadName(r.name);
       viewBytes = blob;

@@ -5,6 +5,7 @@
  *          (폴더 안의 하위 폴더까지 모두 찾습니다. 파일 이름은 바꾸지 않아도 됩니다)
  *          예배 스튜디오에 건네 주고, 콘티 PDF를 '콘티PDF' 폴더에 저장합니다.
  *          '주보틀'의 교회 주보 문서를 복사해 {{표시}} 자리를 채운 뒤 PDF로 '주보PDF' 폴더에 저장합니다.
+ *          한글(hwp·hwpx) 주보는 예배 스튜디오 화면이 직접 채워 그리고, 이 스크립트는 파일을 읽고 저장만 합니다.
  *          파일은 공개 링크로 바꾸지 않습니다. (이 스크립트가 교회 계정으로 대신 읽어 줌)
  *
  * 설치 (한 번만, 고칠 곳 없음):
@@ -15,7 +16,7 @@
  *   ※ 비밀값은 예배 스튜디오가 처음 연결할 때 저절로 정해 이 스크립트에 저장합니다.
  *      다시 연결하려면 Apps Script → 프로젝트 설정 → 스크립트 속성에서 STUDIO_SECRET을 지우세요.
  */
-const VERSION = '2026-12-10b';
+const VERSION = '2026-12-10c';
 const ROOT_NAME = '예배스튜디오';
 const LIBRARY = ['찬송가악보', '찬송가PPT', '복음송가악보', '복음송가PPT', '성시교독'];
 const FOLDERS = ['찬송가악보', '찬송가PPT', '복음송가악보', '복음송가PPT', '성시교독', '주보틀', '주보PDF', '콘티PDF'];
@@ -39,7 +40,8 @@ function doPost(e) {
     }
     if (!saved || req.secret !== saved) return json_({ ok: false, error: '인증 실패: 예배 스튜디오 홈에서 [드라이브 연결]을 다시 해 주세요.' });
     const handlers = { health: health_, setup: setup_, list: list_, file: file_, saveConti: saveConti_,
-      bulletinFiles: bulletinFiles_, bulletinFields: bulletinFields_, docParagraphs: docParagraphs_, markTemplate: markTemplate_, makeBulletin: makeBulletin_, pdf: pdf_ };
+      bulletinFiles: bulletinFiles_, bulletinFields: bulletinFields_, docParagraphs: docParagraphs_, markTemplate: markTemplate_, makeBulletin: makeBulletin_, pdf: pdf_,
+      saveHwpTemplate: saveHwpTemplate_, saveBulletinFiles: saveBulletinFiles_ };
     const h = handlers[req.action];
     if (!h) return json_({ ok: false, error: '알 수 없는 요청: ' + req.action });
     return json_(h(req));
@@ -265,6 +267,7 @@ function convertCopy_(f, mime, name, folder) {
 /* ---------- 주보 ---------- */
 const DOC_MIME = 'application/vnd.google-apps.document';
 function isDocLike_(m) { return m === DOC_MIME || /wordprocessingml|msword|opendocument\.text/.test(m); }
+function isHwp_(f) { return /\.hwpx?$/i.test(f.getName()) || /hwp|haansoft|hancom/i.test(f.getMimeType()); }
 
 function bulletinFolder_(create) {
   const root = root_();
@@ -302,7 +305,8 @@ function bulletinFiles_() {
   const it = folder.getFiles();
   while (it.hasNext()) {
     const f = it.next();
-    if (isDocLike_(f.getMimeType())) out.push({ id: f.getId(), name: f.getName(), mime: f.getMimeType(), updated: f.getLastUpdated().getTime(), url: f.getUrl() });
+    const hwp = isHwp_(f);
+    if (hwp || isDocLike_(f.getMimeType())) out.push({ id: f.getId(), name: f.getName(), mime: f.getMimeType(), kind: hwp ? 'hwp' : 'doc', updated: f.getLastUpdated().getTime(), url: f.getUrl() });
   }
   out.sort(function (a, b) { return b.updated - a.updated; });
   return { ok: true, files: out };
@@ -380,6 +384,30 @@ function makeBulletin_(req) {
     const bytes = pdf.getBytes();
     return { ok: true, name: name, url: file.getUrl(), id: file.getId(), warn: warn, base64: bytes.length < 20 * 1024 * 1024 ? Utilities.base64Encode(bytes) : '' };
   } finally { copy.setTrashed(true); }
+}
+
+/* ---------- 한글(hwp·hwpx) 주보: 채우기·그리기는 화면(브라우저)이 하고, 여기서는 저장만 ---------- */
+function hwpExt_(name) { return /\.hwpx$/i.test(name || '') ? '.hwpx' : '.hwp'; }
+/** 표시 도우미가 만든 한글 틀을 '주보틀/주보틀 (표시됨) 날짜.hwp'로 저장 */
+function saveHwpTemplate_(req) {
+  const folder = bulletinFolder_(true);
+  const name = '주보틀 (표시됨) ' + Utilities.formatDate(new Date(), 'Asia/Seoul', 'yyyy-MM-dd HHmm') + hwpExt_(req.ext);
+  const file = folder.createFile(Utilities.newBlob(Utilities.base64Decode(req.base64), 'application/octet-stream', name));
+  return { ok: true, id: file.getId(), name: name, url: file.getUrl() };
+}
+/** 화면이 만든 주보 PDF(+한글 파일)를 '주보PDF/YYYY-MM-DD 주보.pdf'(.hwp)로 저장 (같은 이름이면 새 것으로) */
+function saveBulletinFiles_(req) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(req.date || '')) throw new Error('날짜 형식이 잘못되었습니다');
+  const root = root_(); if (!root) throw new Error('예배스튜디오 폴더가 없습니다');
+  const out = sub_(root, '주보PDF', true);
+  const put = function (name, b64, mime) {
+    const old = out.getFilesByName(name); while (old.hasNext()) old.next().setTrashed(true);
+    return out.createFile(Utilities.newBlob(Utilities.base64Decode(b64), mime, name));
+  };
+  const pdf = put(req.date + ' 주보.pdf', req.pdf, MimeType.PDF);
+  let hwpUrl = '';
+  if (req.hwp) hwpUrl = put(req.date + ' 주보' + hwpExt_(req.ext), req.hwp, 'application/octet-stream').getUrl();
+  return { ok: true, name: pdf.getName(), url: pdf.getUrl(), id: pdf.getId(), hwpUrl: hwpUrl };
 }
 
 /** 콘티 PDF를 '콘티PDF/YYYY-MM-DD 콘티.pdf'로 저장 (같은 이름이면 새 내용으로 바꿈) */

@@ -24,6 +24,13 @@ export async function previousBulletin(date) {
 export const isLong = (name) => /광고|소식|기도제목|순서|안내|요약|말씀요약|본문내용|주간/.test(name);
 
 const dateText = (date) => { const [y, m, d] = date.split("-"); return `${y}. ${m}. ${d}`; };
+/** 지난주 날짜 글("2026.11.29." · "2026년 11월 29일")과 같은 모양으로 새 날짜를 씀 (못 알아보면 "") */
+function sameStyleDate(prevText, date) {
+  const m = String(prevText || "").match(/(\d{4})(\s*[.\-/년]\s*)(\d{1,2})(\s*[.\-/월]\s*)(\d{1,2})/);
+  if (!m) return "";
+  const [y, mo, d] = date.split("-"), pad = (v, like) => like.length === 2 && like[0] === "0" ? v : String(+v);   // 지난주가 "06"처럼 0을 붙였을 때만 0을 붙임
+  return String(prevText).replace(m[0], y + m[2] + pad(mo, m[3]) + m[4] + pad(d, m[5]));
+}
 const norm = (s) => String(s || "").replace(/\s+/g, "");
 
 /**
@@ -44,13 +51,13 @@ export function autoValues(fields, { date, items = [], prev = null }) {
   for (const f of fields) {
     const n = norm(f);
     let v;
-    if (/^(날짜|주일|예배일|일자)$/.test(n)) v = dateText(date);
+    if (/^(날짜|주일|예배일|일자)$/.test(n)) v = sameStyleDate(prevMap.get(f), date) || dateText(date);
     else if (/^(년|연도)$/.test(n)) v = date.slice(0, 4);
     else if (/^월$/.test(n)) v = String(+date.slice(5, 7));
     else if (/^일$/.test(n)) v = String(+date.slice(8, 10));
     else if (/설교제목|^제목$|^말씀$|^설교$/.test(n)) v = sermon && sermon.title;
     else if (/설교자|^목사$|^강사$/.test(n)) v = sermon && sermon.subtitle;
-    else if (/^(본문|성경|성경본문|봉독)$/.test(n)) v = passage && (passage.title || "");
+    else if (/^(본문|성경|성경본문|봉독|성경봉독)$/.test(n)) v = passage && (passage.title || "");
     else if (/대표기도|^기도$|기도자/.test(n)) v = prayer && prayer.subtitle;
     else if (/^찬송(\d*)$/.test(n)) { const k = +(n.match(/^찬송(\d*)$/)[1] || 1); v = hymns[k - 1] ? `${hymns[k - 1].no}장` : undefined; }
     else if (/^(찬양|복음송)(\d*)$/.test(n)) { const k = +(n.match(/(\d*)$/)[1] || 1); v = gospels[k - 1] && gospels[k - 1].title; }
@@ -79,18 +86,36 @@ export function autoValues(fields, { date, items = [], prev = null }) {
 /* ---------- 표시 도우미: 지난주·이번 주 주보를 비교해 바뀐 곳 찾기 ---------- */
 /** 문단 목록 두 개 → 같은 자리 문단 중 글자가 다른 곳 [{p(이번 주 문단 번호), find(이번 주 바뀐 글자), before, context, name}] */
 export function diffParagraphs(prevPs, curPs) {
-  // 문단 짝짓기: 가장 긴 공통 부분열(LCS)로 같은 문단을 맞추고, 사이에 끼인 문단끼리 순서대로 짝지음
-  const n = prevPs.length, m = curPs.length;
+  // 문단 짝짓기: 가장 긴 공통 부분열(LCS)로 같은 문단을 맞추고, 사이에 끼인 문단끼리 짝지음
+  // 빈 줄·한 글자·쉼표 같은 문단은 어디에나 있어 짝을 흐리므로 LCS 기준에서 뺌
+  const real = (t) => String(t || "").replace(/[\s·.,:;\-–~()\[\]'"‘’“”]/g, "").length >= 2 || /\d/.test(t);
+  const IA = prevPs.map((t, k) => k).filter((k) => real(prevPs[k])), IB = curPs.map((t, k) => k).filter((k) => real(curPs[k]));
+  const n = IA.length, m = IB.length;
   const L = Array.from({ length: n + 1 }, () => new Uint16Array(m + 1));
   for (let i = n - 1; i >= 0; i--) for (let j = m - 1; j >= 0; j--)
-    L[i][j] = prevPs[i] === curPs[j] ? L[i + 1][j + 1] + 1 : Math.max(L[i + 1][j], L[i][j + 1]);
-  const pairs = []; let i = 0, j = 0, gi = [], gj = [];
-  const flush = () => { for (let k = 0; k < Math.min(gi.length, gj.length); k++) pairs.push([gi[k], gj[k]]); gi = []; gj = []; };
+    L[i][j] = prevPs[IA[i]] === curPs[IB[j]] ? L[i + 1][j + 1] + 1 : Math.max(L[i + 1][j], L[i][j + 1]);
+  const gaps = []; let i = 0, j = 0, gi = [], gj = [];
+  const flush = () => { if (gi.length || gj.length) gaps.push([gi, gj]); gi = []; gj = []; };
   while (i < n && j < m) {
-    if (prevPs[i] === curPs[j]) { flush(); i++; j++; }
-    else if (L[i + 1][j] >= L[i][j + 1]) gi.push(i++); else gj.push(j++);
+    if (prevPs[IA[i]] === curPs[IB[j]]) { flush(); i++; j++; }
+    else if (L[i + 1][j] >= L[i][j + 1]) gi.push(IA[i++]); else gj.push(IB[j++]);
   }
-  while (i < n) gi.push(i++); while (j < m) gj.push(j++); flush();
+  while (i < n) gi.push(IA[i++]); while (j < m) gj.push(IB[j++]); flush();
+  // 짝 없는 문단끼리: 먼저 닮은 것끼리(숫자만 바뀐 줄 등) 문서 전체에서 짝짓고, 남은 것은 같은 틈 안에서 순서대로
+  //  (한글 파일은 글상자 순서가 주마다 달라서, 순서만으로는 엉뚱한 짝이 생기거나 짝을 놓침)
+  const used = new Set(), got = new Map();
+  const allI = gaps.flatMap((g) => g[0]), allJ = gaps.flatMap((g) => g[1]);
+  if (allI.length && allJ.length && allI.length * allJ.length <= 600000) {
+    const cand = [];
+    for (const x of allI) for (const y of allJ) { const sc = prevPs[x] === curPs[y] ? 2 : likeness(gramsOf(prevPs[x]), gramsOf(curPs[y])); if (sc >= 0.6) cand.push([sc - Math.abs(x / prevPs.length - y / curPs.length) * 0.2, x, y]); }
+    cand.sort((p, q) => q[0] - p[0]);
+    for (const [, x, y] of cand) if (!used.has(x) && !got.has(y)) { used.add(x); got.set(y, x); }
+  }
+  for (const [g1, g2] of gaps) {
+    const restI = g1.filter((x) => !used.has(x)), restJ = g2.filter((y) => !got.has(y));
+    for (let k = 0; k < Math.min(restI.length, restJ.length); k++) got.set(restJ[k], restI[k]);
+  }
+  const pairs = [...got.entries()].sort((p, q) => p[0] - q[0]).map(([y, x]) => [x, y]);
 
   const out = [];
   const shortLabel = (t) => { t = String(t || "").trim(); return t && t.length <= 12 && !/\d{3,}/.test(t) && /[가-힣a-zA-Z]/.test(t) ? t : ""; };
@@ -114,10 +139,17 @@ export function diffParagraphs(prevPs, curPs) {
     for (const span of spans) {
       if (/^\{\{.*\}\}$/.test(span.find)) continue;
       const whole = lineWhole || span.find.length >= y.trim().length * 0.6;
-      const lead = shortLabel(y.slice(0, span.at).replace(/[\s:：·|\-]+$/, "").split(/[\s·|(]+/).pop());
+      // 앞 글자: 띄어 쓴 이름표("설   교", "대 표 기 도")는 붙여서 하나로
+      const pre = y.slice(0, span.at).replace(/[\s:：·|\-]+$/, ""), spaced = pre.match(/(?:^|[^가-힣])((?:[가-힣][ \t]+)+[가-힣])$/);
+      // 문장 한가운데 낱말("…그 사랑, 말씀 앞에서")은 이름표가 아님: 앞 글이 짧을 때만
+      const lead = pre.replace(/[\s·.]/g, "").length > 10 && !spaced ? "" : shortLabel(spaced ? spaced[1].replace(/\s+/g, "") : pre.split(/[\s·|(]+/).pop());
       // 바로 앞 문단도 바뀐 줄이면 같은 이름을 이어 씀 (광고 여러 줄)
       const last = out[out.length - 1];
-      const name = !prevLabel && !lead && last && last.p === k ? last.name : guessName(whole ? "" : lead, span.find, prevLabel, out.length + 1);
+      // 숫자 바로 뒤 문단이 '호'이면 호수 (한글 글상자: "제" "45" "권" "48" "호")
+      let k2 = b + 1; while (k2 < curPs.length && !curPs[k2].trim()) k2++;
+      const nextLabel = k2 < curPs.length ? curPs[k2].trim() : "";
+      const name = /^\d+$/.test(span.find) && /^호(\s|$)/.test(nextLabel) ? "호수"
+        : !prevLabel && !lead && last && last.p === k ? last.name : guessName(whole ? "" : lead, span.find, prevLabel, out.length + 1);
       out.push({ p: b, find: span.find, before: span.before, context: y, name });
     }
   }
@@ -127,17 +159,36 @@ export function diffParagraphs(prevPs, curPs) {
   return out;
 }
 
+/** 글줄의 뼈대(띄어쓰기 빼고 숫자는 0으로)와 두 글자 묶음들 (닮은 정도를 잴 때) */
+const gramCache = new Map();
+function gramsOf(t) {
+  let g = gramCache.get(t); if (g) return g;
+  const sk = String(t || "").replace(/\s+/g, "").replace(/\d+/g, "0"), set = new Set();
+  for (let i = 0; i < sk.length - 1; i++) set.add(sk.slice(i, i + 2));
+  if (sk.length === 1) set.add(sk);
+  g = { sk, set }; if (gramCache.size > 20000) gramCache.clear(); gramCache.set(t, g); return g;
+}
+/** 두 글줄이 얼마나 닮았나 (0~1). 숫자만 다르면 1 */
+function likeness(A, B) {
+  if (!A.sk || !B.sk) return 0;
+  if (A.sk === B.sk) return 1;
+  let n = 0; for (const g of A.set) if (B.set.has(g)) n++;
+  return (2 * n) / (A.set.size + B.set.size);
+}
+
 /** 두 글줄에서 바뀐 토막들 (띄어쓰기 단위로 비교, 날짜는 통째로) */
 function changedSpans(x, y) {
   const tok = (t) => { const r = []; const re = /\S+/g; let m; while ((m = re.exec(t))) r.push({ w: m[0], at: m.index }); return r; };
   const A = tok(x), B = tok(y), n = A.length, m = B.length;
+  // 점선(·····)은 점 개수가 달라도 같은 것으로 (제목 길이에 따라 점 개수만 바뀜)
+  const same = (a, b) => a === b || (/^[·.…]{2,}$/.test(a) && /^[·.…]{2,}$/.test(b));
   const L = Array.from({ length: n + 1 }, () => new Uint16Array(m + 1));
-  for (let i = n - 1; i >= 0; i--) for (let j = m - 1; j >= 0; j--) L[i][j] = A[i].w === B[j].w ? L[i + 1][j + 1] + 1 : Math.max(L[i + 1][j], L[i][j + 1]);
+  for (let i = n - 1; i >= 0; i--) for (let j = m - 1; j >= 0; j--) L[i][j] = same(A[i].w, B[j].w) ? L[i + 1][j + 1] + 1 : Math.max(L[i + 1][j], L[i][j + 1]);
   const spans = []; let i = 0, j = 0, cur = null;
   const close = () => { if (cur && cur.bj.length) { const s = B[cur.bj[0]].at, e = B[cur.bj.at(-1)].at + B[cur.bj.at(-1)].w.length;
       spans.push({ at: s, end: e, find: y.slice(s, e), before: cur.ai.length ? x.slice(A[cur.ai[0]].at, A[cur.ai.at(-1)].at + A[cur.ai.at(-1)].w.length) : "" }); } cur = null; };
   while (i < n || j < m) {
-    if (i < n && j < m && A[i].w === B[j].w) { close(); i++; j++; continue; }
+    if (i < n && j < m && same(A[i].w, B[j].w)) { close(); i++; j++; continue; }
     cur = cur || { ai: [], bj: [] };
     if (j < m && (i >= n || L[i][j + 1] >= L[i + 1][j])) cur.bj.push(j++); else cur.ai.push(i++);
   }
