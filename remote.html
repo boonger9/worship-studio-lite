@@ -7,7 +7,7 @@
 addEventListener("error", function (e) {
   if (!/export|import|binding|module/i.test(String((e && e.message) || ""))) return;
   try { var t = +sessionStorage.getItem("wsl:heal") || 0; if (Date.now() - t < 60000) return; sessionStorage.setItem("wsl:heal", Date.now()); } catch (x) { return; }
-  var u = [location.href, "js/bulletin.js","js/church.js","js/conti.js","js/dateinput.js","js/deck.js","js/drive.js","js/firebase.js","js/fonts.js","js/fresh.js","js/hwp.js","js/live.js","js/media.js","js/pptx.js","js/printkit.js","js/render.js","js/version.js","js/viewers.js","firebase-config.js","css/studio.css"];
+  var u = [location.href, "js/bulletin.js","js/church.js","js/conti.js","js/dateinput.js","js/deck.js","js/drive.js","js/firebase.js","js/fonts.js","js/fresh.js","js/hwp.js","js/live.js","js/media.js","js/player.js","js/pptx.js","js/printkit.js","js/render.js","js/version.js","js/viewers.js","firebase-config.js","css/studio.css"];
   try { performance.getEntriesByType("resource").forEach(function (r) { if (r.name.indexOf(location.origin) === 0 && /\.(m?js|css)(\?|$)/.test(r.name)) u.push(r.name); }); } catch (x) {}
   Promise.all(u.map(function (x) { return fetch(new URL(x, location.href).href, { cache: "reload" }).catch(function () {}); })).then(function () { location.reload(); });
 }, true);
@@ -37,6 +37,12 @@ addEventListener("error", function (e) {
     <summary>순서 바로가기</summary>
     <div class="rm-secs" id="secs"></div>
   </details>
+  <details id="all-box">
+    <summary>▦ 전체 보기 <span class="muted" id="all-n"></span></summary>
+    <p class="cap" style="margin:6px 0">장을 톡 누르면 바로 송출됩니다. 순서 옮기기는 PC 발표자 화면에서 합니다.</p>
+    <div class="rm-all" id="all"></div>
+  </details>
+  <section id="md-root"></section>
   <div class="rm-modes">
     <button class="btn" id="m-black">검은 화면</button>
     <button class="btn" id="m-logo">교회 로고</button>
@@ -54,6 +60,7 @@ import { watchChurch } from "./js/church.js";
 import { watchDeck, expandItems, sectionsOf } from "./js/deck.js";
 import { createLive, clamp, keepAwake, watchDisplayPresence } from "./js/live.js";
 import { mountViewerButton } from "./js/viewers.js";
+import { createMediaCtl, mountMediaUI } from "./js/player.js";
 
 const $ = (id) => document.getElementById(id);
 const buzz = () => { try { navigator.vibrate && navigator.vibrate(15); } catch (e) {} };
@@ -65,11 +72,43 @@ requireAdmin($("gate"), () => {
   const drawCur = mountStage($("cur")), drawNext = mountStage($("next"));
   watchChurch(() => { drawCur.redraw(); drawNext.redraw(); });
   let slides = [], deckId = null, unwatch = null;
+  const mctl = createMediaCtl("remote");
+  mountMediaUI($("md-root"), mctl, { full: false });
+  mctl.on(() => render());
+
+  /* ▦ 전체 보기: 펼쳤을 때만 작은 그림을 그림 (폰 데이터·배터리 아끼기) */
+  const allDraws = new Map();
+  const seen = new IntersectionObserver((ents) => ents.forEach((e) => {
+    if (!e.isIntersecting) return;
+    const el = e.target; seen.unobserve(el);
+    const d = mountStage(el.querySelector(".th-stage")); d(slides[+el.dataset.i]); allDraws.set(el, d);
+  }), { rootMargin: "200px" });
+  function paintAll() {
+    seen.disconnect(); allDraws.clear();
+    $("all-n").textContent = slides.length ? `${slides.length}장` : "";
+    if (!$("all-box").open) { $("all").innerHTML = ""; return; }
+    let last = null;
+    $("all").innerHTML = slides.map((s, i) => {
+      const hd = s.section && s.section !== last ? `<div class="rm-all-hd">${esc(s.section)}</div>` : ""; last = s.section || last;
+      return `${hd}<button class="th" data-i="${i}" aria-label="${esc(slideLabel(s))}"><div class="th-stage"></div><span class="th-no">${i + 1}</span>${s.of > 1 ? `<span class="th-pg">${s.k + 1}/${s.of}</span>` : ""}</button>`;
+    }).join("");
+    document.querySelectorAll("#all .th").forEach((el) => seen.observe(el));
+    markAll();
+  }
+  function markAll() {
+    const s = live.state, i = s.mode === "slide" ? s.index || 0 : -1;
+    document.querySelectorAll("#all .th").forEach((b) => b.classList.toggle("cur", +b.dataset.i === i));
+  }
+  $("all-box").addEventListener("toggle", () => { paintAll(); const c = document.querySelector("#all .th.cur"); if (c) c.scrollIntoView({ block: "nearest" }); });
+  $("all").onclick = (e) => { const b = e.target.closest(".th"); if (b) go({ index: +b.dataset.i, mode: "slide" }); };
+  watchChurch(() => allDraws.forEach((d) => d.redraw()));
 
   function render() {
     const s = live.state;
+    if (typeof markAll === "function") markAll();
+    const scr = mctl.screenNow();
     const i = clamp(s.index || 0, 0, Math.max(0, slides.length - 1));
-    drawCur(s.mode === "black" ? { type: "black" } : s.mode === "logo" ? { type: "logo" } : slides[i]);
+    drawCur(scr ? { type: "video", vid: scr.vid, title: scr.title || "유튜브" } : s.mode === "black" ? { type: "black" } : s.mode === "logo" ? { type: "logo" } : slides[i]);
     drawNext(slides[i + 1] || { type: "black" });
     $("now").innerHTML = slides.length
       ? `${esc(s.mode === "slide" ? slideLabel(slides[i]) : s.mode === "black" ? "검은 화면 송출 중" : "교회 로고 송출 중")}<small>${i + 1} / ${slides.length} · ${esc(deckId || "")}${s.mode === "slide" && slides[i] && slides[i].type === "video" ? " · 영상은 큰 화면에서 저절로 재생되고, 다음 ▶을 누르면 멈춥니다" : ""}</small>`
@@ -88,12 +127,12 @@ requireAdmin($("gate"), () => {
     unwatch = watchDeck(id, (deck) => {
       slides = deck ? expandItems(deck.items, id) : [];
       $("secs").innerHTML = sectionsOf(slides).map((s) => `<button data-i="${s.index}">${esc(s.label)}</button>`).join("");
-      render();
+      render(); paintAll();
     });
   }
 
-  async function go(patch) { buzz(); try { await live.update(patch); } catch (e) { alert(e.message); } }
-  const step = (d) => go({ index: clamp((live.state.index || 0) + d, 0, Math.max(0, slides.length - 1)), mode: "slide" });
+  async function go(patch) { buzz(); mctl.slideMoved(); try { await live.update(patch); } catch (e) { alert(e.message); } }
+  const step = (d) => go({ index: clamp((live.state.index || 0) + (mctl.screenNow() ? 0 : d), 0, Math.max(0, slides.length - 1)), mode: "slide" });
   const toggle = (m) => go({ mode: live.state.mode === m ? "slide" : m });
 
   $("prev").onclick = () => step(-1);

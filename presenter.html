@@ -7,7 +7,7 @@
 addEventListener("error", function (e) {
   if (!/export|import|binding|module/i.test(String((e && e.message) || ""))) return;
   try { var t = +sessionStorage.getItem("wsl:heal") || 0; if (Date.now() - t < 60000) return; sessionStorage.setItem("wsl:heal", Date.now()); } catch (x) { return; }
-  var u = [location.href, "js/bulletin.js","js/church.js","js/conti.js","js/dateinput.js","js/deck.js","js/drive.js","js/firebase.js","js/fonts.js","js/fresh.js","js/hwp.js","js/live.js","js/media.js","js/pptx.js","js/printkit.js","js/render.js","js/version.js","js/viewers.js","firebase-config.js","css/studio.css"];
+  var u = [location.href, "js/bulletin.js","js/church.js","js/conti.js","js/dateinput.js","js/deck.js","js/drive.js","js/firebase.js","js/fonts.js","js/fresh.js","js/hwp.js","js/live.js","js/media.js","js/player.js","js/pptx.js","js/printkit.js","js/render.js","js/version.js","js/viewers.js","firebase-config.js","css/studio.css"];
   try { performance.getEntriesByType("resource").forEach(function (r) { if (r.name.indexOf(location.origin) === 0 && /\.(m?js|css)(\?|$)/.test(r.name)) u.push(r.name); }); } catch (x) {}
   Promise.all(u.map(function (x) { return fetch(new URL(x, location.href).href, { cache: "reload" }).catch(function () {}); })).then(function () { location.reload(); });
 }, true);
@@ -63,28 +63,7 @@ addEventListener("error", function (e) {
       </section>
     </div>
     <div class="pr-right"><div class="cap">다음</div><div class="pr-next" id="next"></div>
-      <section class="pr-yt" id="yt">
-        <div class="cap">▶ 유튜브 바로 송출</div>
-        <div class="row"><input type="url" id="yt-url" placeholder="유튜브 주소 붙여 넣기 (유튜브 [공유] → [복사])" inputmode="url"></div>
-        <div class="pr-yt-prev" id="yt-prev"><span class="muted">주소를 넣으면 여기에 미리 보기가 나옵니다.</span></div>
-        <div class="pr-yt-btns">
-          <button class="btn primary" id="yt-go" disabled>📺 큰 화면으로 송출</button>
-          <button class="btn" id="yt-toggle" disabled>⏯ 멈춤/재생</button>
-          <button class="btn" id="yt-restart" disabled>⏮ 처음부터</button>
-          <button class="btn" id="yt-unmute" hidden>🔊 소리 켜기</button>
-          <button class="btn" id="yt-stop" disabled>■ 끝내고 슬라이드로</button>
-        </div>
-        <div class="ybar" id="ybar-panel">
-          <button class="btn sm" data-yb="back" title="10초 뒤로">⏪ 10초</button>
-          <input type="range" class="yb-seek" data-yb="seek" min="0" max="1000" value="0" step="1" title="끌어서 원하는 곳으로">
-          <button class="btn sm" data-yb="fwd" title="10초 앞으로">10초 ⏩</button>
-          <span class="yb-time" data-yb="time">0:00 / 0:00</span>
-          <button class="btn sm" data-yb="mute" title="소리 끄기/켜기">🔊</button>
-          <input type="range" class="yb-vol" data-yb="vol" min="0" max="100" value="100" title="소리 크기">
-        </div>
-        <p class="cap" id="yt-stat"></p>
-        <div class="pr-yt-recent" id="yt-recent"></div>
-      </section>
+      <section id="md-root"></section>
       <p class="cap" style="margin-top:10px;line-height:1.7">→ · 스페이스 · PageDown: 다음 · ← · PageUp: 이전<br>B: 검은 화면 · L: 로고 · 무선 클리커도 그대로 됩니다.</p></div>
   </div>
   <div class="pr-pad">
@@ -111,9 +90,10 @@ import { onDatePick } from "./js/dateinput.js";
 import { requireAdmin } from "./js/firebase.js";
 import { mountStage, slideLabel, preloadSlides, esc } from "./js/render.js";
 import { watchChurch, SLIDE_THEMES, slideLayers, saveSlideColor, getChurch } from "./js/church.js";
-import { watchDeck, expandItems, upcomingSunday, validDeckId, cleanDeck, parseYouTube, ytThumb, uiType, seqOf, itemsFromSeq, restoreBase } from "./js/deck.js";
+import { watchDeck, expandItems, upcomingSunday, validDeckId, cleanDeck, uiType, seqOf, itemsFromSeq, restoreBase } from "./js/deck.js";
 import { createLive, clamp, keepAwake, watchDisplayPresence } from "./js/live.js";
 import { mountViewerButton } from "./js/viewers.js";
+import { createMediaCtl, mountMediaUI } from "./js/player.js";
 import { localFileToImages } from "./js/drive.js";
 import { uploadMedia, pptKey } from "./js/media.js";
 
@@ -143,14 +123,17 @@ requireAdmin($("gate"), () => {
   paintBg(getChurch());
 
   let slides = [], items = [], base = null, deckTitle = "", deckId = null, unwatch = null;
-  let ytLive = null;   // 지금 큰 화면에 나가는 유튜브 { id, start, title }
+  // 유튜브 · 음악 (예배 전 찬양 · 예배 중 영상 · 기도회 음악): 목록은 저장되어 다음 주에도 남음
+  const mctl = createMediaCtl("presenter");
+  let ytLive = null;   // 지금 '큰 화면'으로 나가는 유튜브 { vid, title }
 
   function render() {
     const s = live.state;
     const i = clamp(s.index || 0, 0, Math.max(0, slides.length - 1));
-    drawCur(ytLive ? { type: "video", vid: ytLive.id, title: ytLive.title || "유튜브" } : s.mode === "black" ? { type: "black" } : s.mode === "logo" ? { type: "logo" } : slides[i]);
+    ytLive = mctl.screenNow();
+    drawCur(ytLive ? { type: "video", vid: ytLive.vid, title: ytLive.title || "유튜브" } : s.mode === "black" ? { type: "black" } : s.mode === "logo" ? { type: "logo" } : slides[i]);
     drawNext(slides[i + 1] || { type: "black" });
-    $("now").textContent = ytLive ? "▶ 유튜브 송출 중 · [■ 끝내고 슬라이드로] 또는 [다음 ▶]을 누르면 슬라이드로 돌아갑니다"
+    $("now").textContent = ytLive ? "📺 유튜브를 큰 화면에 송출 중 · [■ 끄기] 또는 [다음 ▶]을 누르면 슬라이드로 돌아갑니다"
       : !slides.length ? "이 날짜에 준비된 예배가 없습니다. [📝 고치기]에서 만들거나 왼쪽 [＋ PPT]로 시작하세요."
       : s.mode === "black" ? "검은 화면 송출 중" : s.mode === "logo" ? "교회 로고 송출 중" : `${i + 1} / ${slides.length} · ${slideLabel(slides[i])}`;
     $("m-black").classList.toggle("on", s.mode === "black");
@@ -420,46 +403,8 @@ requireAdmin($("gate"), () => {
   let vHeard = 0;
   const VSTAT = { loading: "⏳ 영상 불러오는 중…", playing: "▶ 큰 화면에서 재생 중", paused: "⏸ 멈춤", ended: "■ 영상이 끝났습니다 (큰 화면은 검게)",
     muted: "🔇 소리 없이 재생 중: 송출 창(프로젝터 화면)을 마우스로 한 번 클릭하면 소리가 납니다", none: "" };
-  const RECENT = "wsl:yt-recent";
-  const recent = () => { try { return JSON.parse(localStorage.getItem(RECENT) || "[]"); } catch (e) { return []; } };
-  function paintRecent() {
-    $("yt-recent").innerHTML = recent().map((r, k) => `<button class="btn sm" data-r="${k}" title="${esc(r.url)}">${esc(r.title || r.url).slice(0, 26)}</button>`).join("");
-  }
-  let ytPick = null;
-  async function pickUrl(url) {
-    const y = parseYouTube(url); ytPick = y ? { ...y, url, title: "" } : null;
-    $("yt-go").disabled = !y;
-    $("yt-prev").innerHTML = y ? `<img src="${ytThumb(y.id)}" alt="" referrerpolicy="no-referrer"><div><b id="yt-title">영상</b>${y.start ? `<br><span class="cap">${Math.floor(y.start / 60)}분 ${y.start % 60}초부터</span>` : ""}</div>`
-      : url.trim() ? `<span class="bad">유튜브 주소가 아닙니다. 유튜브에서 [공유] → [복사]한 주소를 넣어 주세요.</span>` : `<span class="muted">주소를 넣으면 여기에 미리 보기가 나옵니다.</span>`;
-    if (!y) return;
-    const known = recent().find((r) => r.url === url);
-    if (known && known.title) { ytPick.title = known.title; $("yt-title").textContent = known.title; return; }
-    try { const r = await fetch("https://www.youtube.com/oembed?format=json&url=" + encodeURIComponent("https://www.youtube.com/watch?v=" + y.id));
-      if (r.ok && ytPick && ytPick.id === y.id) { const j = await r.json(); ytPick.title = String(j.title || ""); const t = $("yt-title"); if (t) t.textContent = ytPick.title || "영상"; } } catch (e) {}
-  }
-  $("yt-url").addEventListener("input", () => pickUrl($("yt-url").value));
-  $("yt-recent").onclick = (e) => { const b = e.target.closest("[data-r]"); if (!b) return; const r = recent()[+b.dataset.r]; $("yt-url").value = r.url; pickUrl(r.url); };
-  function ytButtons() {
-    ["yt-toggle", "yt-restart", "yt-stop"].forEach((id) => $(id).disabled = !ytLive);
-    $("yt").classList.toggle("on", !!ytLive);
-  }
-  $("yt-go").onclick = () => {
-    if (!ytPick) return;
-    if (!vbc) { alert("이 브라우저에서는 유튜브 송출을 할 수 없습니다. 크롬이나 엣지를 써 주세요."); return; }
-    ytLive = { id: ytPick.id, start: ytPick.start, title: ytPick.title };
-    vbc.postMessage({ panel: { vid: ytLive.id, start: ytLive.start, title: ytLive.title } });
-    const list2 = [{ url: ytPick.url, title: ytPick.title }, ...recent().filter((r) => r.url !== ytPick.url)].slice(0, 6);
-    try { localStorage.setItem(RECENT, JSON.stringify(list2)); } catch (e) {} paintRecent();
-    $("yt-stat").textContent = VSTAT.loading;
-    const t = Date.now(); setTimeout(() => { if (vHeard < t && ytLive) $("yt-stat").textContent = "⚠ 송출 창이 대답하지 않습니다. 이 PC에서 [📺 송출 창 열기]로 연 송출 창에서만 유튜브가 나갑니다."; }, 2500);
-    ytButtons(); render();
-  };
-  function stopPanel() { if (!ytLive) return; ytLive = null; if (vbc) vbc.postMessage({ panel: null }); $("yt-stat").textContent = ""; $("yt-unmute").hidden = true; ytButtons(); render(); }
-  $("yt-stop").onclick = stopPanel;
-  $("yt-toggle").onclick = () => vbc && vbc.postMessage({ cmd: "toggle" });
-  $("yt-restart").onclick = () => vbc && vbc.postMessage({ cmd: "restart" });
-  $("yt-unmute").onclick = () => vbc && vbc.postMessage({ cmd: "unmute" });
-  paintRecent();
+  mountMediaUI($("md-root"), mctl, { full: true, mirror: true });
+  mctl.on(() => render());
 
   function askVideo() {
     if (!vbc) { $("vstat").textContent = "이 브라우저에서는 영상 조절을 할 수 없습니다."; return; }
@@ -469,7 +414,7 @@ requireAdmin($("gate"), () => {
   /* 재생 막대 (진짜 유튜브처럼): 끌어서 원하는 곳으로 · 앞뒤 10초 · 소리 크기. 송출 창이 0.5초마다 시간을 알려 줌 */
   const fmt = (t) => { t = Math.max(0, Math.floor(t || 0)); const h = Math.floor(t / 3600), m = Math.floor(t / 60) % 60, s2 = String(t % 60).padStart(2, "0"); return h ? `${h}:${String(m).padStart(2, "0")}:${s2}` : `${m}:${s2}`; };
   let prog = { cur: 0, dur: 0, vol: 100, muted: false };
-  const bars = ["ybar-panel", "ybar-slide"].map((id) => $(id)).filter(Boolean).map((root) => {
+  const bars = ["ybar-slide"].map((id) => $(id)).filter(Boolean).map((root) => {
     const el = (k) => root.querySelector(`[data-yb="${k}"]`);
     const b = { root, seeking: false, voling: false };
     el("back").onclick = () => vbc && vbc.postMessage({ cmd: "skip", d: -10 });
@@ -493,20 +438,18 @@ requireAdmin($("gate"), () => {
     const d = e.data || {}; if (d.from !== "display") return;
     vHeard = Date.now();
     if (d.prog) { prog = d.prog; bars.forEach((b) => b.paint()); return; }
-    if (d.panelEnded) { if (ytLive) { ytLive = null; $("yt-stat").textContent = ""; $("yt-unmute").hidden = true; ytButtons(); render(); } return; }
     const txt = d.status === "error" ? "⚠ " + d.msg : (VSTAT[d.status] ?? "");
-    if (ytLive) { $("yt-stat").textContent = txt; $("yt-unmute").hidden = d.status !== "muted"; if (d.status === "error") { ytLive = null; ytButtons(); render(); } }
-    else { $("vstat").textContent = txt; $("v-unmute").hidden = d.status !== "muted"; }
+    $("vstat").textContent = txt; $("v-unmute").hidden = d.status !== "muted";
   };
   $("v-toggle").onclick = () => vbc && vbc.postMessage({ cmd: "toggle" });
   $("v-restart").onclick = () => vbc && vbc.postMessage({ cmd: "restart" });
   $("v-unmute").onclick = () => vbc && vbc.postMessage({ cmd: "unmute" });
 
   async function go(patch) {
-    stopPanel();   // 슬라이드를 움직이면 유튜브는 끝내고 슬라이드로
+    mctl.slideMoved();   // 슬라이드를 움직이면 '큰 화면' 유튜브는 끝내고 슬라이드로 ('소리만'은 계속)
     try { await live.update(patch); } catch (e) { alert(e.message); }
   }
-  const step = (d) => go({ deckId, index: clamp((live.state.index || 0) + (ytLive ? 0 : d), 0, Math.max(0, slides.length - 1)), mode: "slide" });
+  const step = (d) => go({ deckId, index: clamp((live.state.index || 0) + (mctl.screenNow() ? 0 : d), 0, Math.max(0, slides.length - 1)), mode: "slide" });
   const toggle = (m) => go({ deckId, mode: live.state.mode === m ? "slide" : m });
 
   // 다른 날짜를 고르면 그 예배를 송출 대상으로 바꿈 (처음 장부터)

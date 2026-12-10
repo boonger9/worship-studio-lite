@@ -7,7 +7,7 @@
 addEventListener("error", function (e) {
   if (!/export|import|binding|module/i.test(String((e && e.message) || ""))) return;
   try { var t = +sessionStorage.getItem("wsl:heal") || 0; if (Date.now() - t < 60000) return; sessionStorage.setItem("wsl:heal", Date.now()); } catch (x) { return; }
-  var u = [location.href, "js/bulletin.js","js/church.js","js/conti.js","js/dateinput.js","js/deck.js","js/drive.js","js/firebase.js","js/fonts.js","js/fresh.js","js/hwp.js","js/live.js","js/media.js","js/pptx.js","js/printkit.js","js/render.js","js/version.js","js/viewers.js","firebase-config.js","css/studio.css"];
+  var u = [location.href, "js/bulletin.js","js/church.js","js/conti.js","js/dateinput.js","js/deck.js","js/drive.js","js/firebase.js","js/fonts.js","js/fresh.js","js/hwp.js","js/live.js","js/media.js","js/player.js","js/pptx.js","js/printkit.js","js/render.js","js/version.js","js/viewers.js","firebase-config.js","css/studio.css"];
   try { performance.getEntriesByType("resource").forEach(function (r) { if (r.name.indexOf(location.origin) === 0 && /\.(m?js|css)(\?|$)/.test(r.name)) u.push(r.name); }); } catch (x) {}
   Promise.all(u.map(function (x) { return fetch(new URL(x, location.href).href, { cache: "reload" }).catch(function () {}); })).then(function () { location.reload(); });
 }, true);
@@ -32,6 +32,7 @@ import { mountStage, preloadSlides } from "./js/render.js";
 import { watchChurch } from "./js/church.js";
 import { watchDeck, expandItems } from "./js/deck.js";
 import { createLive, announceDisplay, keepAwake } from "./js/live.js";
+import { watchMedia, watchLists, reportProg, loadYT, isAudio } from "./js/player.js";
 
 const $ = (id) => document.getElementById(id);
 if (!configured) { $("gate").hidden = false; $("gate").innerHTML = notConfiguredHTML(); $("hint").hidden = true; throw new Error("not configured"); }
@@ -45,10 +46,10 @@ function render() {
   const s = live.state;
   const slide = s.mode === "black" ? { type: "black" } : s.mode === "logo" ? { type: "logo" }
     : (slides[s.index] || (slides.length ? slides[slides.length - 1] : { type: "logo" }));
-  // 유튜브: 발표자 화면 오른쪽 '유튜브 바로 송출'(panel)이 먼저, 아니면 유튜브 장. 바탕은 검은 화면, 그 위에 실제 영상
-  const vslide = panel ? { type: "video", vid: panel.vid, start: panel.start || 0, title: panel.title || "" } : slide.type === "video" ? slide : null;
-  draw(vslide ? { type: "black" } : slide);
-  syncVideo(vslide, panel ? "panel" : s.index);
+  // 유튜브: [🎵 유튜브 · 음악]에서 '큰 화면'으로 튼 영상이 먼저, 아니면 유튜브 장. 바탕은 검은 화면, 그 위에 실제 영상
+  const scr = mScreen(), vslide = !scr && slide.type === "video" ? slide : null;
+  draw(scr || vslide ? { type: "black" } : slide);
+  syncVideo(vslide, s.index);
   if (s.mode === "slide") preloadSlides(slides.slice(s.index, s.index + 4));
 }
 
@@ -59,19 +60,6 @@ function render() {
 const vbc = "BroadcastChannel" in window ? new BroadcastChannel("wsl-video") : null;
 const tell = (o) => vbc && vbc.postMessage({ from: "display", ...o });
 let vKey = "", player = null, vBox = null, vTimer = 0, vStart = 0;
-let panel = null;   // 발표자 화면에서 바로 보낸 유튜브 { vid, start, title }
-let ytApi = null;
-function loadYT() {
-  if (ytApi) return ytApi;
-  ytApi = new Promise((ok, bad) => {
-    if (window.YT && window.YT.Player) return ok(window.YT);
-    window.onYouTubeIframeAPIReady = () => ok(window.YT);
-    const sc = document.createElement("script"); sc.src = "https://www.youtube.com/iframe_api";
-    sc.onerror = () => { ytApi = null; bad(new Error("유튜브에 연결하지 못했습니다 (인터넷 확인)")); };
-    document.head.appendChild(sc);
-  });
-  return ytApi;
-}
 function stopVideo() {
   clearTimeout(vTimer);
   try { player && player.destroy(); } catch (e) {}
@@ -119,7 +107,6 @@ async function syncVideo(slide, index) {
 }
 if (vbc) vbc.onmessage = (e) => {
   const d = e.data || {}; if (d.from === "display") return;
-  if ("panel" in d) { panel = d.panel && d.panel.vid ? d.panel : null; render(); return; }
   if (d.ask) { tell({ status: !vKey ? "none" : !player ? "loading" : player.getPlayerState() === 1 ? (player.isMuted() ? "muted" : "playing") : "paused" }); return; }
   if (!player) return;
   try {
@@ -140,6 +127,106 @@ function sendProgress() {
   try { tell({ prog: { cur: player.getCurrentTime() || 0, dur: player.getDuration() || 0, vol: player.getVolume(), muted: player.isMuted(), playing: player.getPlayerState() === 1 } }); } catch (e) {}
 }
 setInterval(sendProgress, 500);
+/* ---------- 유튜브 미디어 (발표자 화면·폰 리모컨의 [🎵 유튜브 · 음악]) ----------
+ 소리만: 이 창에 영상은 안 보이고 소리만 나며, 슬라이드를 넘겨도 계속. 목록에서 틀었으면 끝나면 다음 곡(마지막 곡 뒤엔 처음으로)
+ 큰 화면: 슬라이드 대신 영상. 다른 장으로 넘기면 끝남 */
+let plist = {}; watchLists((l) => plist = l);
+let mGo = "", mDead = "", mCur = null, mPlayer = null, mBox = null, mTimer = 0, mFadeT = 0, mFirst = true, mStat = "none", mErr = "", mVol = 100, mWas = false;
+const mSeen = new Set();
+const mScreen = () => !!(mCur && !mCur.audio && mBox && !mBox.hidden);
+function mStop() {
+  clearTimeout(mTimer); clearInterval(mFadeT); mFadeT = 0;
+  try { mPlayer && mPlayer.destroy(); } catch (e) {}
+  mPlayer = null; if (mBox) mBox.remove(); mBox = null; mCur = null; mStat = "none"; mErr = "";
+}
+function mEnd() { mDead = mGo; mStop(); render(); sendMProg(); }
+async function mStart(c) {
+  mStop(); mCur = c; mStat = "loading";
+  mBox = document.createElement("div"); mBox.className = "yt-box" + (c.audio ? " yt-audio" : "");
+  mBox.innerHTML = `<div id="md-player"></div>` + (c.audio ? "" : `<div class="yt-cover" title="소리가 안 나면 한 번 클릭"></div>`);
+  document.body.appendChild(mBox);
+  render();
+  let YT;
+  try { YT = await loadYT(); } catch (e) { if (mCur === c) { mStat = "error"; mErr = e.message; } return; }
+  if (mCur !== c) return;
+  mPlayer = new YT.Player("md-player", {
+    width: "100%", height: "100%", videoId: c.v, host: "https://www.youtube-nocookie.com",
+    playerVars: { autoplay: 1, start: c.s || 0, controls: 0, rel: 0, playsinline: 1, iv_load_policy: 3, fs: 0, disablekb: 1, origin: location.origin },
+    events: {
+      onReady: (e) => {
+        if (mCur !== c) return;
+        e.target.unMute(); e.target.setVolume(mVol); e.target.playVideo();
+        // 브라우저가 소리 있는 자동 재생을 막으면 소리 없이라도 재생 → 이 창을 한 번 클릭하면 소리가 남
+        mTimer = setTimeout(() => { if (mCur !== c || !mPlayer) return; const st = mPlayer.getPlayerState(); if (st !== 1 && st !== 3 && st !== 0) { mPlayer.mute(); mPlayer.playVideo(); } }, 2500);
+      },
+      onStateChange: (e) => {
+        if (mCur !== c || !mPlayer) return;
+        if (e.data === 1) mStat = mPlayer.isMuted() ? "muted" : "playing";
+        else if (e.data === 2 && !mFadeT) mStat = "paused";
+        else if (e.data === 0) {
+          if (c.list && c.i >= 0 && c.audio) mNext(1);   // 소리만 목록: 다음 곡으로 이어서
+          else { mStat = "ended"; sendMProg(); mEnd(); }   // 영상: 끝나면 슬라이드로 (추천 영상 안 보이게)
+        }
+        sendMProg();
+      },
+      onError: (e) => {
+        if (mCur !== c) return;
+        mStat = "error";
+        mErr = e.data === 101 || e.data === 150 || e.data === 153 ? "이 영상은 올린 사람이 다른 곳에서 틀지 못하게 막아 두었습니다. 다른 영상을 넣어 주세요."
+          : e.data === 100 ? "영상을 찾을 수 없습니다 (지워졌거나 비공개)." : "영상을 틀지 못했습니다 (오류 " + e.data + ").";
+        sendMProg();
+        if (c.list && c.i >= 0 && c.audio && (plist[c.list] || []).length > 1) setTimeout(() => { if (mCur === c) mNext(1); }, 3000);
+      },
+    },
+  });
+}
+function mNext(d) {
+  const c = mCur; if (!c || !c.list || c.i < 0) return;
+  const L = plist[c.list] || []; if (!L.length) return;
+  const i = ((c.i + d) % L.length + L.length) % L.length, x = L[i];
+  mStart({ v: x.v, t: x.t || "", s: x.s || 0, list: c.list, i, audio: isAudio(x, c.list) });
+}
+function runCmd(cm) {
+  if (!cm || mSeen.has(cm.n)) return; mSeen.add(cm.n); if (mSeen.size > 60) mSeen.delete(mSeen.values().next().value);
+  if (!mCur) return;
+  if (cm.op === "next") return mNext(1);
+  if (cm.op === "prev") return mNext(-1);
+  const p = mPlayer; if (!p) return;
+  try {
+    if (cm.op === "toggle") { if (p.getPlayerState() === 1) p.pauseVideo(); else p.playVideo(); }
+    if (cm.op === "seek") p.seekTo(Math.max(0, cm.val || 0), true);
+    if (cm.op === "skip") p.seekTo(Math.max(0, p.getCurrentTime() + (cm.val || 0)), true);
+    if (cm.op === "vol") { mVol = Math.max(0, Math.min(100, cm.val || 0)); p.setVolume(mVol); if (mVol > 0) p.unMute(); else p.mute(); }
+    if (cm.op === "mute") { if (p.isMuted()) p.unMute(); else p.mute(); }
+    if (cm.op === "unmute") { p.unMute(); p.setVolume(mVol || 100); if (p.getPlayerState() !== 1) p.playVideo(); }
+    if (cm.op === "fade" && !mFadeT) {   // 3초 동안 소리를 줄이며 끝냄
+      const v0 = p.isMuted() ? 0 : p.getVolume(), t0 = Date.now(); mStat = "fading";
+      mFadeT = setInterval(() => { const k = Math.min(1, (Date.now() - t0) / 3000); try { p.setVolume(Math.round(v0 * (1 - k))); } catch (e) {} if (k >= 1) { clearInterval(mFadeT); mFadeT = 0; mEnd(); } }, 100);
+    }
+  } catch (e) {}
+  sendMProg();
+}
+watchMedia((m) => {
+  if (m && m.__cmd) { if (m.go === mGo) runCmd(m.__cmd); return; }
+  if (!m || !m.v) { mFirst = false; if (mGo) { mGo = ""; mStop(); render(); sendMProg(); } return; }
+  if (m.cmd && (mFirst || m.go !== mGo)) mSeen.add(m.cmd.n);   // 창을 새로 열기 전에 보낸 옛 명령은 무시
+  mFirst = false;
+  if (m.go !== mGo) {
+    if (m.go === mDead) return;   // 이미 끝낸 것 (넘겨서 끝난 영상 · 천천히 끈 곡)
+    mGo = m.go; mStart({ v: m.v, t: m.t || "", s: m.s || 0, list: m.list || "", i: m.i ?? -1, audio: !!m.audio });
+  }
+  if (m.cmd) runCmd(m.cmd);
+});
+function sendMProg() {
+  if (!mCur) { if (mWas) { mWas = false; reportProg(null); } return; }
+  mWas = true;
+  let cur = 0, dur = 0, vol = mVol, muted = false;
+  try { if (mPlayer && mPlayer.getCurrentTime) { cur = mPlayer.getCurrentTime() || 0; dur = mPlayer.getDuration() || 0; vol = mPlayer.getVolume(); muted = mPlayer.isMuted(); } } catch (e) {}
+  reportProg({ v: mCur.v, t: mCur.t, list: mCur.list, i: mCur.i, audio: mCur.audio, cur, dur, vol, muted, st: mStat, msg: mStat === "error" ? mErr : "" });
+}
+setInterval(sendMProg, 500);
+// 소리 없이 재생 중이면 이 창 아무 데나 한 번 클릭해도 소리가 남
+document.addEventListener("click", () => { try { if (mPlayer && mPlayer.isMuted() && mStat === "muted") { mPlayer.unMute(); mPlayer.setVolume(mVol || 100); } } catch (e) {} }, true);
 function useDeck(id) {
   if (!id || id === deckId) return;
   deckId = id;
@@ -149,9 +236,9 @@ function useDeck(id) {
 let lastPos = "";
 live.onState((s) => {
   if (s.deckId) useDeck(s.deckId);
-  // 폰 리모컨 등에서 장을 넘기면 바로 보낸 유튜브는 끝내고 슬라이드로
+  // 어디서든 장을 넘기면 '큰 화면'으로 튼 영상은 끝내고 슬라이드로 ('소리만'은 계속)
   const pos = `${s.deckId}/${s.index}/${s.mode}`;
-  if (panel && lastPos && pos !== lastPos) { panel = null; tell({ panelEnded: true }); }
+  if (mCur && !mCur.audio && lastPos && pos !== lastPos) mEnd();
   lastPos = pos;
   render();
 });

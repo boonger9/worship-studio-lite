@@ -105,20 +105,101 @@ export async function saveChurch(c) {
 }
 
 /** 로고 그림 파일 → 작게 줄인 그림 글자(data:) (데이터베이스에 바로 저장. 가로·세로 최대 600) */
+/** 그림 파일 → 저장할 로고(data URL). 가로세로 600px 이하, 30만 자 이하 */
 export async function logoFromFile(file) {
+  return (await logoVariants(file)).list.find((x) => x.key === "orig").url;
+}
+function canvasUrl(c, transparent) {
+  let out = c.toDataURL("image/webp", 0.9);
+  if (!out.startsWith("data:image/webp")) out = c.toDataURL("image/png");
+  if (out.length > 280000 && !transparent) out = c.toDataURL("image/jpeg", 0.85);
+  if (out.length > 280000 && transparent) out = c.toDataURL("image/webp", 0.75);
+  return out.length > 280000 ? "" : out;
+}
+/**
+ * 로고를 슬라이드 바탕과 어울리게: 테두리에 깔린 흰(또는 한 가지 색) 바탕을 가장자리부터 지워 투명하게 만들고,
+ * 어두운 배경에서도 보이도록 밝게 바꾼 것들을 함께 만듦. 어느 교회 로고든 자동 (사람 손 필요 없음)
+ * → { list: [{ key, name, tip, url }], best, note }
+ */
+export async function logoVariants(file) {
   if (!/^image\//.test(file.type)) throw new Error("그림 파일(jpg·png)을 골라 주세요.");
-  const url = URL.createObjectURL(file);
-  try {
-    const im = await new Promise((ok, bad) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => bad(new Error("그림을 읽지 못했습니다.")); i.src = url; });
-    const k = Math.min(1, 600 / Math.max(im.naturalWidth, im.naturalHeight));
-    const c = document.createElement("canvas"); c.width = Math.round(im.naturalWidth * k); c.height = Math.round(im.naturalHeight * k);
-    c.getContext("2d").drawImage(im, 0, 0, c.width, c.height);
-    let out = c.toDataURL("image/webp", 0.9);
-    if (!out.startsWith("data:image/webp")) out = c.toDataURL("image/png");
-    if (out.length > 280000) out = c.toDataURL("image/jpeg", 0.85);
-    if (out.length > 280000) throw new Error("그림이 너무 큽니다. 더 작은 그림을 골라 주세요.");
-    return out;
-  } finally { URL.revokeObjectURL(url); }
+  const src = URL.createObjectURL(file);
+  let im;
+  try { im = await new Promise((ok, bad) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => bad(new Error("그림을 읽지 못했습니다.")); i.src = src; }); }
+  finally { URL.revokeObjectURL(src); }
+  const k = Math.min(1, 600 / Math.max(im.naturalWidth, im.naturalHeight));
+  const W = Math.max(1, Math.round(im.naturalWidth * k)), H = Math.max(1, Math.round(im.naturalHeight * k));
+  const mk = (w, h) => { const c = document.createElement("canvas"); c.width = w; c.height = h; return c; };
+  const c0 = mk(W, H), g0 = c0.getContext("2d"); g0.drawImage(im, 0, 0, W, H);
+  const orig = canvasUrl(c0, true);
+  if (!orig) throw new Error("그림이 너무 큽니다. 더 작은 그림을 골라 주세요.");
+  const list = [{ key: "orig", name: "원본 그대로", tip: "고른 그림을 그대로 씁니다", url: orig }];
+  const d = g0.getImageData(0, 0, W, H), px = d.data;
+  // 1) 바탕색 찾기: 테두리 점들의 가운데 값
+  const border = [];
+  for (let x = 0; x < W; x++) border.push(x, (H - 1) * W + x);
+  for (let y = 0; y < H; y++) border.push(y * W, y * W + W - 1);
+  const alphaEdge = border.filter((i) => px[i * 4 + 3] < 40).length / border.length;
+  const med = (ch) => { const v = border.map((i) => px[i * 4 + ch]).sort((a, b) => a - b); return v[v.length >> 1]; };
+  const bg = [med(0), med(1), med(2)];
+  const dist = (i) => Math.hypot(px[i * 4] - bg[0], px[i * 4 + 1] - bg[1], px[i * 4 + 2] - bg[2]);
+  const uniform = border.filter((i) => dist(i) < 40).length / border.length;
+  let note = "";
+  if (alphaEdge < 0.5) {
+    if (uniform < 0.6) note = "그림 바탕이 한 가지 색이 아니라서 바탕을 저절로 빼지 못했습니다. 바탕이 흰색인 로고 파일을 쓰시면 더 깔끔합니다.";
+    else {
+      // 2) 가장자리에서부터 바탕색과 비슷한 점만 따라가며 지움 (로고 안쪽의 흰 글씨·무늬는 그대로)
+      const LO = 28, HI = 70, seen = new Uint8Array(W * H), q = [];
+      for (const i of border) if (!seen[i] && dist(i) < HI) { seen[i] = 1; q.push(i); }
+      while (q.length) {
+        const i = q.pop(), e = dist(i);
+        const a = e <= LO ? 0 : Math.round(255 * (e - LO) / (HI - LO));
+        if (a === 0) px[i * 4 + 3] = 0;
+        else {   // 반쯤 걸친 가장자리: 바탕색이 섞인 만큼 빼서 테두리에 흰 띠가 안 남게
+          const f = a / 255;
+          for (let ch = 0; ch < 3; ch++) px[i * 4 + ch] = Math.max(0, Math.min(255, Math.round((px[i * 4 + ch] - bg[ch] * (1 - f)) / f)));
+          px[i * 4 + 3] = Math.min(px[i * 4 + 3], a);
+          continue;   // 걸친 점 너머로는 더 가지 않음
+        }
+        const x = i % W, y = (i / W) | 0;
+        for (const j of [x > 0 ? i - 1 : -1, x < W - 1 ? i + 1 : -1, y > 0 ? i - W : -1, y < H - 1 ? i + W : -1])
+          if (j >= 0 && !seen[j] && dist(j) < HI) { seen[j] = 1; q.push(j); }
+      }
+    }
+  }
+  if (alphaEdge >= 0.5 || (uniform >= 0.6)) {
+    // 3) 빈 테두리 잘라 내기
+    let x0 = W, y0 = H, x1 = -1, y1 = -1;
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (px[(y * W + x) * 4 + 3] > 12) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+    if (x1 >= 0) {
+      x0 = Math.max(0, x0 - 2); y0 = Math.max(0, y0 - 2); x1 = Math.min(W - 1, x1 + 2); y1 = Math.min(H - 1, y1 + 2);
+      const w = x1 - x0 + 1, h = y1 - y0 + 1;
+      const variant = (fn) => {
+        const c = mk(w, h), g = c.getContext("2d"), o = g.createImageData(w, h);
+        for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+          const si = ((y + y0) * W + x + x0) * 4, di = (y * w + x) * 4;
+          const r = px[si], gg = px[si + 1], b = px[si + 2], a = px[si + 3];
+          const [R, G, B] = fn(r, gg, b);
+          o.data[di] = R; o.data[di + 1] = G; o.data[di + 2] = B; o.data[di + 3] = a;
+        }
+        g.putImageData(o, 0, 0); return canvasUrl(c, true);
+      };
+      // 어두운 무채색(검은 글씨 등)이 얼마나 있나 → 어두운 바탕에서 안 보일 것
+      let dark = 0, solid = 0;
+      for (let i = 0; i < W * H; i++) { if (px[i * 4 + 3] < 128) continue; solid++; const r = px[i * 4], g = px[i * 4 + 1], b = px[i * 4 + 2]; if ((r + g + b) / 3 < 100 && Math.max(r, g, b) - Math.min(r, g, b) < 60) dark++; }
+      const darkShare = solid ? dark / solid : 0;
+      const lift = (r, g, b) => {   // 어두운 무채색만 흰색으로 (빨강·파랑 같은 색은 그대로)
+        const m = (r + g + b) / 3, sat = Math.max(r, g, b) - Math.min(r, g, b);
+        if ((sat < 60 && m < 150) || (m < 90 && sat < 110)) { const t = 255 - m * 0.25; return [t, t, t]; }
+        return [r, g, b];
+      };
+      const clear = variant((r, g, b) => [r, g, b]), bright = variant(lift), white = variant(() => [255, 255, 255]);
+      if (darkShare > 0.08 && bright) list.unshift({ key: "bright", name: "바탕 빼고 글자 밝게", tip: "검은 글씨는 흰색으로, 색깔 있는 부분은 그대로", url: bright });
+      if (clear) list.splice(darkShare > 0.08 ? 1 : 0, 0, { key: "clear", name: "바탕만 빼기", tip: "흰 바탕만 투명하게, 색은 그대로", url: clear });
+      if (white) list.splice(list.length - 1, 0, { key: "white", name: "모두 흰색", tip: "로고 모양 전체를 흰색으로 (어두운 바탕에 가장 또렷)", url: white });
+    }
+  }
+  return { list, best: list[0].key, note };
 }
 
 /** 슬라이드 바탕색만 바꿈 (발표자 화면에서). 송출 창·성도 폰·리모컨에 바로 반영 */

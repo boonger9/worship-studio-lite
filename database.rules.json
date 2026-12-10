@@ -19,7 +19,7 @@
       "rulesVersion": {
         ".read": true,
         ".write": "auth != null && auth.token.email_verified == true && root.child('admins').child(auth.token.email.toLowerCase().replace('.', ',')).val() == true",
-        ".validate": "newData.isNumber() && newData.val() == 2"
+        ".validate": "newData.isNumber() && newData.val() == 3"
       }
     },
     "church": {
@@ -171,6 +171,100 @@
             ".validate": false
           }
         }
+      },
+      "media": {
+        ".read": true,
+        ".write": "auth != null && auth.token.email_verified == true && root.child('admins').child(auth.token.email.toLowerCase().replace('.', ',')).val() == true",
+        ".validate": "newData.hasChildren(['go', 'v'])",
+        "go": {
+          ".validate": "newData.isString() && newData.val().length <= 30"
+        },
+        "v": {
+          ".validate": "newData.isString() && newData.val().matches(/^[A-Za-z0-9_-]{11}$/)"
+        },
+        "t": {
+          ".validate": "newData.isString() && newData.val().length <= 200"
+        },
+        "s": {
+          ".validate": "newData.isNumber()"
+        },
+        "list": {
+          ".validate": "newData.val() == '' || newData.val() == 'bgm' || newData.val() == 'video' || newData.val() == 'prayer'"
+        },
+        "i": {
+          ".validate": "newData.isNumber()"
+        },
+        "audio": {
+          ".validate": "newData.isBoolean()"
+        },
+        "at": {
+          ".validate": "newData.isNumber()"
+        },
+        "by": {
+          ".validate": "newData.isString() && newData.val().length <= 40"
+        },
+        "cmd": {
+          ".validate": "newData.hasChildren(['n', 'op'])",
+          "n": {
+            ".validate": "newData.isNumber()"
+          },
+          "op": {
+            ".validate": "newData.isString() && newData.val().length <= 10"
+          },
+          "val": {
+            ".validate": "newData.isNumber()"
+          },
+          "$other": {
+            ".validate": false
+          }
+        },
+        "$other": {
+          ".validate": false
+        }
+      },
+      "mprog": {
+        ".read": true,
+        ".write": true,
+        ".validate": "newData.hasChildren(['v', 'at'])",
+        "v": {
+          ".validate": "newData.isString() && newData.val().matches(/^[A-Za-z0-9_-]{11}$/)"
+        },
+        "t": {
+          ".validate": "newData.isString() && newData.val().length <= 200"
+        },
+        "list": {
+          ".validate": "newData.isString() && newData.val().length <= 10"
+        },
+        "i": {
+          ".validate": "newData.isNumber()"
+        },
+        "audio": {
+          ".validate": "newData.isBoolean()"
+        },
+        "cur": {
+          ".validate": "newData.isNumber()"
+        },
+        "dur": {
+          ".validate": "newData.isNumber()"
+        },
+        "vol": {
+          ".validate": "newData.isNumber()"
+        },
+        "muted": {
+          ".validate": "newData.isBoolean()"
+        },
+        "st": {
+          ".validate": "newData.isString() && newData.val().length <= 12"
+        },
+        "msg": {
+          ".validate": "newData.isString() && newData.val().length <= 200"
+        },
+        "at": {
+          ".validate": "newData.isNumber()"
+        },
+        "$other": {
+          ".validate": false
+        }
       }
     },
     "private": {
@@ -243,6 +337,31 @@
         },
         "$other": {
           ".validate": false
+        }
+      }
+    },
+    "playlists": {
+      ".read": true,
+      "$list": {
+        ".write": "auth != null && auth.token.email_verified == true && root.child('admins').child(auth.token.email.toLowerCase().replace('.', ',')).val() == true",
+        ".validate": "$list == 'bgm' || $list == 'video' || $list == 'prayer'",
+        "$i": {
+          ".validate": "$i.matches(/^[0-9]{1,2}$/) && newData.hasChildren(['v'])",
+          "v": {
+            ".validate": "newData.isString() && newData.val().matches(/^[A-Za-z0-9_-]{11}$/)"
+          },
+          "t": {
+            ".validate": "newData.isString() && newData.val().length <= 200"
+          },
+          "s": {
+            ".validate": "newData.isNumber() && newData.val() >= 0"
+          },
+          "m": {
+            ".validate": "newData.val() == 'a' || newData.val() == 's'"
+          },
+          "$other": {
+            ".validate": false
+          }
         }
       }
     }
