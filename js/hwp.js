@@ -14,11 +14,17 @@ export function loadRhwp(wasm) {
   if (ready) return ready;
   if (!globalThis.measureTextWidth && typeof document !== "undefined") {
     // 글자 폭 재기 (rhwp가 줄 나눔을 계산할 때 씀)
-    let ctx = null, last = "";
+    // 같은 글꼴·글자를 수없이 다시 재므로 기억해 둠 (글꼴을 새로 불러오면 hwpMeasureReset()으로 비움)
+    let ctx = null, last = "", memo = new Map();
+    globalThis.hwpMeasureReset = () => { memo = new Map(); };
     globalThis.measureTextWidth = (font, text) => {
+      const k = font + "\u0001" + text; let w = memo.get(k);
+      if (w !== undefined) return w;
       if (!ctx) ctx = document.createElement("canvas").getContext("2d");
       if (font !== last) { ctx.font = font; last = font; }
-      return ctx.measureText(text).width;
+      w = ctx.measureText(text).width;
+      if (memo.size > 300000) memo = new Map();
+      memo.set(k, w); return w;
     };
   }
   ready = init({ module_or_path: wasm || new URL("./vendor/rhwp/rhwp_bg.wasm", import.meta.url) })
@@ -200,6 +206,8 @@ function para(doc, h) {
       lines: (o) => JSON.parse(doc.getLineInfoInCell(...a, o)).lineCount,
       xAt: (o) => JSON.parse(doc.getCursorRectInCell(...a, o)).x,
       yAt: (o) => JSON.parse(doc.getCursorRectInCell(...a, o)).y,
+      rect: (o) => JSON.parse(doc.getCursorRectInCell(...a, o)),
+      sel: (s, e) => JSON.parse(doc.getSelectionRectsInCell(a[0], a[1], a[2], a[3], a[4], s, a[4], e)),
       props: () => JSON.parse(doc.getCellParaPropertiesAt(...a)),
       charAt: (o) => JSON.parse(doc.getCellCharPropertiesAt(...a, o)),
       fmt: (s, e, o) => doc.applyCharFormatInCell(...a, s, e, JSON.stringify(o)),
@@ -214,6 +222,8 @@ function para(doc, h) {
     lines: (o) => JSON.parse(doc.getLineInfo(h.sec, h.para, o)).lineCount,
     xAt: (o) => JSON.parse(doc.getCursorRect(h.sec, h.para, o)).x,
     yAt: (o) => JSON.parse(doc.getCursorRect(h.sec, h.para, o)).y,
+    rect: (o) => JSON.parse(doc.getCursorRect(h.sec, h.para, o)),
+    sel: (s, e) => JSON.parse(doc.getSelectionRects(h.sec, h.para, s, h.para, e)),
     props: () => JSON.parse(doc.getParaPropertiesAt(h.sec, h.para)),
     charAt: (o) => JSON.parse(doc.getCharPropertiesAt(h.sec, h.para, o)),
     fmt: (s, e, o) => doc.applyCharFormat(h.sec, h.para, s, e, JSON.stringify(o)),
@@ -247,14 +257,28 @@ function fitDots(p, at, n, ref) {
   let l = at; while (l > 0 && t[l - 1] === " ") l--;
   let ls = l; while (ls > 0 && t[ls - 1] === DOT) ls--;
   let r = at + n; while (r < t.length && t[r] === " ") r++;
+  // 값 뒤에 ')' ']' 같은 한두 글자가 남아 있어도 그 뒤 점선을 오른쪽 점으로 봄 (예: 찬송 "370장[...]")
+  { let q = r; while (q < t.length && q - r < 2 && t[q] !== DOT && t[q] !== " ") q++; let q2 = q; while (q2 < t.length && t[q2] === " ") q2++; if (q > r && t[q2] === DOT) r = q2; }
   let re = r; while (re < t.length && t[re] === DOT) re++;
   let L = l - ls, R = re - r;                // 왼쪽·오른쪽 점 개수
   if (L + R < 2) return;                     // 점선 줄이 아님
   const useL = L > 0, useR = R > 0;          // 원래 점이 있던 쪽만 고침
+  // 새로 넣는 점은 이 줄에 가장 많은 점 모양(장평·자간)을 따름 → 점 간격이 한쪽만 촘촘해지지 않게
+  let dotFmt = null;
+  try {
+    const cnt = new Map();
+    for (const i of [...Array(L).keys()].map((k) => ls + k).concat([...Array(R).keys()].map((k) => r + k))) {
+      const c = p.charAt(i), k = ((c.ratios || [100])[0]) + "|" + ((c.spacings || [0])[0]);
+      cnt.set(k, (cnt.get(k) || 0) + 1);
+    }
+    const best = [...cnt.entries()].sort((a, b) => b[1] - a[1])[0];
+    if (best) { const [rt, sp] = best[0].split("|").map(Number); dotFmt = { ratios: Array(7).fill(rt), spacings: Array(7).fill(sp) }; }
+  } catch (e) { dotFmt = null; }
+  const shapeDot = (i) => { if (dotFmt) try { p.fmt(i, i + 1, dotFmt); } catch (e) { /* 그대로 */ } };
   const over = () => { const m = measure(p); return !m || m.lines > ref.lines || m.x > ref.x + 0.15; };
   let v0 = at;                               // 값의 시작 자리 (왼쪽 점이 줄고 늘면 따라 움직임)
   const delDot = (left) => { if (left) { p.del(l - 1, 1); l--; r--; re--; L--; v0--; } else { p.del(re - 1, 1); re--; R--; } };
-  const addDot = (left) => { if (left) { p.ins(l, DOT); l++; r++; re++; L++; v0++; } else { p.ins(re, DOT); re++; R++; } };
+  const addDot = (left) => { if (left) { p.ins(l, DOT); shapeDot(l); l++; r++; re++; L++; v0++; } else { p.ins(re, DOT); shapeDot(re); re++; R++; } };
   const side = (grow) => useL && useR ? (grow ? L <= R : L > R) : useL;
   for (let i = 0; i < 300 && over() && L + R > 2; i++) delDot(side(false));
   if (over()) { squeeze(p, v0, n, over); if (over()) return; }   // 점을 다 줄여도 길면 글자 폭(장평)·자간을 줄여 맞춤
@@ -409,6 +433,7 @@ export function bookmarkFields(doc) {
 
 /** 고치기 전 문단의 높이(첫 줄 y)를 기억 → settleHwp가 고친 뒤 같은 높이로 되돌림 */
 function remember(doc, h, dy = 0) {
+  if (doc.__quick) return null;   // 미리보기: 줄 높이 맞춤을 안 하니 잴 필요 없음
   const T = doc.__targets || (doc.__targets = new Map());
   const key = JSON.stringify([h.sec, h.para, h.cellContext || null]);
   if (T.has(key)) return T.get(key);
@@ -419,7 +444,49 @@ function remember(doc, h, dy = 0) {
  * 값을 넣어 줄을 다시 계산한 문단은 한글이 저장해 둔 높이와 1px 남짓 다를 수 있음 → 문단 위 간격으로 원래 높이에 맞춤.
  * 쪽 그림(PDF)을 그리기 직전에 부름. 한글 파일(.hwp)은 이것을 하기 전에 저장(한글이 알아서 다시 계산함)
  */
+/**
+ * 탭 자리 바로잡기 (그림 그리기용).
+ * rhwp는 글상자 문단의 탭 자리가 '글상자 안쪽 너비'보다 멀면 그 탭 자리를 버리고 기본 탭(몇 글자 간격)으로 그림.
+ * 한글은 그 탭 자리를 그대로 씀 → 새벽기도 표처럼 탭으로 줄 맞춘 칸이 앞 칸에 붙어 보임.
+ * 고치기: 그런 글상자(왼쪽 정렬, 테두리·배경 없음)는 탭 자리가 들어갈 만큼만 너비를 늘리고 그 문단을 다시 배치.
+ * (보이는 모습은 한글과 같아짐. 어느 교회 주보든 같은 방식으로 맞음) 돌려줌: 고친 문단 수
+ */
+export function fixTabs(doc) {
+  const seen = new Set(), todo = [];
+  for (let pg = 0; pg < doc.pageCount(); pg++) {
+    let L; try { L = JSON.parse(doc.getPageTextLayout(pg)).runs || []; } catch (e) { continue; }
+    for (const r of L) {
+      const cp = r.cellPath || [];
+      if (cp.length !== 1 || !r.text.includes("\t")) continue;
+      const k = [r.secIdx, r.parentParaIdx, cp[0].controlIndex, cp[0].cellIndex, cp[0].cellParaIndex].join("|");
+      if (seen.has(k)) continue; seen.add(k);
+      todo.push({ sec: r.secIdx, para: r.parentParaIdx, cellContext: { parentPara: r.parentParaIdx, ctrlIdx: cp[0].controlIndex, cellIdx: cp[0].cellIndex, cellPara: cp[0].cellParaIndex } });
+    }
+  }
+  let n = 0;
+  for (const h of todo) {
+    try {
+      const c = h.cellContext;
+      const sp = JSON.parse(doc.getShapeProperties(h.sec, c.parentPara, c.ctrlIdx));
+      if (sp.lineType || sp.borderWidth) continue;          // 테두리가 보이면 늘리지 않음
+      if (sp.fillType && sp.fillType !== "none") continue;
+      const pp = JSON.parse(doc.getCellParaPropertiesAt(h.sec, c.parentPara, c.ctrlIdx, c.cellIdx, c.cellPara));
+      if (!/^(left|justify)$/.test(pp.alignment || "left")) continue;
+      const stops = (pp.tabStops || []).map((t) => t.position / 2);
+      if (!stops.length) continue;
+      const need = Math.ceil(Math.max(...stops) + (pp.marginLeftRaw || 0) + (pp.marginRightRaw || 0) + (sp.tbMarginLeft || 0) + (sp.tbMarginRight || 0)) + 75;
+      if (!(sp.width < need)) continue;
+      remember(doc, h);
+      doc.setShapeProperties(h.sec, c.parentPara, c.ctrlIdx, JSON.stringify({ width: need }));
+      const p = para(doc, h); p.ins(0, " "); p.del(0, 1);   // 그 문단을 다시 배치하게
+      n++;
+    } catch (e) { /* 표 칸 등은 건너뜀 */ }
+  }
+  return n;
+}
+
 export function settleHwp(doc) {
+  fixTabs(doc);
   const T = doc.__targets; if (!T) return 0;
   let n = 0;
   // get(): 지금 값, set(v): 바꿈 → y가 목표에 가까워지도록 몇 번 고쳐 봄 (값과 움직임이 비례한다고 보고 고쳐 잼). 나빠지면 되돌림
@@ -535,11 +602,12 @@ function fillBoxes(doc, main, more, v) {
 
 /** {{이름}} 자리에 값 넣기. 채우지 않은 표시(fields 중 values에 없는 것)는 지움.
  *  여러 줄 값은 한 줄로 (한글 칸 모양을 지키려고. 여러 줄이 필요하면 광고1, 광고2…처럼 줄마다 표시) */
-export function fillHwp(doc, values, fields = []) {
+export function fillHwp(doc, values, fields = [], opts = {}) {
   const clean = (val) => String(val == null ? "" : val).replace(/\r/g, "").replace(/\s*\n\s*/g, " ").replace(/\t+/g, " ");
   // 책갈피 표시: 값이 있는 것만 (원본 글이 들어 있으므로 값이 없으면 그대로 둠)
   const vmap = new Map(values);
-  for (const b of marksOf(doc)) if (b.dy) remember(doc, b.h, b.dy);   // 틀을 만들며 움직인 문단도 원래 높이로
+  doc.__quick = !!opts.quick;
+  if (!opts.quick) for (const b of marksOf(doc)) if (b.dy) remember(doc, b.h, b.dy);   // 틀을 만들며 움직인 문단도 원래 높이로 (미리보기 quick은 건너뜀)
   for (const name of bookmarkFields(doc)) {
     if (!vmap.has(name)) continue;
     const tag = "{{" + name + "}}", list = marksOf(doc);
@@ -644,12 +712,57 @@ export function fixBorders(svg) {
   });
 }
 
+/** 쪽 하나의 그림(SVG 글): 테두리 모서리를 맞추고 바꾼 글꼴을 넣은 것 */
+export const pageSvg = (doc, i) => withFonts(fixBorders(doc.renderPageSvg(i)));
+/** 쪽 크기(px, 96dpi) */
+export function pageSize(svg) {
+  const g = (k) => +((svg.match(new RegExp("<svg\\b[^>]*\\s" + k + '="([\\d.]+)')) || [])[1] || 0);
+  return { w: g("width"), h: g("height") };
+}
+
+/**
+ * 칸마다 주보 그림 위의 자리 [{ name, page, x, y, w, h }] (px, 쪽 왼쪽 위 기준)
+ * → 주보 그림 위에 고칠 칸을 네모로 그려 줌. 줄이 나뉘면 줄마다 네모 하나
+ */
+export function fieldRects(doc, names) {
+  // 쪽마다 글자 배치를 한 번에 받아(빠름) 칸 글자가 놓인 자리를 줄마다 네모로 묶음
+  const runs = new Map();   // 문단 열쇠 → [{page, run}]
+  const keyOf = (sec, pp, ctrl, cell, cp) => ctrl == null ? `${sec}|${pp}` : `${sec}|${pp}|${ctrl}|${cell}|${cp}`;
+  for (let pg = 0; pg < doc.pageCount(); pg++) {
+    let L; try { L = JSON.parse(doc.getPageTextLayout(pg)).runs || []; } catch (e) { continue; }
+    for (const r of L) {
+      const cp = r.cellPath || [];
+      if (cp.length > 1) continue;
+      const k = cp.length ? keyOf(r.secIdx, r.parentParaIdx, cp[0].controlIndex, cp[0].cellIndex, cp[0].cellParaIndex) : keyOf(r.secIdx, r.paraIdx);
+      if (!runs.has(k)) runs.set(k, []);
+      runs.get(k).push({ page: pg, r });
+    }
+  }
+  const out = [];
+  const add = (name, h, s, e) => {
+    const c = h.cellContext, k = c ? keyOf(h.sec, c.parentPara, c.ctrlIdx, c.cellIdx, c.cellPara) : keyOf(h.sec, h.para);
+    const lines = new Map();
+    for (const { page, r } of runs.get(k) || []) {
+      const n = [...r.text].length, a = Math.max(s, r.charStart), b = Math.min(e, r.charStart + n);
+      if (b <= a || !r.charX) continue;
+      const x0 = r.x + r.charX[a - r.charStart], x1 = r.x + r.charX[b - r.charStart];
+      const lk = page + ":" + Math.round(r.y), l = lines.get(lk);
+      if (!l) lines.set(lk, { page, x0, x1, y: r.y, h: r.h });
+      else { l.x0 = Math.min(l.x0, x0); l.x1 = Math.max(l.x1, x1); l.y = Math.min(l.y, r.y); l.h = Math.max(l.h, r.h); }
+    }
+    for (const l of lines.values()) if (l.x1 - l.x0 >= 2) out.push({ name, page: l.page, x: l.x0, y: l.y, w: l.x1 - l.x0, h: l.h });
+  };
+  for (const b of marksOf(doc)) add(b.name.replace(/#\d+$/, "").slice(2, -2), b.h, b.start, b.end);
+  for (const n of names || []) for (const q of ["{{" + n + "}}", "{{ " + n + " }}"]) for (const h of hits(doc, q)) add(n, h, h.charOffset, h.charOffset + (h.length || q.length));
+  return out;
+}
+
 /** 쪽 하나를 canvas에 (scale 1 = 96dpi).
  *  SVG로 그려 그림으로 옮기는 쪽이 글자 자리가 더 정확함(글꼴이 없을 때 숫자가 겹치지 않음). 안 되면 canvas로 바로 그림 */
 export async function renderPage(doc, i, scale = 1) {
   const c = document.createElement("canvas");
   try {
-    const svg = withFonts(fixBorders(doc.renderPageSvg(i)));
+    const svg = pageSvg(doc, i);
     const url = URL.createObjectURL(new Blob([svg], { type: "image/svg+xml" }));
     try {
       const img = new Image(); img.src = url; await img.decode();
@@ -692,6 +805,9 @@ export function cleanHwpDiffs(diffs, rows) {
     const f = String(d.find || "").trim();
     if (!f || /^[\s·.,:;\-–~()\[\]'"‘’“”]+$/.test(f)) return false;
     if (/\t/.test(f)) return false;                 // 탭 칸을 넘는 표시는 칸 자리를 무너뜨림
+    // 줄 앞 번호("4. 2027년…"의 4)는 매주 바뀌는 칸이 아님
+    const rt = rows && rows[d.p] && rows[d.p].text;
+    if (rt && /^\d{1,2}$/.test(f) && /^[\s\-·]*$/.test(rt.slice(0, d.at || 0)) && /^[.)]/.test(rt.slice((d.at || 0) + f.length))) return false;
     return f.length >= 2 || /\d/.test(f);
   }).map((d) => {
     // 확실해 보이는 것만 미리 체크: 숫자·날짜끼리 바뀐 곳, 또는 앞뒤 글이 조금이라도 닮은 긴 글
