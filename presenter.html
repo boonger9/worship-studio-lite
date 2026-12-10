@@ -45,10 +45,21 @@ addEventListener("error", function (e) {
         <button class="btn" id="v-toggle">⏯ 멈춤 / 재생</button>
         <button class="btn" id="v-restart">⏮ 처음부터</button>
         <button class="btn" id="v-unmute" hidden>🔊 소리 켜기</button>
+        <div class="ybar" id="ybar-slide">
+          <button class="btn sm" data-yb="back" title="10초 뒤로">⏪ 10초</button>
+          <input type="range" class="yb-seek" data-yb="seek" min="0" max="1000" value="0" step="1" title="끌어서 원하는 곳으로">
+          <button class="btn sm" data-yb="fwd" title="10초 앞으로">10초 ⏩</button>
+          <span class="yb-time" data-yb="time">0:00 / 0:00</span>
+          <button class="btn sm" data-yb="mute" title="소리 끄기/켜기">🔊</button>
+          <input type="range" class="yb-vol" data-yb="vol" min="0" max="100" value="100" title="소리 크기">
+        </div>
       </div>
       <section class="pr-colors">
-        <div class="cap">🎨 슬라이드 바탕색 <span id="col-msg"></span></div>
-        <div class="pr-swatches" id="swatches"></div>
+        <button class="btn" id="bg-btn"><span class="bg-dot" id="bg-dot"></span>🎨 바탕 바꾸기 · <b id="bg-name"></b></button> <span class="cap" id="col-msg"></span>
+        <div class="pr-bgpop" id="bg-pop" hidden>
+          <div class="row" style="justify-content:space-between"><b>바탕 고르기</b><span class="cap">누르면 큰 화면·성도 폰에 바로 바뀝니다</span><button class="btn sm" id="bg-close">닫기</button></div>
+          <div class="pr-swatches" id="swatches"></div>
+        </div>
       </section>
     </div>
     <div class="pr-right"><div class="cap">다음</div><div class="pr-next" id="next"></div>
@@ -62,6 +73,14 @@ addEventListener("error", function (e) {
           <button class="btn" id="yt-restart" disabled>⏮ 처음부터</button>
           <button class="btn" id="yt-unmute" hidden>🔊 소리 켜기</button>
           <button class="btn" id="yt-stop" disabled>■ 끝내고 슬라이드로</button>
+        </div>
+        <div class="ybar" id="ybar-panel">
+          <button class="btn sm" data-yb="back" title="10초 뒤로">⏪ 10초</button>
+          <input type="range" class="yb-seek" data-yb="seek" min="0" max="1000" value="0" step="1" title="끌어서 원하는 곳으로">
+          <button class="btn sm" data-yb="fwd" title="10초 앞으로">10초 ⏩</button>
+          <span class="yb-time" data-yb="time">0:00 / 0:00</span>
+          <button class="btn sm" data-yb="mute" title="소리 끄기/켜기">🔊</button>
+          <input type="range" class="yb-vol" data-yb="vol" min="0" max="100" value="100" title="소리 크기">
         </div>
         <p class="cap" id="yt-stat"></p>
         <div class="pr-yt-recent" id="yt-recent"></div>
@@ -91,7 +110,7 @@ addEventListener("error", function (e) {
 import { onDatePick } from "./js/dateinput.js";
 import { requireAdmin } from "./js/firebase.js";
 import { mountStage, slideLabel, preloadSlides, esc } from "./js/render.js";
-import { watchChurch, SLIDE_COLORS, saveSlideColor, getChurch } from "./js/church.js";
+import { watchChurch, SLIDE_THEMES, slideLayers, saveSlideColor, getChurch } from "./js/church.js";
 import { watchDeck, expandItems, upcomingSunday, validDeckId, cleanDeck, parseYouTube, ytThumb, uiType, seqOf, itemsFromSeq, restoreBase } from "./js/deck.js";
 import { createLive, clamp, keepAwake, watchDisplayPresence } from "./js/live.js";
 import { mountViewerButton } from "./js/viewers.js";
@@ -106,17 +125,23 @@ requireAdmin($("gate"), () => {
   const live = createLive({ canWrite: true, who: "presenter-" + Math.random().toString(36).slice(2, 7) });
   const drawCur = mountStage($("cur")), drawNext = mountStage($("next"));
   const thumbDraws = [];   // 왼쪽 작은 그림들 (교회 이름·로고가 바뀌면 다시 그림)
-  watchChurch((c) => {
-    drawCur.redraw(); drawNext.redraw(); thumbDraws.forEach((d) => d.redraw());
-    document.querySelectorAll("#swatches [data-c]").forEach((b) => b.classList.toggle("on", b.dataset.c.toLowerCase() === String(c.color || "").toLowerCase()));
-  });
-  // 바탕색 견본: 누르면 송출 창·성도 폰·리모컨에 바로 반영
-  $("swatches").innerHTML = SLIDE_COLORS.map(([n, c]) => `<button class="sw" data-c="${c}" title="${n}" style="background:${c}"><span>${n.replace(/ \(.*\)/, "")}</span></button>`).join("")
-    + `<label class="sw sw-more" title="다른 색 고르기">＋<input type="color" id="col-pick" hidden></label>`;
+  function paintBg(c) {
+    const col = String(c.color || "").toLowerCase(), t = SLIDE_THEMES.find((x) => x[1] === col);
+    $("bg-name").textContent = t ? t[0] : "직접 고른 색";
+    $("bg-dot").style.background = col;
+    document.querySelectorAll("#swatches [data-c]").forEach((b) => b.classList.toggle("on", b.dataset.c === col));
+  }
+  watchChurch((c) => { drawCur.redraw(); drawNext.redraw(); thumbDraws.forEach((d) => d.redraw()); paintBg(c); });
+  // 바탕 견본: [🎨 바탕 바꾸기]를 누르면 펼쳐짐. 누르면 송출 창·성도 폰·리모컨에 바로 반영
+  $("swatches").innerHTML = SLIDE_THEMES.map(([n, c]) => `<button class="sw" data-c="${c}" title="${n}"><i style="background:${slideLayers(c).replace(/"/g, "&quot;")}, ${c}"></i><span>${n}</span></button>`).join("")
+    + `<label class="sw sw-more" title="다른 색 직접 고르기"><span>＋ 다른 색</span><input type="color" id="col-pick" hidden></label>`;
   const setColor = async (c) => { $("col-msg").textContent = "바꾸는 중…"; try { await saveSlideColor(c); $("col-msg").textContent = ""; } catch (e) { $("col-msg").textContent = "⚠ " + e.message; } };
   $("swatches").onclick = (e) => { const b = e.target.closest("[data-c]"); if (b) setColor(b.dataset.c); };
   $("col-pick").onchange = () => setColor($("col-pick").value);
-  document.querySelectorAll("#swatches [data-c]").forEach((b) => b.classList.toggle("on", b.dataset.c.toLowerCase() === String(getChurch().color || "").toLowerCase()));
+  $("bg-btn").onclick = () => { $("bg-pop").hidden = !$("bg-pop").hidden; };
+  $("bg-close").onclick = () => { $("bg-pop").hidden = true; };
+  paintBg(getChurch());
+
   let slides = [], items = [], base = null, deckTitle = "", deckId = null, unwatch = null;
   let ytLive = null;   // 지금 큰 화면에 나가는 유튜브 { id, start, title }
 
@@ -398,9 +423,33 @@ requireAdmin($("gate"), () => {
     const t = Date.now(); vbc.postMessage({ ask: true });
     setTimeout(() => { if (vHeard < t && !$("vbar").hidden) $("vstat").textContent = "영상은 송출 창에서 저절로 재생됩니다. (조절 단추는 송출 창을 연 이 PC에서만 됩니다)"; }, 1500);
   }
+  /* 재생 막대 (진짜 유튜브처럼): 끌어서 원하는 곳으로 · 앞뒤 10초 · 소리 크기. 송출 창이 0.5초마다 시간을 알려 줌 */
+  const fmt = (t) => { t = Math.max(0, Math.floor(t || 0)); const h = Math.floor(t / 3600), m = Math.floor(t / 60) % 60, s2 = String(t % 60).padStart(2, "0"); return h ? `${h}:${String(m).padStart(2, "0")}:${s2}` : `${m}:${s2}`; };
+  let prog = { cur: 0, dur: 0, vol: 100, muted: false };
+  const bars = ["ybar-panel", "ybar-slide"].map((id) => $(id)).filter(Boolean).map((root) => {
+    const el = (k) => root.querySelector(`[data-yb="${k}"]`);
+    const b = { root, seeking: false, voling: false };
+    el("back").onclick = () => vbc && vbc.postMessage({ cmd: "skip", d: -10 });
+    el("fwd").onclick = () => vbc && vbc.postMessage({ cmd: "skip", d: 10 });
+    el("mute").onclick = () => vbc && vbc.postMessage({ cmd: "mute" });
+    const seek = el("seek");
+    seek.addEventListener("pointerdown", () => b.seeking = true);
+    seek.addEventListener("input", () => { b.seeking = true; el("time").textContent = `${fmt(seek.value / 1000 * prog.dur)} / ${fmt(prog.dur)}`; });
+    seek.addEventListener("change", () => { if (vbc && prog.dur) vbc.postMessage({ cmd: "seek", t: seek.value / 1000 * prog.dur }); setTimeout(() => b.seeking = false, 700); });
+    const vol = el("vol");
+    vol.addEventListener("input", () => { b.voling = true; vbc && vbc.postMessage({ cmd: "vol", v: +vol.value }); });
+    vol.addEventListener("change", () => setTimeout(() => b.voling = false, 700));
+    b.paint = () => {
+      if (!b.seeking) { seek.value = prog.dur ? Math.round(prog.cur / prog.dur * 1000) : 0; el("time").textContent = `${fmt(prog.cur)} / ${fmt(prog.dur)}`; }
+      if (!b.voling) vol.value = prog.muted ? 0 : prog.vol;
+      el("mute").textContent = prog.muted || !prog.vol ? "🔇" : "🔊";
+    };
+    return b;
+  });
   if (vbc) vbc.onmessage = (e) => {
     const d = e.data || {}; if (d.from !== "display") return;
     vHeard = Date.now();
+    if (d.prog) { prog = d.prog; bars.forEach((b) => b.paint()); return; }
     if (d.panelEnded) { if (ytLive) { ytLive = null; $("yt-stat").textContent = ""; $("yt-unmute").hidden = true; ytButtons(); render(); } return; }
     const txt = d.status === "error" ? "⚠ " + d.msg : (VSTAT[d.status] ?? "");
     if (ytLive) { $("yt-stat").textContent = txt; $("yt-unmute").hidden = d.status !== "muted"; if (d.status === "error") { ytLive = null; ytButtons(); render(); } }

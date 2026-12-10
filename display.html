@@ -126,8 +126,20 @@ if (vbc) vbc.onmessage = (e) => {
     if (d.cmd === "toggle") { if (player.getPlayerState() === 1) player.pauseVideo(); else { if (vBox) vBox.hidden = false; player.playVideo(); } }
     if (d.cmd === "restart") { if (vBox) vBox.hidden = false; player.seekTo(vStart, true); player.playVideo(); }
     if (d.cmd === "unmute") { player.unMute(); player.setVolume(100); }
+    // 재생 막대: 원하는 곳으로 · 앞뒤 10초 · 소리 크기
+    if (d.cmd === "seek") { if (vBox) vBox.hidden = false; player.seekTo(Math.max(0, +d.t || 0), true); }
+    if (d.cmd === "skip") { if (vBox) vBox.hidden = false; player.seekTo(Math.max(0, player.getCurrentTime() + (+d.d || 0)), true); }
+    if (d.cmd === "vol") { const v = Math.max(0, Math.min(100, +d.v || 0)); player.setVolume(v); if (v > 0) player.unMute(); else player.mute(); }
+    if (d.cmd === "mute") { if (player.isMuted()) player.unMute(); else player.mute(); }
+    sendProgress();
   } catch (err) {}
 };
+/** 발표자 화면 재생 막대용: 지금 시간·길이·소리 (0.5초마다) */
+function sendProgress() {
+  if (!player || typeof player.getCurrentTime !== "function") return;
+  try { tell({ prog: { cur: player.getCurrentTime() || 0, dur: player.getDuration() || 0, vol: player.getVolume(), muted: player.isMuted(), playing: player.getPlayerState() === 1 } }); } catch (e) {}
+}
+setInterval(sendProgress, 500);
 function useDeck(id) {
   if (!id || id === deckId) return;
   deckId = id;
