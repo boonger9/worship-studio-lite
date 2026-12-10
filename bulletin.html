@@ -38,11 +38,12 @@ addEventListener("error", function (e) {
     <h2>① 주보 틀</h2>
     <p class="muted">드라이브 <b>예배스튜디오/주보틀</b> 폴더에 교회가 지금 쓰는 주보를 넣어 두세요. <b>한글(.hwp·.hwpx)</b>, <b>파워포인트(.pptx)</b>, 워드, 구글 문서 모두 됩니다.</p>
     <details class="ppt">
-      <summary><b>파워포인트(PPT) 주보인가요?</b> 지난주·이번 주 주보 파일 두 개를 그대로 올리세요</summary>
-      <p style="line-height:1.8">파워포인트 파일은 바꾸지 않고 <b>그대로</b> 씁니다. 매주 바뀌는 글자만 바꾸고, 글꼴·글상자·그림·색은 원래 파일 그대로입니다.
-      만든 주보는 <b>PDF</b>와 <b>파워포인트 파일(.pptx)</b> 두 가지로 저장됩니다. 파워포인트에서 열어 인쇄하면 교회가 손으로 만든 것과 같은 모양입니다.<br>
-      ① 드라이브 <b>예배스튜디오/주보틀</b> 폴더에 <b>지난주</b>와 <b>이번 주</b> 주보 파일(.pptx)을 올리고 [↻ 다시 읽기] → ② 아래 <b>[바뀐 곳 찾기]</b> → ③ <b>[이 표시로 틀 만들기]</b>. 처음 한 번만 하면 됩니다.<br>
-      글이 길어져 줄이 넘치면, 손으로 하시던 것처럼 <b>그 칸 글자만 조금씩 작게</b> 해서 원래 줄에 맞춥니다. 설교 요약처럼 글상자를 통째로 바꾸는 곳은 원래 문단 모양(제목 줄·본문 줄)을 그대로 따라 채우고, 글상자에 꼭 맞게 크기를 맞춥니다.</p>
+      <summary><b>파워포인트(PPT) 주보인가요?</b> 주보 파일(.pptx)을 그대로 올리세요</summary>
+      <p style="line-height:1.8">파워포인트 파일은 바꾸지 않고 <b>그대로</b> 씁니다. 글꼴·글상자·그림·색은 원래 파일 그대로이고, 고친 글자만 바뀝니다.
+      만든 주보는 <b>PDF</b>와 <b>파워포인트 파일(.pptx)</b> 두 가지로 저장됩니다.<br>
+      <b>따로 표시할 것이 없습니다.</b> 아래 ②에서 주보 그림의 글을 누르면 그 자리에서 바로 고칠 수 있습니다. 주보에 있는 글은 무엇이든(찬송·본문·기도자·설교자·봉사위원·모임 시간…) 고칠 수 있습니다.<br>
+      날짜·호수는 저절로 한 주씩 넘어가고, 고치지 않은 글은 지난주 주보 그대로 갑니다. 글이 길어져 줄이 넘치면 손으로 하시던 것처럼 <b>그 줄 글자만 조금씩 작게</b> 해서 원래 자리에 맞춥니다.
+      설교 요약·교회 소식처럼 글이 많은 글상자는 [📝 글상자 글 전체를 한꺼번에 고치기]로 통째로 바꿀 수 있습니다(원래 문단 모양을 따라 채우고 글상자에 꼭 맞게 크기를 맞춤).</p>
       <p class="muted">PDF는 이 컴퓨터에 깔린 글꼴로 그립니다. 주보에 쓴 글꼴이 이 컴퓨터에 없으면 비슷한 무료 글꼴로 그리니, 주보를 만들던 교회 컴퓨터에서 하시면 원본과 똑같습니다. (파워포인트 파일에는 원래 글꼴이 그대로 남습니다)</p>
     </details>
     <details class="hwp">
@@ -106,6 +107,8 @@ addEventListener("error", function (e) {
       <div id="hx-pop" class="pop" hidden>
         <div class="row"><b id="hx-name"></b><span class="grow"></span><button class="btn" id="hx-x" type="button" title="닫기">✕</button></div>
         <input type="text" id="hx-val" autocomplete="off" enterkeyhint="done">
+        <textarea id="hx-area" rows="10" hidden></textarea>
+        <button class="btn" id="hx-boxbtn" type="button" hidden style="margin:4px 0">📝 이 글상자 글 전체를 한꺼번에 고치기</button>
         <div id="hx-chips" class="chips"></div>
         <div class="row"><button class="btn" id="hx-undo" type="button">↩ 원래대로</button><span class="grow"></span><button class="btn primary" id="hx-ok" type="button">✓ 다 고쳤어요</button></div>
       </div>
@@ -242,8 +245,7 @@ requireAdmin($("gate"), async () => {
         await showFonts();
       } else if (f.kind === "pptx") {
         const X = await pptLib(), deck = await X.prepare(await X.openPptx(await pptBytes(tplId)));
-        fields = X.pptxFields(deck); blockSet = new Set(X.blockNames(deck));
-        await pptFonts(deck, true);
+        fields = []; await pptFonts(deck, true);   // 글꼴 표만 (고치기는 ②에서 주보 그림을 눌러서)
       } else fields = (await callGas("bulletinFields", { id: tplId })).fields;
     } catch (e) { fields = []; err(e); }
     const oldNames = fields.filter((n) => /^칸\d+$/.test(n)).length;
@@ -255,9 +257,9 @@ requireAdmin($("gate"), async () => {
       $("helper").hidden = false;
     }
     $("helper").hidden = fields.length > 0;
-    if (f.kind === "hwp") {   // 한글 주보는 표시가 없어도 됨: 주보 그림의 글을 눌러 바로 고침
+    if (f.kind === "hwp" || f.kind === "pptx") {   // 한글·파워포인트 주보는 표시가 없어도 됨: 주보 그림의 글을 눌러 바로 고침
       $("helper").hidden = true;
-      $("tpl-info").innerHTML = "✔ 한글 주보입니다. 아래 ②에서 주보 그림의 <b>고칠 글을 누르세요.</b>";
+      $("tpl-info").innerHTML = `✔ ${f.kind === "hwp" ? "한글" : "파워포인트"} 주보입니다. 아래 ②에서 주보 그림의 <b>고칠 글을 누르세요.</b>`;
       await fillForm(); return;
     }
     if (fields.length) await fillForm();
@@ -269,7 +271,7 @@ requireAdmin($("gate"), async () => {
     const items = deck ? (Array.isArray(deck.items) ? deck.items : Object.values(deck.items || {})) : [];
     $("result").hidden = !(mine && mine.pdfUrl);
     if (mine && mine.pdfUrl) { $("r-drive").href = mine.pdfUrl; $("r-open").href = mine.pdfUrl; viewBytes = null; $("r-down").removeAttribute("href"); }
-    const isH = isHwpFile(tplId);
+    const isH = isHwpFile(tplId) || isPptFile(tplId);
     $("hx").hidden = !isH; $("list-box").hidden = $("rare-add").hidden = isH;
     if (isH) { $("rare-box").hidden = true; $("pv").hidden = true; $("fill").hidden = false; return hwpEditor(date, items, mine, prev); }
     const auto = autoValues(fields, { date, items, prev });
@@ -423,7 +425,7 @@ requireAdmin($("gate"), async () => {
   $("fields").addEventListener("focusin", (e) => { const f = e.target.dataset && e.target.dataset.f; if (f) hot(f, false); });
   $("rare-fields").addEventListener("focusin", (e) => { const f = e.target.dataset && e.target.dataset.f; if (f) hot(f, false); });
 
-  /* ---------- 한글 주보: 주보 그림에서 아무 글이나 눌러 그 자리에서 고치기 ----------
+  /* ---------- 한글·파워포인트 주보: 주보 그림에서 아무 글이나 눌러 그 자리에서 고치기 ----------
      · 평소엔 깨끗한 주보 그림만. 마우스를 올리면 그 글에 얇은 테두리, 누르면 고치는 칸이 뜸
      · 타이핑하는 대로 그 자리에 바로 보이고(흰 바탕 글), 잠시 뒤 진짜 주보에 넣어 그림을 다시 그림(점선·장평까지)
      · 고친 곳은 저절로 저장 → 다음에 열어도 그대로. 다음 주는 이번 주 주보에서 시작(날짜·호수·새벽기도 날짜는 저절로) */
@@ -434,7 +436,58 @@ requireAdmin($("gate"), async () => {
   const hxState = (t) => { $("hx-state").textContent = t || ""; };
   const tick = () => new Promise((r) => setTimeout(r, 30));
   const labelOf = (u) => String((u && u.label) || "").replace(/^[*※\s]+|[:：\s]+$/g, "") || "고칠 글";
-  const pack = (e) => ({ page: e.page, x: Math.round(e.x * 10) / 10, y: Math.round(e.y * 10) / 10, idx: e.idx, key: e.key, off: e.off, label: String(e.label || "").slice(0, 40), t: String(e.t || "").slice(0, 2000), v: String(e.v || "").slice(0, 2000) });
+  const pack = (e) => e.si != null
+    ? { page: e.page, x: Math.round(e.x * 10) / 10, y: Math.round(e.y * 10) / 10, si: e.si, key: e.key, pi: e.pi, seg: e.seg, ...(e.box ? { box: 1 } : {}), label: String(e.label || "").slice(0, 40), t: String(e.t || "").slice(0, e.box ? 200 : 2000), v: String(e.v || "").slice(0, e.box ? 4500 : 2000) }   // 파워포인트: 쪽·글상자·문단·줄
+    : { page: e.page, x: Math.round(e.x * 10) / 10, y: Math.round(e.y * 10) / 10, idx: e.idx, key: e.key, off: e.off, label: String(e.label || "").slice(0, 40), t: String(e.t || "").slice(0, 2000), v: String(e.v || "").slice(0, 2000) };
+
+  /* 한글·파워포인트마다 다른 부분 (아래 고치기 화면은 같음) */
+  const ED_HWP = {
+    lib: () => hwpLib(), bytes: (id) => hwpBytes(id),
+    async open(L, bytes) { await L.useFonts(fontPlan); return L.openHwp(bytes); },
+    free(doc) { doc && doc.free && doc.free(); },
+    prep: (L, doc, st, date) => L.prepDoc(doc, st, date, true),
+    count: (L, doc) => doc.pageCount(),
+    async page(L, doc, i) { const svg = L.pageSvg(doc, i); return { url: URL.createObjectURL(new Blob([svg], { type: "image/svg+xml" })), size: L.pageSize(svg) }; },
+    unitAt: (L, doc, i, x, y) => L.unitAt(doc, i, x, y),
+    match: (edits, u) => edits.find((x) => x.page === u.page && u.parts.some((q) => q.key === x.key && q.start === x.off)),
+    make: (L, u, p) => ({ page: u.page, x: p ? p.x : u.x, y: p ? p.y : u.y, idx: u.idx, key: u.parts[0].key, off: u.parts[0].start, label: labelOf(u), t: L.plainText(u.text), v: L.plainText(u.text) }),
+    same: (L, a, b) => L.plainText(a) === L.plainText(b),
+    /** 고친 글을 넣음 → 그림을 다시 그린 뒤 부를 '새 자리 찾기' */
+    apply(L, doc, e) { const u = L.findUnit(doc, e); if (!u) return null; L.setUnit(doc, u, e.v, true); const u2 = L.track(doc, e); return () => u2; },
+    find: (L, doc, e) => L.findUnit(doc, e),
+  };
+  const ED_PPT = {
+    lib: () => pptLib(), bytes: (id) => pptBytes(id),
+    async open(L, bytes) {
+      const deck = await L.prepare(await L.openPptx(bytes));
+      await pptFonts(deck, false);   // 이 컴퓨터에 없는 글꼴은 비슷한 무료 글꼴로 (줄 나눔도 맞춤)
+      return L.editStart(deck);
+    },
+    free() {},
+    async prep(L, deck, st, date) {
+      const auto = L.autoEdits(deck, date);
+      deck.ed = { pre: [...(st.pre || []), ...auto], st };   // 쪽을 다시 만들 때마다 이 차례로 넣음: 지난번 고친 것 → 날짜·호수 → 이번 주 고친 것
+      let missed = 0;
+      for (let si = 0; si < deck.slides.length; si++) missed += (await L.applySlide(deck, si, pptList(deck, si))).missed.length;
+      return { auto, missed };
+    },
+    count: (L, deck) => deck.slides.filter((s) => !s.hidden).length,
+    async page(L, deck, i) { const v = await L.slideView(deck, pptSi(deck, i)); return { url: v.url, size: { w: v.w, h: v.h } }; },
+    unitAt(L, deck, i, x, y) { const u = L.unitAt(deck, pptSi(deck, i), x, y); if (u) u.page = i; return u; },
+    match: (edits, u) => edits.find((x) => x.si === u.si && x.key === u.key && (x.box || (x.pi === u.pi && x.seg === u.seg))),
+    make: (L, u, p) => ({ page: u.page, x: p ? p.x : u.rect.x, y: p ? p.y : u.rect.y, si: u.si, key: u.key, pi: u.pi, seg: u.seg, label: labelOf(u), t: u.text, v: u.text }),
+    same: (L, a, b) => String(a) === String(b),
+    async apply(L, deck, e) {
+      const list = HX.st.edits;   // 아직 목록에 없는 새 칸도 넣어 봄
+      const r = await L.applySlide(deck, e.si, pptList(deck, e.si, list.includes(e) ? null : e));
+      return () => { const u = L.unitOfEdit(deck, e); if (u) u.page = e.page; return u; };
+    },
+    find(L, deck, e) { const u = L.unitOfEdit(deck, e); if (u) u.page = e.page; return u; },
+  };
+  const pptSi = (deck, i) => deck.slides.map((s, k) => (s.hidden ? -1 : k)).filter((k) => k >= 0)[i];
+  /** 그 쪽에 넣을 고친 것들 (차례대로) */
+  const pptList = (deck, si, extra) => [...deck.ed.pre, ...deck.ed.st.edits, ...(extra ? [extra] : [])].filter((e) => e.si === si);
+  const edOf = (id) => (isPptFile(id) ? ED_PPT : ED_HWP);
   const hxValues = (st) => [["#base", st.base], ...st.named.map((v) => [String(v[0]).slice(0, 30), String(v[1]).slice(0, 5000)]),
     ...st.pre.map((e) => ["#p", JSON.stringify(pack(e))]), ...st.edits.map((e) => ["#e", JSON.stringify(pack(e))])];
 
@@ -450,34 +503,33 @@ requireAdmin($("gate"), async () => {
   }
 
   async function hwpEditor(date, items, mine, prev) {
-    const seq = ++HX.seq, H = await hwpLib();
+    const ED = edOf(tplId), seq = ++HX.seq, H = await ED.lib();
     closeHx(false);
     HX.date = date; HX.chips = hxChips(items);
-    $("fill-lead").innerHTML = "주보에서 <b>고칠 글을 누르세요.</b> 그 자리에서 바로 고쳐집니다. 고치지 않은 글은 지난주 그대로 갑니다.<br><span class=\"muted\">찬송은 번호만 바꿔도 점선(······)이 저절로 맞춰집니다. 다 고치면 맨 아래 <b>[📰 주보 만들기]</b>를 누르세요.</span>";
+    $("fill-lead").innerHTML = "주보에서 <b>고칠 글을 누르세요.</b> 그 자리에서 바로 고쳐집니다. 고치지 않은 글은 지난주 그대로 갑니다.<br><span class=\"muted\">" + (ED === ED_PPT ? "글이 길어지면 그 줄 글자만 조금씩 작게 해서 원래 자리에 맞춥니다." : "찬송은 번호만 바꿔도 점선(······)이 저절로 맞춰집니다.") + " 다 고치면 맨 아래 <b>[📰 주보 만들기]</b>를 누르세요.</span>";
     // 어디서 시작할지: 이번 주에 고치던 것 > 지난주에 만든 주보 > 지난주에 고치던 것 > 주보틀
     let st;
     if (mine && V(mine, "#base").length) st = { base: V(mine, "#base")[0], named: namedOf(mine), pre: V(mine, "#p").map(J).filter(Boolean), edits: V(mine, "#e").map(J).filter(Boolean), from: "이번 주에 고치던 주보" };
     else if (prev && V(prev, "#hwp").length) st = { base: V(prev, "#hwp")[0], named: [], pre: [], edits: [], from: `지난주(${prev.date}) 주보` };
     else if (prev && V(prev, "#base").length) st = { base: V(prev, "#base")[0], named: namedOf(prev), pre: [...V(prev, "#p"), ...V(prev, "#e")].map(J).filter(Boolean), edits: [], from: `지난주(${prev.date})에 고친 내용` };
     else st = { base: tplId, named: namedOf(mine || prev), pre: [], edits: [], from: "주보틀" };
-    hxState("주보 여는 중… (처음엔 30초~1분)");
+    hxState(ED === ED_PPT ? "주보 여는 중…" : "주보 여는 중… (처음엔 30초~1분)");
     $("hx-auto").textContent = "";
     try {
-      await H.useFonts(fontPlan);
       let bytes;
-      try { bytes = await hwpBytes(st.base); }
-      catch (e) { if (st.base === tplId) throw e; st = { ...st, base: tplId, pre: [], named: [], from: "주보틀 (지난주 파일을 찾지 못함)" }; bytes = await hwpBytes(tplId); }
+      try { bytes = await ED.bytes(st.base); }
+      catch (e) { if (st.base === tplId) throw e; st = { ...st, base: tplId, pre: [], named: [], from: "주보틀 (지난주 파일을 찾지 못함)" }; bytes = await ED.bytes(tplId); }
       if (seq !== HX.seq) return;
-      const doc = await H.openHwp(bytes);
-      if (seq !== HX.seq) { doc.free && doc.free(); return; }   // 그새 날짜를 바꿈
-      if (HX.doc && HX.doc.free) HX.doc.free();
-      HX.doc = doc; HX.st = st; HX.hwpx = bytes[0] === 0x50;   // hwpx는 zip(PK)
-      hxDraw(H);   // 원래 주보를 먼저 보여 주고
+      const doc = await ED.open(H, bytes);
+      if (seq !== HX.seq) { ED.free(doc); return; }   // 그새 날짜를 바꿈
+      if (HX.doc && HX.ed) HX.ed.free(HX.doc);
+      HX.doc = doc; HX.st = st; HX.ed = ED; HX.L = H; HX.hwpx = bytes[0] === 0x50;   // hwpx는 zip(PK)
+      await hxDraw();   // 원래 주보를 먼저 보여 주고
       hxState("이번 주 날짜로 바꾸고, 고친 곳을 넣는 중…"); await tick();
       if (seq !== HX.seq) return;
-      const r = await H.prepDoc(doc, st, date, true);
+      const r = await ED.prep(H, doc, st, date);
       if (seq !== HX.seq) return;
-      hxDraw(H);
+      await hxDraw();
       const a = r.auto.filter((x) => x.what !== "새벽기도 날짜"), dawn = r.auto.filter((x) => x.what === "새벽기도 날짜");
       $("hx-auto").innerHTML = `📄 <b>${esc(st.from)}</b>에서 시작했습니다.` + (r.auto.length ? ` 저절로 바꾼 곳: ${a.map((x) => `${esc(x.what)} ${esc(x.from)} → <b>${esc(x.to)}</b>`).join(", ")}${dawn.length ? `${a.length ? ", " : ""}새벽기도 날짜 ${dawn.length}곳` : ""}.` : "")
         + (r.missed ? ` <span style="color:var(--danger)">⚠ 고쳐 둔 곳 ${r.missed}군데를 찾지 못했습니다. 주보를 확인해 주세요.</span>` : "");
@@ -485,12 +537,13 @@ requireAdmin($("gate"), async () => {
     } catch (e) { if (seq === HX.seq) hxState("주보를 열지 못했습니다: " + (e.message || e)); }
   }
   /** 쪽 그림 다시 그리기 (only: 그 쪽만) */
-  function hxDraw(H, only) {
-    const doc = HX.doc, n = doc.pageCount(), box = $("hx-pages");
+  async function hxDraw(only) {
+    const doc = HX.doc, ED = HX.ed, H = HX.L, n = ED.count(H, doc), box = $("hx-pages");
     if (box.children.length !== n) { box.innerHTML = ""; HX.urls.forEach((u) => URL.revokeObjectURL(u)); HX.urls = []; HX.sizes = []; }
     for (let i = 0; i < n; i++) {
       if (only != null && i !== only && box.children[i]) continue;
-      const svg = H.pageSvg(doc, i), size = H.pageSize(svg), url = URL.createObjectURL(new Blob([svg], { type: "image/svg+xml" }));
+      const { url, size } = await ED.page(H, doc, i);
+      if (doc !== HX.doc) { URL.revokeObjectURL(url); return; }
       let pg = box.children[i];
       if (!pg) { pg = document.createElement("div"); pg.className = "pv-page"; pg.dataset.page = i; pg.innerHTML = `<img alt="주보 ${i + 1}쪽">`; box.appendChild(pg); }
       pg.style.aspectRatio = `${size.w}/${size.h}`;
@@ -517,7 +570,7 @@ requireAdmin($("gate"), async () => {
     if (HX.hov) return;
     HX.hov = requestAnimationFrame(async () => {
       HX.hov = 0; const p = hxPt(ev); if (!p || !HX.doc) return hxClear("hx-hov");
-      const H = await hwpLib(), u = H.unitAt(HX.doc, p.i, p.x, p.y);
+      const u = HX.ed.unitAt(HX.L, HX.doc, p.i, p.x, p.y);
       if (!u) return hxClear("hx-hov");
       hxClear("hx-hov"); hxBox(p.pg, p.i, u.rect, "hx-hov");
     });
@@ -525,24 +578,30 @@ requireAdmin($("gate"), async () => {
   $("hx-pages").addEventListener("mouseleave", () => hxClear("hx-hov"));
   $("hx-pages").addEventListener("click", async (ev) => {
     const p = hxPt(ev); if (!p || !HX.doc) return;
-    const H = await hwpLib(), u = H.unitAt(HX.doc, p.i, p.x, p.y);
-    if (!u) { closeHx(true); return; }
     await hxFlush();
-    hxOpen(H, u, p);
+    const u = HX.ed.unitAt(HX.L, HX.doc, p.i, p.x, p.y);
+    if (!u) { closeHx(true); return; }
+    hxOpen(u, p);
   });
   $("hx-zoom").onclick = () => { const z = $("hx-pages").classList.toggle("zoom"); $("hx-zoom").textContent = z ? "🔍 작게 보기" : "🔍 크게 보기"; };
 
   /** 누른 칸 열기: 이미 고친 칸이면 그 기록을 이어서 */
-  function hxOpen(H, u, p) {
-    const st = HX.st;
-    let e = st.edits.find((x) => x.page === u.page && u.parts.some((q) => q.key === x.key && q.start === x.off));
+  function hxOpen(u, p, asBox) {
+    const st = HX.st, ED = HX.ed;
+    let e = ED.match(st.edits, u);
+    if (e && asBox && !e.box) e = null;
     const isNew = !e;
-    if (!e) e = { page: u.page, x: p ? p.x : u.x, y: p ? p.y : u.y, idx: u.idx, key: u.parts[0].key, off: u.parts[0].start, label: labelOf(u), t: H.plainText(u.text), v: H.plainText(u.text) };
+    if (!e) e = ED.make(HX.L, u, p);
+    if (asBox && !e.box) { e.box = true; e.pi = 0; e.seg = 0; e.t = u.boxText; e.v = u.boxText; u.rect = u.boxRect; }
+    if (e.box) u.rect = u.boxRect || u.rect;
     HX.cur = { e, u, isNew };
     const pg = $("hx-pages").children[u.page];
     hxClear("hx-sel"); hxClear("hx-hov"); hxBox(pg, u.page, u.rect, "hx-sel");
-    $("hx-name").textContent = "✏ " + (e.label || labelOf(u));
-    const inp = $("hx-val"); inp.value = e.v;
+    $("hx-name").textContent = "✏ " + (e.box ? "글상자 전체" : (e.label || labelOf(u)));
+    // 파워포인트의 긴 글상자(설교 요약·교회 소식): 한 줄씩 또는 통째로
+    $("hx-boxbtn").hidden = !(u.many && !e.box);
+    $("hx-val").hidden = !!e.box; $("hx-area").hidden = !e.box;
+    const inp = e.box ? $("hx-area") : $("hx-val"); inp.value = e.v;
     // 예배 준비 내용: 찬송 칸이면 찬송 번호를 앞으로
     const hymn = /^\d+\s*장/.test(e.t), chips = [...HX.chips].sort((a, b) => (hymn ? (/^\d+장$/.test(b) - /^\d+장$/.test(a)) : 0));
     $("hx-chips").innerHTML = chips.length ? `<span class="muted" style="font-size:13px;white-space:nowrap;flex-shrink:0">예배 준비에서:</span>` + chips.map((c) => `<button type="button" class="chip" data-c="${esc(c)}">${esc(c)}</button>`).join("") : "";
@@ -557,7 +616,7 @@ requireAdmin($("gate"), async () => {
     const hr = $("hx").getBoundingClientRect(), br = pg.getBoundingClientRect(), s = HX.sizes[u.page], k = br.width / s.w;
     pop.style.top = (br.top - hr.top + (u.rect.y + u.rect.h) * k + 8) + "px";
     pop.style.left = Math.max(0, Math.min(br.left - hr.left + u.rect.x * k - 10, hr.width - Math.min(420, hr.width))) + "px";
-    inp.focus(); inp.select();
+    inp.focus(); if (!e.box) inp.select();
     if (matchMedia("(max-width: 640px)").matches) {   // 핸드폰: 고치는 칸이 아래를 가리므로 누른 곳을 화면 위쪽으로
       const sel = pg.querySelector(".hx-sel"); if (sel) window.scrollBy({ top: sel.getBoundingClientRect().top - innerHeight * 0.22, behavior: "smooth" });
     }
@@ -565,20 +624,24 @@ requireAdmin($("gate"), async () => {
   /** 타이핑하는 대로: 그 자리에 흰 바탕 글로 바로 보여 주고, 잠시 뒤 진짜로 넣음 */
   function hxInput() {
     const c = HX.cur; if (!c) return;
-    c.e.v = $("hx-val").value; $("hx-undo").disabled = c.e.v === c.e.t;
+    c.e.v = (c.e.box ? $("hx-area") : $("hx-val")).value; $("hx-undo").disabled = c.e.v === c.e.t;
+    if (c.e.box) { clearTimeout(HX.timer); HX.timer = setTimeout(hxApply, 350); return; }   // 글상자 통째로는 그림만 다시 (흰 바탕 글 없이)
     const pg = $("hx-pages").children[c.u.page], s = HX.sizes[c.u.page], u = c.u;
     const o = hxBox(pg, u.page, u.rect, "hx-ov"); o.dataset.keep = "1";
     const k = pg.getBoundingClientRect().width / s.w, st = u.style || {};
     o.style.fontSize = ((st.fs || 13) * k) + "px"; o.style.fontWeight = st.bold ? "700" : "400"; o.style.color = st.color || "#000";
-    o.style.fontFamily = st.fam ? `"${st.fam}", serif` : "serif";
+    o.style.fontFamily = st.fam ? (/[",]/.test(st.fam) ? st.fam : `"${st.fam}", serif`) : "serif";
     o.textContent = c.e.v;
-    clearTimeout(HX.timer); HX.timer = setTimeout(hxApply, 450);
+    clearTimeout(HX.timer); HX.timer = setTimeout(hxApply, HX.ed === ED_PPT ? 150 : 450);   // 파워포인트는 다시 그리기가 빨라 곧바로
   }
   $("hx-val").addEventListener("input", hxInput);
+  $("hx-area").addEventListener("input", hxInput);
+  $("hx-area").addEventListener("keydown", (ev) => { if (ev.key === "Escape") { ev.preventDefault(); closeHx(true); } });
+  $("hx-boxbtn").onclick = async () => { const c = HX.cur; if (!c) return; await hxFlush(); const u = HX.ed.find(HX.L, HX.doc, { ...c.e, box: false }) || c.u; hxOpen(u, null, true); };
   $("hx-val").addEventListener("keydown", (ev) => { if (ev.key === "Enter" || ev.key === "Escape") { ev.preventDefault(); closeHx(true); } });
   $("hx-ok").onclick = () => closeHx(true);
   $("hx-x").onclick = () => closeHx(true);
-  $("hx-undo").onclick = () => { const c = HX.cur; if (!c) return; $("hx-val").value = c.e.t; hxInput(); hxApply(); };
+  $("hx-undo").onclick = () => { const c = HX.cur; if (!c) return; (c.e.box ? $("hx-area") : $("hx-val")).value = c.e.t; hxInput(); hxApply(); };
   document.addEventListener("click", (ev) => { if (HX.cur && !ev.target.closest("#hx-pop") && !ev.target.closest("#hx-pages") && !ev.target.closest("#hx-list")) closeHx(true); });
 
   /** 고친 글을 진짜 주보에 넣고 그 쪽 그림만 다시 그림 */
@@ -588,13 +651,18 @@ requireAdmin($("gate"), async () => {
     const e = c.e, v = e.v, doc = HX.doc;
     HX.busy = HX.busy.then(async () => {
       if (doc !== HX.doc) return;
-      const H = await hwpLib(), u = H.findUnit(doc, e); if (!u) return;
-      H.setUnit(doc, u, v, true);
-      const u2 = H.track(doc, e);
-      const list = HX.st.edits, at = list.indexOf(e);
-      if (H.plainText(v) === H.plainText(e.t)) { if (at >= 0) list.splice(at, 1); }   // 원래대로 되돌림
-      else if (at < 0) list.push(e);
-      hxDraw(H, e.page);
+      const ED = HX.ed, H = HX.L, list = HX.st.edits;
+      if (e.v !== v) return;   // 그새 또 고침 (다음 차례가 넣음)
+      const back = ED.same(H, v, e.t), at0 = list.indexOf(e);
+      if (back && at0 >= 0) list.splice(at0, 1);   // 원래대로 되돌림 → 목록에서 빼고 다시 넣음
+      // 글상자를 통째로 고치면 그 글상자의 줄 고치기는 뺌 (통째로 고친 글에 이미 들어 있음)
+      if (e.box) for (let k = list.length - 1; k >= 0; k--) if (list[k] !== e && list[k].si === e.si && list[k].key === e.key && !list[k].box) list.splice(k, 1);
+      if (back && ED === ED_PPT) { await H.applySlide(doc, e.si, pptList(doc, e.si)); }
+      const later = back && ED === ED_PPT ? () => ED.find(H, doc, e) : await ED.apply(H, doc, e); if (!later) return;
+      const at = list.indexOf(e);
+      if (!back && at < 0) list.push(e);
+      await hxDraw(e.page);
+      const u2 = later();
       if (u2 && HX.cur && HX.cur.e === e) { HX.cur.u = u2; const pg = $("hx-pages").children[e.page]; hxBox(pg, e.page, u2.rect, "hx-sel"); }
       $("hx-pages").querySelectorAll(".hx-ov").forEach((o) => { if (!HX.timer) delete o.dataset.keep; });
       hxList(); hxSave();
@@ -613,10 +681,10 @@ requireAdmin($("gate"), async () => {
     $("hx-done-sum").innerHTML = `✏ 이번 주에 고친 곳 <b>${L.length}</b>군데 (저절로 저장됨)`;
     $("hx-list").innerHTML = L.map((e, i) => `<button type="button" class="btn" data-go="${i}" style="text-align:left;justify-content:flex-start">${esc(e.label || "")}: <span class="muted"><s>${esc(e.t.slice(0, 30))}</s></span> → <b>${esc(e.v.slice(0, 40))}</b></button>`).join("");
     $("hx-list").querySelectorAll("[data-go]").forEach((b) => b.onclick = async () => {
-      const e = L[+b.dataset.go], H = await hwpLib(); await hxFlush();
-      const u = H.findUnit(HX.doc, e); if (!u) return;
+      const e = L[+b.dataset.go]; await hxFlush();
+      const u = HX.ed.find(HX.L, HX.doc, e); if (!u) return;
       $("hx-pages").children[e.page].scrollIntoView({ block: "center", behavior: "smooth" });
-      hxOpen(H, u, { x: e.x, y: e.y });
+      hxOpen(u, { x: e.x, y: e.y }, !!e.box);
     });
   }
   /** 고친 곳 저절로 저장 (예배 날짜별). 만든 뒤에 또 고치면 '만든 주보'는 지워 다음 주가 고친 내용에서 시작하게 */
@@ -654,7 +722,7 @@ requireAdmin($("gate"), async () => {
 
   $("tpl").onchange = async () => { tplId = $("tpl").value; await set(ref(rtdb, "private/bulletinTpl"), tplId).catch(() => {}); useTpl(); };
   $("tpl-reload").onclick = loadFiles;
-  onDatePick($("date"), () => { history.replaceState(null, "", "?date=" + $("date").value); if (fields.length || isHwpFile(tplId)) fillForm(); });
+  onDatePick($("date"), () => { history.replaceState(null, "", "?date=" + $("date").value); if (fields.length || isHwpFile(tplId) || isPptFile(tplId)) fillForm(); });
 
   // 표시 도우미
   $("h-diff").onclick = async () => {
@@ -809,25 +877,25 @@ requireAdmin($("gate"), async () => {
     try {
       let r, pdfBytes = null; $("r-check").innerHTML = "";
       if (isPptFile(tplId)) {
-        // 파워포인트 주보: 이 화면에서 채우고(길면 글자 크기 자동 맞춤) 쪽마다 그려 PDF로 → PDF와 .pptx 저장
-        const X = await pptLib(), bytes = await pptBytes(tplId);
-        $("prog").textContent = "글꼴 준비하는 중…";
-        const swapped = await pptFonts(await X.openPptx(bytes), false);
-        $("prog").textContent = "칸 채우는 중…";
-        const { deck, report } = await X.fillPptx(bytes, Object.fromEntries(values));
+        // 파워포인트 주보: 주보 그림에서 고친 그대로(줄마다 글자 크기 맞춘 것까지) 쪽마다 그려 PDF로 → PDF와 .pptx 저장
+        const X = await pptLib();
+        await hxFlush(); clearTimeout(HX.saveT);
+        if (!HX.doc || HX.ed !== ED_PPT) throw new Error("주보를 아직 열지 못했습니다. 잠시 뒤 다시 눌러 주세요.");
+        const deck = HX.doc, st = HX.st;
+        $("prog").textContent = "고친 내용 넣는 중…";
+        let over = [], missed = 0;
+        for (let si = 0; si < deck.slides.length; si++) { const res = await X.applySlide(deck, si, pptList(deck, si)); over.push(...res.over.filter((e) => !e.auto)); missed += res.missed.length; }
         pdfBytes = await X.pptxToPdf(deck, (i, n) => { $("prog").textContent = `쪽 그리는 중… ${i}/${n}`; });
-        const pptOut = await X.pptxBytes(deck);
-        $("prog").textContent = "원본과 비교하는 중…";
-        const chk = await X.checkOutside(bytes, deck).catch(() => null);
+        const pptOut = await X.editBytes(deck);
         $("prog").textContent = "드라이브에 저장하는 중…";
         r = await callGas("saveBulletinFiles", { date, pdf: X.toB64(pdfBytes), hwp: X.toB64(pptOut), ext: "pptx" });
         r.name = date + " 주보.pdf"; r.pptUrl = r.hwpUrl; r.hwpUrl = "";
+        const pid = (String(r.pptUrl || "").match(/\/d\/([^/?]+)/) || [])[1];
+        values = [...hxValues(st), ...(pid ? [["#hwp", pid]] : [])];   // 다음 주는 이 파일에서 시작
         const lines = [];
-        if (chk) lines.push(chk.outside ? `⚠ 자동 비교: 바뀐 칸 밖에서 원본과 다른 곳이 <b>${chk.outside}곳</b> 있습니다. PDF를 확인해 주세요.` : "✔ 자동 비교: 바뀐 칸 밖은 원본과 <b>똑같습니다</b>.");
-        const small = report.filter((x) => !x.block && !x.overflow && x.to < x.from), bl = report.filter((x) => x.block && !x.overflow), over = report.filter((x) => x.overflow);
-        if (small.length) lines.push("글이 길어 원래 줄에 맞게 글자를 줄인 칸: " + small.map((x) => `${esc(rareLabel(x.name))} ${x.from}→${x.to}pt`).join(", "));
-        if (bl.length) lines.push("글상자에 꼭 맞게 크기를 맞춘 칸: " + bl.map((x) => `${esc(x.name)} ${Math.round(x.scale * 100)}%`).join(", "));
-        if (over.length) lines.push(`<b style="color:var(--danger)">⚠ 글이 너무 길어 다 들어가지 않는 칸: ${over.map((x) => esc(rareLabel(x.name))).join(", ")} — 조금 줄여 주세요.</b>`);
+        if (over.length) lines.push(`<b style="color:var(--danger)">⚠ 글이 너무 길어 다 들어가지 않는 곳: ${over.map((e) => esc(e.label || e.v.slice(0, 12))).join(", ")} — 조금 줄여 주세요.</b>`);
+        if (missed) lines.push(`<b style="color:var(--danger)">⚠ 고쳐 둔 곳 ${missed}군데를 찾지 못했습니다. PDF를 확인해 주세요.</b>`);
+        const swapped = (fontPlan || []).filter((p) => p.key).map((p) => ({ name: p.name, label: X.FONTS[p.key][1] }));
         if (swapped.length) lines.push("이 컴퓨터에 없는 글꼴을 비슷한 무료 글꼴로 그렸습니다(파워포인트 파일에는 원래 글꼴 그대로): " + swapped.map((x) => `${esc(x.name)} → ${esc(x.label)}`).join(", "));
         $("r-check").innerHTML = lines.join("<br>");
       } else if (isHwpFile(tplId)) {

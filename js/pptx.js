@@ -1595,3 +1595,192 @@ export async function checkOutside(tplBytes, outDeck) {
 }
 export const fromB64 = (b64) => Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
 export function toB64(bytes) { let s = ""; for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000)); return btoa(s); }
+
+/* ======================= 주보 그림에서 바로 고치기 =======================
+ * 표시({{ }})도, 두 주 비교도 없이: 주보의 아무 글 줄이나 눌러 고침. 고치지 않은 글은 그대로.
+ * - 줄 고치기 e = { si, key, pi, seg, t(누를 때 글), v(새 글) } : 그 줄 글자 모양을 글자마다 따라 새 글을 넣고,
+ *   원래보다 줄이 늘거나 칸을 넘으면 그 줄 글자만 0.5pt씩 줄임(60%까지). 짧아지면 원래 크기로 돌아감
+ * - 글상자 통째로 e = { si, key, box: true, t, v } : 원래 문단 모양(제목 줄·본문 줄)을 따라 채우고 글상자에 맞게 크기 맞춤
+ * - 고칠 때마다 그 쪽을 '처음 연 모양'에서 다시 만들어 고친 것을 차례로 넣음 → 여러 번 고쳐도 모양이 흐트러지지 않음
+ */
+/** 고치기 시작: 처음 연 모양을 기억 (deck은 prepare 한 것) */
+export function editStart(deck) {
+  deck.base = deck.slides.map((s) => s.doc.cloneNode(true));
+  deck.shr = { ...((deck.meta && deck.meta.shr) || {}) };   // 지난번에 글이 길어 줄였던 줄의 원래 크기 ("si:key:pi:seg" → 1/100pt)
+  deck.boxes = [];
+  return deck;
+}
+const rowId = (e) => `${e.si}:${e.key}:${e.pi}:${e.seg}`;
+/** 그 쪽을 처음 모양으로 되돌림 */
+function resetSlide(deck, si) {
+  const s = deck.slides[si], d = deck.base[si].cloneNode(true);
+  s.doc = d; deck.pkg.docs.set(s.part, d); deck.dirty.add(s.part);
+}
+function slideRows(deck, si) {
+  const s = deck.slides[si], rows = [];
+  txBodiesOf(s).forEach((tb, key) => kids(tb, "a", "p").forEach((p, pi) => {
+    let row = { si, key, pi, seg: 0, text: "", pieces: [], p, tb }; rows.push(row);
+    for (const c of p.children) {
+      if (c.namespaceURI !== NS.a) continue;
+      if (c.localName === "br") { row = { si, key, pi, seg: row.seg + 1, text: "", pieces: [], p, tb, br: c }; rows.push(row); continue; }
+      if (c.localName !== "r" && c.localName !== "fld") continue;
+      const t = (tOf(c) || {}).textContent || "";
+      row.pieces.push({ r: c, start: row.text.length, end: row.text.length + t.length }); row.text += t;
+    }
+  }));
+  return rows;
+}
+/** 고친 줄 찾기: 같은 자리 → 같은 글 */
+function findRow(rows, e) {
+  const same = rows.find((r) => r.key === e.key && r.pi === e.pi && r.seg === e.seg);
+  if (same && (same.text === e.t || same.text === e.v)) return same;
+  const byText = rows.filter((r) => r.text === e.t && e.t.trim());
+  if (byText.length) return byText.sort((a, b) => Math.abs(a.key - e.key) - Math.abs(b.key - e.key) || Math.abs(a.pi - e.pi) - Math.abs(b.pi - e.pi))[0];
+  return same && !e.t.trim() ? same : null;
+}
+const occOf = (tb, runs) => { const set = new Set(runs), out = []; for (const p of tb.lay.paras) for (const ln of p.lines) if (ln.segs.some((sg) => set.has(sg.el) || (sg.els && sg.els.some((x) => set.has(x))))) out.push(ln); return out; };
+/** 줄 하나 고치기 (box: 그 글상자의 그림 기록) */
+function setRow(deck, row, v, box) {
+  const doc = row.p.ownerDocument;
+  const tb0 = box.relayout(), oldRuns = row.pieces.map((pc) => pc.r);
+  const refLines = oldRuns.length ? occOf(tb0, oldRuns) : [];
+  const ref = { n: Math.max(1, refLines.length), w: Math.max(0, ...refLines.map((l) => l.left + l.w)), h: tb0.lay.height };
+  // 글자마다 원래 모양
+  const proto = { text: "", rp: [], kind: kindOf(row.text) };
+  for (const pc of row.pieces) { const rp = at(pc.r, "a:rPr"), t = (tOf(pc.r) || {}).textContent || ""; for (const ch of t) { proto.text += ch; proto.rp.push(rp); } }
+  if (!proto.rp.length) { const rp = (row.br && at(row.br, "a:rPr")) || at(row.p, "a:endParaRPr"); proto.rp.push(rp ? (() => { const c = doc.createElementNS(NS.a, "a:rPr"); for (const a of rp.attributes) c.setAttribute(a.name, a.value); for (const k of rp.children) c.appendChild(k.cloneNode(true)); return c; })() : null); proto.text = " "; }
+  // 실제 크기를 적어 둠 (줄일 때 기준)
+  const sz0 = oldRuns.length ? runSz(oldRuns[0], tb0) : 0;
+  let runs = String(v).length ? runsLike(proto, String(v), doc) : [];
+  if (!runs.length) { const r = doc.createElementNS(NS.a, "a:r"); if (proto.rp[0]) r.appendChild(proto.rp[0].cloneNode(true)); const t = doc.createElementNS(NS.a, "a:t"); r.appendChild(t); runs = [r]; }
+  const anchor = oldRuns[0] || (row.br ? row.br.nextSibling : at(row.p, "a:endParaRPr"));
+  for (const r of runs) row.p.insertBefore(r, anchor || null);
+  for (const r of oldRuns) r.parentNode && r.parentNode.removeChild(r);
+  // 지난번에 줄였던 줄이면 원래 크기에서 다시 맞춤
+  const id = rowId(row), orig = deck.shr[id];
+  const tb1 = box.relayout();
+  const start = runs.map((r) => runSz(r, tb1));
+  if (orig && sz0 && orig > sz0) runs.forEach((r, i) => { start[i] = Math.round(start[i] * orig / sz0); setSz(r, start[i]); });
+  // 넘치면 그 줄 글자만 0.5pt씩 줄임
+  let shrunk = false, over = false;
+  for (let it = 0; it < 80; it++) {
+    const tb = box.relayout(), inner = innerOf(tb), ls = occOf(tb, runs), w = Math.max(0, ...ls.map((l) => l.left + l.w));
+    over = ls.length > ref.n || (!tb.wrap && w > Math.max(inner.w, ref.w) + 0.5 * EMU_PX) || (tb.wrap && tb.lay.height > Math.max(inner.h, ref.h) + 2 * EMU_PX);
+    if (!over) break;
+    let moved = false;
+    runs.forEach((r, i) => { const cur = runSz(r, tb); if (cur - 50 >= Math.round(start[i] * 0.6)) { setSz(r, cur - 50); moved = true; } });
+    if (!moved) break; shrunk = true;
+  }
+  const full = Math.max(...start);
+  if (shrunk || (orig && orig > sz0)) { const now = runSz(runs[0], box.relayout()); if (now < full) deck.shr[id] = Math.max(deck.shr[id] || 0, start[0]); else delete deck.shr[id]; }
+  return { runs, over, shrunk };
+}
+/** 그 쪽에 고친 것들을 다시 넣음 (edits: 이 쪽 것만, 넣은 차례대로) → { missed: 못 찾은 것, over: 다 안 들어간 것 } */
+export async function applySlide(deck, si, edits) {
+  resetSlide(deck, si);
+  const keep = (deck.meta && deck.meta.shr) || {};
+  for (const k of Object.keys(deck.shr)) if (k.startsWith(si + ":")) delete deck.shr[k];
+  for (const k of Object.keys(keep)) if (k.startsWith(si + ":")) deck.shr[k] = keep[k];
+  const out = { missed: [], over: [] };
+  const boxesNow = async () => new Map((await renderSlideSvg(deck, si)).boxes.map((b) => [b.key, b]));
+  let bm = await boxesNow();
+  // 글상자 통째로 먼저, 그다음 줄 고치기 (줄 자리가 흔들리지 않게)
+  for (const e of edits.filter((x) => x.box)) {
+    const tb = txBodiesOf(deck.slides[si])[e.key];
+    if (!tb || !bm.get(e.key)) { out.missed.push(e); continue; }
+    const r = await fillBlock(deck, [{ si, key: e.key, txBody: tb }], e.v, 1, new Map([[si + ":" + e.key, bm.get(e.key)]]));
+    if (r.overflow) out.over.push(e);
+    bm = await boxesNow();
+  }
+  for (const e of edits.filter((x) => !x.box)) {
+    const row = findRow(slideRows(deck, si), e), box = row && bm.get(row.key);
+    if (!row || !box) { out.missed.push(e); continue; }
+    if (row.text === e.v) continue;
+    const r = setRow(deck, row, e.v, box);
+    if (r.over) out.over.push(e);
+  }
+  deck.dirty.add(deck.slides[si].part);
+  return out;
+}
+/** 쪽 그림(SVG, 글꼴 넣음) → { url(blob), w, h } + 누를 자리 기억 */
+export async function slideView(deck, si) {
+  const { svg, w, h, boxes } = await renderSlideSvg(deck, si);
+  deck.boxes[si] = boxes;
+  return { url: URL.createObjectURL(new Blob([withFonts(svg)], { type: "image/svg+xml" })), w, h };
+}
+/** 누른 자리(px)의 글 줄 → { si, key, pi, seg, text, rect(px), style, label, many(글상자에 줄이 많음), boxText, boxRect } */
+export function unitAt(deck, si, x, y) {
+  const boxes = deck.boxes[si] || [], X = x * EMU_PX, Y = y * EMU_PX;
+  let best = null;
+  for (const b of boxes) {
+    if (!b.lines || !b.lines.length) continue;
+    // 줄 높이의 위아래 조금, 글 끝 너머도 조금 봐 줌
+    for (const ln of b.lines) {
+      const pad = ln.h * 0.15, padX = Math.min(ln.h, 12 * EMU_PX);
+      if (Y < ln.y - pad || Y > ln.y + ln.h + pad || X < ln.x - padX || X > ln.x + ln.w + padX) continue;
+      const d = (X < ln.x ? ln.x - X : X > ln.x + ln.w ? X - ln.x - ln.w : 0) + Math.abs(Y - (ln.y + ln.h / 2)) * 0.2;
+      if (!best || d < best.d) best = { d, b, ln };
+    }
+  }
+  if (!best) return null;
+  return unitOf(deck, si, best.b, best.ln.pi, segOf(best.b, best.ln));
+}
+const segOf = (b, ln) => { let seg = 0; for (const l of b.lines) { if (l === ln) break; if (l.pi === ln.pi && l.br) seg++; } return seg; };
+function unitOf(deck, si, b, pi, seg) {
+  const rows = slideRows(deck, si), row = rows.find((r) => r.key === b.key && r.pi === pi && r.seg === seg); if (!row) return null;
+  // 이 줄이 차지한 그림 줄들
+  const mine = []; let s = 0;
+  for (const l of b.lines) { if (l.pi === pi && s === seg) mine.push(l); if (l.pi === pi && l.br) s++; }
+  if (!mine.length) return null;
+  const x0 = Math.min(...mine.map((l) => l.x)), y0 = Math.min(...mine.map((l) => l.y)), x1 = Math.max(...mine.map((l) => l.x + l.w)), y1 = Math.max(...mine.map((l) => l.y + l.h));
+  let sg = null; for (const p of b.tb.lay.paras) for (const ln of p.lines) for (const q of ln.segs) if (!sg && row.pieces.some((pc) => pc.r === q.el || (q.els && q.els.includes(pc.r)))) sg = q;
+  const st = sg ? { fs: sg.st.sz * PT_EMU / EMU_PX, bold: !!sg.st.b, color: sg.st.fill && sg.st.fill.c, fam: cssFam(sg.fam) } : {};
+  const boxRows = rows.filter((r) => r.key === b.key), real = boxRows.filter((r) => r.text.trim());
+  const many = real.length >= 4 && real.reduce((n, r) => n + r.text.length, 0) >= 120;
+  const r = b.tb.r;
+  // 이름: 같은 줄 왼쪽의 이름표(찬송·대표기도…) 또는 이 줄 앞부분
+  const vis = boxes2vis(deck.boxes[si] || []);
+  const cy = (y0 + y1) / 2, lh = y1 - y0;
+  const lab = vis.filter((v) => v.key !== b.key && labelOf(v.text) && Math.abs(v.y + v.h / 2 - cy) < Math.max(v.h, lh) * 0.45 && v.x + v.w <= x0 + 2 * EMU_PX && x0 - (v.x + v.w) < Math.max(v.h, 20 * EMU_PX) * 4).sort((p, q) => (x0 - p.x - p.w) - (x0 - q.x - q.w))[0];
+  const label = lab ? labelOf(lab.text) : (row.text.trim().split(/\s{2,}|[:：]/)[0] || "").slice(0, 16);
+  return { si, key: b.key, pi, seg, text: row.text, rect: { x: x0 / EMU_PX, y: y0 / EMU_PX, w: (x1 - x0) / EMU_PX, h: (y1 - y0) / EMU_PX }, style: st, label,
+    many, boxText: boxRows.map((q) => q.text).join("\n").replace(/\n+$/, ""), boxRect: { x: r.x / EMU_PX, y: r.y / EMU_PX, w: r.w / EMU_PX, h: Math.max(r.h, b.tb.lay.height) / EMU_PX } };
+}
+const boxes2vis = (boxes) => boxes.flatMap((b) => (b.lines || []).map((l) => ({ ...l, key: b.key })));
+/** 고친 기록이 지금 어디 있는지 (그림 다시 그린 뒤) */
+export function unitOfEdit(deck, e) {
+  const b = (deck.boxes[e.si] || []).find((x) => x.key === e.key); if (!b) return null;
+  if (e.box) { const u = unitOf(deck, e.si, b, 0, 0); if (u) { u.rect = u.boxRect; } return u; }
+  return unitOf(deck, e.si, b, e.pi, e.seg);
+}
+
+/* ---------- 한 주씩 저절로: 날짜·호수 ---------- */
+const DATE_RE = /(20\d{2})(\s*[.\-/년]\s*)(\d{1,2})(\s*[.\-/월]\s*)(\d{1,2})(\s*일?)/g;
+/** 주보에 적힌 예배 날짜를 이번 날짜(yyyy-mm-dd)로, 호수는 그만큼 넘김 → 줄 고치기 목록 [{ si,key,pi,seg,t,v,what,from,to }] */
+export function autoEdits(deck, date) {
+  const rows = deck.slides.flatMap((s, si) => (s.hidden ? [] : slideRows(deck, si)));
+  const [Y, M, D] = date.split("-").map(Number), want = Date.UTC(Y, M - 1, D);
+  // 주보 날짜 = 가장 많이 나온, 주일(일요일)인 날짜. 없으면 첫 날짜
+  const seen = new Map();
+  for (const r of rows) for (const m of r.text.matchAll(DATE_RE)) { const t = Date.UTC(+m[1], +m[3] - 1, +m[5]); if (!isNaN(t)) seen.set(t, (seen.get(t) || 0) + 1); }
+  if (!seen.size) return [];
+  const cand = [...seen.entries()].sort((a, b) => (new Date(b[0]).getUTCDay() === 0) - (new Date(a[0]).getUTCDay() === 0) || b[1] - a[1]);
+  const docT = cand[0][0], weeks = Math.round((want - docT) / (7 * 864e5));
+  if (want === docT) return [];
+  const out = [], nd = new Date(want), pad = (v, like) => (like.length === 2 && v < 10 ? "0" + v : String(v));
+  for (const r of rows) {
+    let v = r.text.replace(DATE_RE, (all, y, s1, m, s2, d, s3) => (Date.UTC(+y, +m - 1, +d) === docT ? `${nd.getUTCFullYear()}${s1}${pad(nd.getUTCMonth() + 1, m)}${s2}${pad(nd.getUTCDate(), d)}${s3}` : all));
+    if (weeks > 0) v = v.replace(/(제\s*)(\d{2,5})(\s*호)/g, (all, a, n, b) => a + (+n + weeks) + b);
+    if (v !== r.text) {
+      const ho = (t) => (t.match(/제\s*\d+\s*호/) || [""])[0], what = ho(v) !== ho(r.text) ? (v.replace(/제\s*\d+\s*호/, "") !== r.text.replace(/제\s*\d+\s*호/, "") ? "호수·날짜" : "호수") : "날짜";
+      out.push({ si: r.si, key: r.key, pi: r.pi, seg: r.seg, t: r.text, v, what, from: r.text.trim(), to: v.trim(), auto: true });
+    }
+  }
+  return out;
+}
+/** 만든 주보 저장 전: 줄였던 줄 기록을 파일 안에 남김 (다음 주에 짧아지면 원래 크기로) */
+export async function editBytes(deck) {
+  const meta = { ...(deck.meta || {}), v: 1, shr: deck.shr || {} };
+  await writeMeta(deck, meta);
+  return pptxBytes(deck);
+}
