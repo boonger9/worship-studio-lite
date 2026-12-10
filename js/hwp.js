@@ -199,6 +199,7 @@ function para(doc, h) {
   if (c) {
     const a = [h.sec, c.parentPara, c.ctrlIdx, c.cellIdx, c.cellPara];
     return {
+      doc, h,
       len: () => doc.getCellParagraphLength(...a),
       text() { return doc.getTextInCell(...a, 0, this.len()); },
       ins: (o, t) => doc.insertTextInCell(...a, o, t),
@@ -215,6 +216,7 @@ function para(doc, h) {
     };
   }
   return {
+    doc, h,
     len: () => doc.getParagraphLength(h.sec, h.para),
     text() { return doc.getTextRange(h.sec, h.para, 0, this.len()); },
     ins: (o, t) => doc.insertText(h.sec, h.para, o, t),
@@ -280,22 +282,35 @@ function fitDots(p, at, n, ref) {
   const delDot = (left) => { if (left) { p.del(l - 1, 1); l--; r--; re--; L--; v0--; } else { p.del(re - 1, 1); re--; R--; } };
   const addDot = (left) => { if (left) { p.ins(l, DOT); shapeDot(l); l++; r++; re++; L++; v0++; } else { p.ins(re, DOT); shapeDot(re); re++; R++; } };
   const side = (grow) => useL && useR ? (grow ? L <= R : L > R) : useL;
-  for (let i = 0; i < 300 && over() && L + R > 2; i++) delDot(side(false));
+  // 점 하나의 폭을 재서 한 번에 여러 개 넣고 빼기 (자리 재기가 느려서 하나씩 재면 몇 초 걸림)
+  const endX = () => { const m = measure(p); return m && m.lines <= ref.lines ? m.x : Infinity; };
+  let x = endX();
+  if (x > ref.x + 0.15 && L + R > 2) {
+    delDot(side(false)); const x1 = endX(), w = x - x1; x = x1;
+    if (w > 0.3 && isFinite(x)) { let k = Math.ceil((x - ref.x - 0.15) / w) - 1; while (k-- > 0 && L + R > 2) delDot(side(false)); x = endX(); }
+  } else if (x < ref.x) {
+    addDot(side(true)); const x1 = endX(), w = x1 - x; x = x1;
+    if (w > 0.3 && isFinite(x)) { let k = Math.floor((ref.x + 0.15 - x) / w) - 1; while (k-- > 0) addDot(side(true)); x = endX(); }
+  }
+  for (let i = 0; i < 300 && x > ref.x + 0.15 && L + R > 2; i++) { delDot(side(false)); x = endX(); }
   if (over()) { squeeze(p, v0, n, over); if (over()) return; }   // 점을 다 줄여도 길면 글자 폭(장평)·자간을 줄여 맞춤
   for (let i = 0; i < 300; i++) {            // 값이 짧아졌으면 점을 채워 줄 끝을 맞춤
     const left = side(true);
     addDot(left);
     if (over()) { delDot(left); break; }
   }
-  // 점 하나보다 작은 남은 틈: 점 몇 개의 자간을 1%씩 넓혀 줄 끝을 원래 자리에 딱 맞춤 (점 하나에 0.1px 남짓)
+  // 점 하나보다 작은 남은 틈: 점 몇 개의 자간을 1% 넓혀 줄 끝을 원래 자리에 딱 맞춤 (몇 개인지는 반씩 나눠 찾음)
   const [a0, a1] = useR ? [r, re] : [l - L, l];
   if (a1 <= a0) return;
   let s0 = 0; try { s0 = (p.charAt(a0).spacings || [0])[0]; } catch (e) { return; }
   const all = (v) => Array(7).fill(v);
   try {
-    for (let lv = 1; lv <= 6; lv++) for (let i = a0; i < a1; i++) {
-      p.fmt(i, i + 1, { spacings: all(s0 + lv) });
-      if (over()) { p.fmt(i, i + 1, { spacings: all(s0 + lv - 1) }); return; }
+    for (let lv = 1; lv <= 3; lv++) {
+      const set = (c) => { if (c > 0) p.fmt(a0, a0 + c, { spacings: all(s0 + lv) }); if (c < a1 - a0) p.fmt(a0 + c, a1, { spacings: all(s0 + lv - 1) }); };
+      let lo = 0, hi = a1 - a0;
+      set(hi); if (!over()) { if (lv < 3) continue; return; }
+      while (hi - lo > 1) { const mid = (lo + hi) >> 1; set(mid); if (over()) hi = mid; else lo = mid; }
+      set(lo); return;
     }
   } catch (e) { /* 그대로 */ }
 }
@@ -477,6 +492,7 @@ export function fixTabs(doc) {
       const need = Math.ceil(Math.max(...stops) + (pp.marginLeftRaw || 0) + (pp.marginRightRaw || 0) + (sp.tbMarginLeft || 0) + (sp.tbMarginRight || 0)) + 75;
       if (!(sp.width < need)) continue;
       remember(doc, h);
+      (doc.__origW || (doc.__origW = new Map())).set(hkeyOf(h), sp.width);
       doc.setShapeProperties(h.sec, c.parentPara, c.ctrlIdx, JSON.stringify({ width: need }));
       const p = para(doc, h); p.ins(0, " "); p.del(0, 1);   // 그 문단을 다시 배치하게
       n++;
@@ -569,8 +585,40 @@ function fillMark(doc, b, v) {
 function keepLines(p, at, n, ref) {
   try {
     if (/·{2,}/.test(p.text())) return fitDots(p, at, n, ref);
-    if (ref) squeeze(p, at, n, () => { const m = measure(p); return !m || m.lines > ref.lines; });
+    if (!ref) return;
+    const lim = edgeOf(p, rightLimit(p));   // 글상자 오른쪽 끝·원래 주보 글의 오른쪽 끝을 넘으면(탭 칸 등) 그 안에 들게
+    const bad = () => { const m = measure(p); return !m || m.lines > ref.lines || (lim != null && m.x > Math.max(lim, ref.x) + 0.5); };
+    if (bad()) squeeze(p, at, n, bad);
   } catch (e) { /* 그대로 */ }
+}
+/** 원래 주보에서 글이 닿은 가장 오른쪽(쪽 왼쪽 단·오른쪽 단 따로). 처음 열 때(keepMarks) 잼 → 값이 길어져도 종이 바깥 여백으로 나가지 않게 */
+function inkEdges(doc) {
+  if (doc.__ink !== undefined) return;
+  doc.__ink = null;
+  try {
+    let W = 0; const L = [];
+    for (let pg = 0; pg < doc.pageCount(); pg++) { const cs = pageChars(doc, pg); for (const c of cs) if (c.ch.trim()) { L.push(c); W = Math.max(W, c.x + c.w); } }
+    const mid = W / 2; let l = 0, r = 0;
+    for (const c of L) { const e = c.x + c.w; if (c.x >= mid) r = Math.max(r, e); else if (e <= mid) l = Math.max(l, e); }
+    doc.__ink = { mid, l, r };
+  } catch (e) { doc.__ink = null; }
+}
+function edgeOf(p, lim) {
+  const k = p.doc.__ink; if (!k) return lim;
+  let x0; try { x0 = p.xAt(0); } catch (e) { return lim; }
+  const e = x0 >= k.mid ? k.r : k.l; if (!(e > x0)) return lim;
+  return lim == null ? e : Math.min(lim, e);
+}
+/** 글상자 문단의 오른쪽 끝(쪽 그림 px). 종이 기준 글상자만 (fixTabs가 넓히기 전 너비로) */
+function rightLimit(p) {
+  const c = p.h && p.h.cellContext; if (!c) return null;
+  try {
+    const sp = JSON.parse(p.doc.getShapeProperties(p.h.sec, c.parentPara, c.ctrlIdx));
+    if (sp.horzRelTo !== "Paper") return null;
+    const w = (p.doc.__origW && p.doc.__origW.get(hkeyOf(p.h))) || sp.width;
+    let mr = 0; try { mr = p.props().marginRightRaw || 0; } catch (e) { /* 없음 */ }
+    return (sp.horzOffset + w - (sp.tbMarginRight || 0) - mr) / 75;
+  } catch (e) { return null; }
 }
 /** 여러 글상자에 걸친 표시: 값이 바뀐 주에만 알맹이 글상자를 넓혀 "점선 값 점선"으로, 나머지는 비움 */
 function fillBoxes(doc, main, more, v) {
@@ -596,8 +644,17 @@ function fillBoxes(doc, main, more, v) {
   for (const x of parts) if (x !== host && x.p.len()) x.p.del(0, x.p.len());
   replaceAt(doc, { ...h, charOffset: 0 }, host.p.len(), whole);
   if (dotShape != null) { const t = host.p.text(), re = /·+/g; let d; while ((d = re.exec(t))) doc.setCharShapeIdInCell(h.sec, c.parentPara, c.ctrlIdx, c.cellIdx, c.cellPara, d.index, d.index + d[0].length, dotShape); }
-  doc.setShapeProperties(h.sec, c.parentPara, c.ctrlIdx, JSON.stringify({ ...host.sp, horzOffset: x0, width: x1 - x0 }));
-  if (isFinite(endX)) fitDots(host.p, dl ? dl.length + 1 : 0, v.length, { lines: 1, x: endX });
+  // 점선이 없고 왼쪽 정렬·테두리 없는 글상자면 오른쪽으로 여유를 둠(글이 조금 길어져도 줄이 넘어가지 않게)
+  let al = "left"; try { al = host.p.props().alignment || "left"; } catch (e) { /* 그대로 */ }
+  const room = !dl && !dr && /^(left|justify)$/.test(al) && !host.sp.lineType && !host.sp.borderWidth ? Math.round((x1 - x0) * 0.6) : 0;
+  doc.setShapeProperties(h.sec, c.parentPara, c.ctrlIdx, JSON.stringify({ ...host.sp, horzOffset: x0, width: x1 - x0 + room }));
+  try { host.p.ins(0, " "); host.p.del(0, 1); } catch (e) { /* 그대로 */ }   // 넓힌 너비로 글을 다시 배치 (안 하면 좁은 너비대로 글자가 겹쳐 그려짐)
+  if (isFinite(endX) && (dl || dr)) fitDots(host.p, dl ? dl.length + 1 : 0, v.length, { lines: 1, x: endX });
+  else try {
+    const lim = edgeOf(host.p, null), endOk = () => { const m = measure(host.p); return m && (lim == null || m.x <= Math.max(lim, endX) + 0.5); };
+    const bad = () => host.p.lines(0) > 1 || !endOk();
+    if (bad()) squeeze(host.p, 0, whole.length, bad);
+  } catch (e) { /* 그대로 */ }
 }
 
 /** {{이름}} 자리에 값 넣기. 채우지 않은 표시(fields 중 values에 없는 것)는 지움.
@@ -828,4 +885,332 @@ export function toB64(bytes) {
   let s = ""; const CH = 0x8000;
   for (let i = 0; i < bytes.length; i += CH) s += String.fromCharCode.apply(null, bytes.subarray(i, i + CH));
   return btoa(s);
+}
+
+/* =====================================================================
+ * 주보 아무 글이나 눌러 고치기 (칸 표시 없이)
+ *  - 쪽 그림에서 누른 자리의 "한 덩어리 글"(점선·탭·넓은 틈으로 나뉜 조각)을 찾아 그 글만 바꿈
+ *  - 점선 줄이면 점 개수를 늘리고 줄여 값이 가운데, 오른쪽 글("다 같 이")은 제자리
+ *  - 낱말마다 따로 놓인 글상자 줄은 조각들을 한 글상자로 합쳐 씀
+ * ===================================================================== */
+const SEP_DOT = /[·…]/;
+const hkeyOf = (h) => h.cellContext ? `${h.sec}|${h.cellContext.parentPara}|${h.cellContext.ctrlIdx}|${h.cellContext.cellIdx}|${h.cellContext.cellPara}` : `${h.sec}|${h.para}`;
+/** 쪽의 글자들 [{ ch, x, w, y, hh, fs, fam, bold, color, ratio, h, off, key }] (y는 글자 위쪽) */
+export function pageChars(doc, page) {
+  const cache = doc.__chars || (doc.__chars = new Map());
+  if (cache.has(page) && cache.get(page).ver === (doc.__ver || 0)) return cache.get(page).list;
+  let L = []; try { L = JSON.parse(doc.getPageTextLayout(page)).runs || []; } catch (e) { /* 없음 */ }
+  const out = [];
+  for (const r of L) {
+    const cp = r.cellPath || []; if (cp.length > 1 || !r.charX) continue;
+    const h = cp.length ? { sec: r.secIdx, para: r.parentParaIdx, cellContext: { parentPara: r.parentParaIdx, ctrlIdx: cp[0].controlIndex, cellIdx: cp[0].cellIndex, cellPara: cp[0].cellParaIndex } } : { sec: r.secIdx, para: r.paraIdx };
+    const key = hkeyOf(h), chars = [...r.text];
+    chars.forEach((ch, i) => out.push({ ch, x: r.x + r.charX[i], w: (r.charX[i + 1] ?? r.charX[i]) - r.charX[i], y: r.y, hh: r.h, fs: r.fontSize, fam: r.fontFamily, bold: r.bold, color: r.textColor, ratio: r.ratio, h, off: r.charStart + i, key }));
+  }
+  cache.set(page, { ver: doc.__ver || 0, list: out });
+  return out;
+}
+/** 눈에 보이는 한 줄의 이어진 글자들(chain): (x,y)에 가장 가까운 글자가 있는 줄에서, 큰 틈(쪽 가운데 등)으로 끊은 덩어리 */
+function chainAt(chars, x, y) {
+  let hit = null, bd = Infinity;
+  for (const c of chars) {
+    if (!c.ch.trim() && c.ch !== "\t") continue;
+    const dx = x < c.x ? c.x - x : x > c.x + c.w ? x - c.x - c.w : 0, dy = y < c.y ? c.y - y : y > c.y + c.hh ? y - c.y - c.hh : 0;
+    const d = dx + dy * 2; if (d < bd) { bd = d; hit = c; }
+  }
+  if (!hit || bd > 14) return null;
+  const line = chars.filter((c) => Math.abs((c.y + c.hh / 2) - (hit.y + hit.hh / 2)) < Math.max(4, Math.min(c.hh, hit.hh) * 0.45)).sort((a, b) => a.x - b.x);
+  let i = line.indexOf(hit), a = i, b = i;
+  const far = (p, q) => q.x - (p.x + p.w) > Math.max(60, (p.fs || 13) * 4.5);
+  while (a > 0 && !far(line[a - 1], line[a])) a--;
+  while (b < line.length - 1 && !far(line[b], line[b + 1])) b++;
+  return { hit, chars: line.slice(a, b + 1) };
+}
+/** 줄 덩어리를 글 조각으로 나눔: 점선(점 3개 이상)·탭·넓은 틈이 경계. 낱글자만 띄어 놓은 것("다 같 이")은 한 조각 */
+function segmentsOf(chain) {
+  const cs = chain.chars, kind = cs.map(() => "t");
+  // 점선: 점(·…) 또는 마침표가 이어진 것 (사이 빈칸 포함) 3개 이상
+  for (let i = 0; i < cs.length;) {
+    if (!(SEP_DOT.test(cs[i].ch) || cs[i].ch === ".")) { i++; continue; }
+    let j = i, n = 0; while (j < cs.length && (SEP_DOT.test(cs[j].ch) || cs[j].ch === "." || cs[j].ch === " ")) { if (cs[j].ch !== " ") n++; j++; }
+    if (n >= 3) for (let k = i; k < j; k++) kind[k] = "d";
+    i = j;
+  }
+  cs.forEach((c, i) => { if (c.ch === "\t") kind[i] = "s"; });
+  // 빈칸이 길게 이어진 곳(글자 3칸 넘게)도 경계: "수요 예배        사도행전 강해"
+  for (let i = 0; i < cs.length;) {
+    if (cs[i].ch !== " " || kind[i] !== "t") { i++; continue; }
+    let j = i; while (j < cs.length && cs[j].ch === " " && kind[j] === "t") j++;
+    const w = cs[j - 1].x + cs[j - 1].w - cs[i].x;
+    const dashNext = j < cs.length && /[-–~]/.test(cs[j].ch) && (j + 1 >= cs.length || cs[j + 1].ch === " ");   // "고후9:1~5      - 신295p": '-' 앞 줄 맞춤 빈칸은 한 덩어리
+    if (!dashNext && w > Math.max(3, (cs[i].fs || 13) * 2.6)) for (let k = i; k < j; k++) kind[k] = "w";
+    i = j;
+  }
+  const segs = []; let cur = null;
+  const close = () => { if (cur) { segs.push(cur); cur = null; } };
+  cs.forEach((c, i) => {
+    if (kind[i] !== "t") { close(); if (segs.length && segs[segs.length - 1].after == null) segs[segs.length - 1].after = kind[i]; return; }
+    const prev = cur && cur.chars[cur.chars.length - 1];
+    const otherCell = prev && prev.h.cellContext && c.h.cellContext && prev.h.cellContext.ctrlIdx === c.h.cellContext.ctrlIdx && prev.h.cellContext.cellIdx !== c.h.cellContext.cellIdx;   // 같은 표의 다른 칸
+    const pp = cur && cur.chars[cur.chars.length - 2];
+    const labelEnd = prev && /[:：]/.test(prev.ch) && prev.key !== c.key && !(pp && /\d/.test(pp.ch));   // "합 계:" 다음 글상자는 값 (장:절 "6:14"는 아님)
+    if (prev && (otherCell || labelEnd || c.x - (prev.x + prev.w) > Math.max(9, (c.fs || 13) * 0.9))) close();
+    if (!cur) cur = { chars: [], before: i > 0 ? kind[i - 1] : null };
+    cur.chars.push(c);
+  });
+  close();
+  // 낱글자 조각이 이어지면 한 조각으로 ("찬  양", "다 같 이")
+  const one = (s) => s.chars.filter((c) => c.ch.trim()).length === 1;
+  const out = [];
+  for (const s of segs) {
+    const last = out[out.length - 1];
+    if (last && one(s) && last.single && s.before !== "d") { last.chars.push(...s.chars); continue; }
+    out.push({ ...s, single: one(s) });
+  }
+  // 한 글 안의 "인도, 설교: 류우진 목사" → 이름표("인도, 설교:")와 값으로 나눔
+  const out2 = [];
+  for (const s of out) {
+    const t = s.chars.map((c) => c.ch).join(""), m = /^([^:：\d]{1,12}[:：])\s+\S/.exec(t);
+    if (m && !s.single) { out2.push({ ...s, chars: s.chars.slice(0, m[1].length) }); out2.push({ ...s, chars: s.chars.slice(m[1].length), before: "t" }); }
+    else out2.push(s);
+  }
+  return out2.map((s) => { const t = s.chars.map((c) => c.ch).join(""); return { ...s, text: t.trim() }; }).filter((s) => s.text);
+}
+/**
+ * (x,y) 자리(쪽 그림 px)의 고칠 글 한 덩어리. idx를 주면 그 줄의 idx번째 조각(같은 칸을 다시 찾을 때)
+ * 돌려줌: { page, x, y, idx, text, label, rect, style, parts:[{ h, start, end }] }
+ */
+export function unitAt(doc, page, x, y, idx) {
+  const chain = chainAt(pageChars(doc, page), x, y); if (!chain) return null;
+  const segs = segmentsOf(chain); if (!segs.length) return null;
+  let k = idx;
+  if (k == null || k >= segs.length) {
+    k = segs.findIndex((s) => s.chars.includes(chain.hit));
+    if (k < 0) {   // 점선을 눌렀으면 가장 가까운 조각
+      let bd = Infinity; segs.forEach((s, i) => { const a = s.chars[0].x, b = s.chars[s.chars.length - 1].x; const d = x < a ? a - x : x > b ? x - b : 0; if (d < bd) { bd = d; k = i; } });
+    }
+  }
+  const s = segs[k];
+  // 앞뒤 빈칸 빼기
+  let a = 0, b = s.chars.length - 1; while (a < b && !s.chars[a].ch.trim()) a++; while (b > a && !s.chars[b].ch.trim()) b--;
+  const core = s.chars.slice(a, b + 1);
+  const parts = [];
+  for (const c of core) {
+    let p = parts.find((q) => q.key === c.key);
+    if (!p) { p = { key: c.key, h: c.h, start: c.off, end: c.off + 1, x: c.x }; parts.push(p); }
+    p.start = Math.min(p.start, c.off); p.end = Math.max(p.end, c.off + 1); p.x = Math.min(p.x, c.x);
+  }
+  parts.sort((p, q) => p.x - q.x);
+  // 점선 조각(양옆): 그 조각 바로 앞뒤의 점선 글자가 든 문단들
+  const ci = chain.chars, i0 = ci.indexOf(core[0]), i1 = ci.indexOf(core[core.length - 1]);
+  const dotParts = [];
+  const grab = (from, step) => { for (let i = from; i >= 0 && i < ci.length; i += step) { const c = ci[i]; if (c.ch === " ") continue; if (!(SEP_DOT.test(c.ch) || c.ch === ".")) break; if (!dotParts.some((q) => q.key === c.key) && !parts.some((q) => q.key === c.key)) dotParts.push({ key: c.key, h: c.h }); } };
+  grab(i0 - 1, -1); grab(i1 + 1, 1);
+  const x0 = Math.min(...core.map((c) => c.x)), x1 = Math.max(...core.map((c) => c.x + c.w)), y0 = Math.min(...core.map((c) => c.y)), y1 = Math.max(...core.map((c) => c.y + c.hh));
+  // 이름표: 바로 앞 조각이 "18일/금"·"합계:"처럼 이름표 모양이면 그것, 아니면 줄 맨 앞 조각("찬송")
+  const near = k > 0 ? squash(segs[k - 1].text) : "";
+  const lab = segs[0] === s ? "" : /^\d{1,2}일\/.$|[:：]$/.test(near) ? near.slice(0, 10) : squash(segs[0].text).slice(0, 10);
+  const f = core.find((c) => c.ch.trim()) || core[0];
+  return { page, x, y, idx: k, chars: core, text: core.map((c) => c.ch).join(""), label: lab, rect: { x: x0, y: y0, w: x1 - x0, h: y1 - y0 },
+    style: { fs: f.fs, fam: f.fam, bold: f.bold, color: f.color, ratio: f.ratio }, parts, dotParts, nseg: segs.length };
+}
+/** 한 덩어리 글을 v로 바꿈 (quick: 미리보기, 줄 높이 맞춤용 기록 안 함). 바꿨으면 true */
+/** 원래 글이 "김 쌍 조  권 사"처럼 글자마다 띄어 쓴 모양이면 새 글도 그렇게 ("이경호 집사" → "이 경 호  집 사") */
+export function spacedLike(old, v) {
+  const t = String(old || "").trim(), words = t.split(/\s{2,}/);
+  const spaced = t.length >= 3 && words.every((w) => /^(\S )+\S$|^\S$/.test(w)) && /\S \S/.test(t);
+  if (!spaced || /\S \S /.test(v) || /\S\s{2,}\S/.test(v)) return v;
+  return String(v).trim().split(/\s+/).map((w) => [...w].join(" ")).join("  ");
+}
+/** "고후6:1~13   - 신292p"처럼 칸 안에서 '-' 앞을 빈칸으로 줄 맞춘 글: 새 값의 '-'도 원래 '-' 자리에 오게 빈칸 수를 맞춤 */
+function alignDash(doc, u, part, v) {
+  const ci = u.chars.findIndex((c, i) => /[-–]/.test(c.ch) && i > 0 && !u.chars[i - 1].ch.trim());
+  const m = /(\s+)([-–])/.exec(v); if (ci < 0 || !m || m.index === 0) return;
+  const P = para(doc, part.h), t = P.text();
+  let s0 = t.slice(part.start, part.start + v.length) === v ? part.start : t.indexOf(v); if (s0 < 0) return;
+  const target = u.chars[ci].x, at = s0 + m.index;
+  try {
+    let n = m[1].length; const dash = () => P.xAt(at + n);
+    const ref = measure(P), lim = edgeOf(P, rightLimit(P));
+    const bad = () => { const q = measure(P); return !q || q.lines > ref.lines || (lim != null && q.x > Math.max(lim, ref.x) + 0.5); };
+    const x0 = dash(); if (Math.abs(x0 - target) < 2) return;
+    P.ins(at, " "); n++;
+    const w = dash() - x0; if (!(w > 0.5)) { P.del(at, 1); return; }
+    let k = Math.round((target - x0) / w) - 1;
+    if (k > 0) { P.ins(at, " ".repeat(k)); n += k; } else if (k < 0) { k = Math.min(-k, n - 1); P.del(at, k); n -= k; }
+    while (bad() && n > 1) { P.del(at, 1); n--; }
+  } catch (e) { /* 그대로 */ }
+}
+export function setUnit(doc, u, v, quick) {
+  v = spacedLike(u.text, String(v ?? "").replace(/\r/g, "").replace(/\s*\n\s*/g, " ").replace(/\t+/g, " "));
+  if (squash(u.text) === squash(v) && u.text.trim() === v.trim()) return false;
+  doc.__quick = !!quick;
+  try {
+    const whole = (p) => { try { const t = para(doc, p.h).text(); return p.start === 0 && t.slice(p.end).trim() === "" ; } catch (e) { return false; } };
+    if (u.parts.length === 1) {
+      const p = u.parts[0];
+      fillMark(doc, { h: p.h, start: p.start, end: p.end, dy: 0 }, v);
+      alignDash(doc, u, p, v);
+    } else if (u.parts.every(whole) && u.dotParts.every((d) => { try { return DOTS.test(para(doc, d.h).text()); } catch (e) { return false; } })) {
+      // 낱말마다 따로 놓인 글상자: 조각(+양옆 점선 글상자)을 한 글상자로 합쳐 씀
+      const mk = (p) => ({ h: p.h, start: 0, end: para(doc, p.h).len(), dy: 0 });
+      fillBoxes(doc, mk(u.parts[0]), [...u.parts.slice(1), ...u.dotParts].map(mk), v);
+      alignDash(doc, u, { h: u.parts[0].h, start: 0 }, v);
+    } else {
+      // 섞여 있으면: 첫 조각에 값을 넣고 나머지 조각의 글은 지움 (뒤에서부터)
+      for (const p of u.parts.slice(1).reverse()) { const q = para(doc, p.h); q.del(p.start, p.end - p.start); }
+      const p = u.parts[0]; fillMark(doc, { h: p.h, start: p.start, end: p.end, dy: 0 }, v);
+    }
+  } finally { doc.__quick = false; doc.__ver = (doc.__ver || 0) + 1; }
+  return true;
+}
+/** 틀을 만들 때 움직인 문단(책갈피 이름 끝 "@1.32")을 원래 높이로 되돌리도록 기록 (주보 만들 때) */
+export function keepMarks(doc) { inkEdges(doc); for (const b of marksOf(doc)) if (b.dy) remember(doc, b.h, b.dy); }
+/** 저장용 한글 파일: 줄 높이를 맞춘 뒤(settle) 내보내므로 책갈피 이름 끝의 "@값"은 지움 (다음 주에 두 번 맞추지 않게) */
+export function saveBytes(doc, hwpx) {
+  let list = []; try { list = JSON.parse(doc.getBookmarks()) || []; } catch (e) { /* 없음 */ }
+  for (const b of list) if (/@-?[\d.]+$/.test(b.name)) try { doc.renameBookmarkAt(JSON.stringify(b.place), b.ctrlIdx, b.name.replace(/@-?[\d.]+$/, "")); } catch (e) { /* 그대로 */ }
+  return hwpx ? doc.exportHwpx() : doc.exportHwp();
+}
+
+/** 한 주가 지나면 저절로 바뀌는 글: 날짜(2026.11.29.), 호수(48호), 새벽기도 날짜(30일/월). 돌려줌: [{ what, from, to }] */
+export function autoWeekly(doc, date, quick) {
+  const T = new Date(date + "T00:00:00"), done = [];
+  const lines = [];
+  for (let pg = 0; pg < doc.pageCount(); pg++) {
+    const chars = pageChars(doc, pg).filter((c) => c.ch !== "\t");
+    const used = new Set();
+    for (const c of chars) {
+      if (used.has(c)) continue;
+      const ch = chainAt(chars, c.x + c.w / 2, c.y + c.hh / 2); if (!ch) continue;
+      ch.chars.forEach((q) => used.add(q));
+      lines.push(ch.chars);
+    }
+  }
+  const textOf = (cs) => cs.map((c) => c.ch).join("");
+  // 1) 주보 날짜: 가장 먼저 나오는 '연.월.일'
+  let d0 = null, weeks = 0;
+  const reD = /(\d{4})(\s*[.\-\/년]\s*)(\d{1,2})(\s*[.\-\/월]\s*)(\d{1,2})/;
+  const edits = [];   // [{ cs: [글자들], v }]
+  for (const cs of lines) {
+    const t = textOf(cs), m = reD.exec(t); if (!m) continue;
+    const d = new Date(+m[1], +m[3] - 1, +m[5]);
+    const days = Math.round((T - d) / 864e5);
+    if (!(days > 0 && days <= 400 && days % 7 === 0)) continue;
+    d0 = d; weeks = days / 7;
+    const pad = (s, n) => s.length === 2 && n < 10 ? "0" + n : String(n);
+    const at1 = m.index, at3 = at1 + m[1].length + m[2].length, at5 = at3 + m[3].length + m[4].length;
+    edits.push({ cs: cs.slice(at1, at1 + 4), v: String(T.getFullYear()) }, { cs: cs.slice(at3, at3 + m[3].length), v: pad(m[3], T.getMonth() + 1) }, { cs: cs.slice(at5, at5 + m[5].length), v: pad(m[5], T.getDate()) });
+    done.push({ what: "날짜", from: m[0], to: T.getFullYear() + m[2] + pad(m[3], T.getMonth() + 1) + m[4] + pad(m[5], T.getDate()) });
+    break;
+  }
+  if (!d0) return done;
+  // 2) 호수: '권'과 같은 줄의 'N호', 또는 짧은 줄의 'N호'
+  for (const cs of lines) {
+    const t = textOf(cs), m = /(\d{1,4})(\s*)호(?![가-힣])/.exec(t);
+    if (!m || !(/권|제/.test(t) || squash(t).length <= 8)) continue;
+    edits.push({ cs: cs.slice(m.index, m.index + m[1].length), v: String(+m[1] + weeks) });
+    done.push({ what: "호수", from: m[1] + "호", to: (+m[1] + weeks) + "호" });
+    break;
+  }
+  // 3) 새벽기도 날짜 'N일/요일': 주보 날짜(d0) 앞뒤 열흘 안의 그날로 보고 weeks주 뒤로
+  const WD = "일월화수목금토";
+  for (const cs of lines) {
+    const t = textOf(cs), re = /(\d{1,2})일\s*\/\s*([일월화수목금토])/g; let m;
+    while ((m = re.exec(t))) {
+      const day = +m[1], wd = WD.indexOf(m[2]);
+      let best = null;
+      for (let k = -12; k <= 12; k++) { const c = new Date(d0.getTime() + k * 864e5); if (c.getDate() === day && c.getDay() === wd) { best = c; break; } }
+      if (!best) continue;
+      const nd = new Date(best.getTime() + weeks * 7 * 864e5);
+      edits.push({ cs: cs.slice(m.index, m.index + m[1].length), v: String(nd.getDate()) });
+      done.push({ what: "새벽기도 날짜", from: m[0], to: nd.getDate() + "일/" + m[2] });
+    }
+    // 같은 줄의 'N월' 머리글 (예: 새벽 5시 11월) → 첫 새벽기도 날의 달
+  }
+  for (const cs of lines) {
+    const t = textOf(cs), m = /새벽\s*\d{1,2}\s*시\s*(\d{1,2})\s*월/.exec(t); if (!m) continue;
+    const firstDawn = done.find((x) => x.what === "새벽기도 날짜"); if (!firstDawn) break;
+    const dm = /(\d{1,2})일/.exec(firstDawn.from), day = +dm[1];
+    let best = null; for (let k = -12; k <= 12; k++) { const c = new Date(d0.getTime() + k * 864e5); if (c.getDate() === day) { best = c; break; } }
+    if (!best || best.getMonth() + 1 !== +m[1]) break;
+    const nd = new Date(best.getTime() + weeks * 7 * 864e5), at = m.index + m[0].length - 1 - m[1].length;
+    if (nd.getMonth() + 1 !== +m[1]) { edits.push({ cs: cs.slice(at, at + m[1].length), v: String(nd.getMonth() + 1) }); done.push({ what: "새벽기도 달", from: m[1] + "월", to: (nd.getMonth() + 1) + "월" }); }
+    break;
+  }
+  // 바꾸기: 그 글자가 든 "한 덩어리 글"을 찾아 숫자만 바꾼 글로 (한 글자씩 놓인 글상자도 한 글상자로 합쳐 씀)
+  const groups = [];
+  for (const e of edits) {
+    if (!e.cs.length) continue;
+    const c = e.cs[0], pg = pageOfChar(doc, c);
+    if (pg < 0) continue;
+    let g = groups.find((x) => x.chars.includes(c));
+    if (!g) {
+      const u = unitAt(doc, pg, c.x + c.w / 2, c.y + c.hh / 2); if (!u || !u.chars.includes(c)) continue;
+      g = { u, chars: u.chars, rep: [] }; groups.push(g);
+    }
+    g.rep.push({ from: g.chars.indexOf(e.cs[0]), to: g.chars.indexOf(e.cs[e.cs.length - 1]) + 1, v: e.v });
+  }
+  // 한 문단에 여러 덩어리가 있으면(탭으로 나눈 새벽기도 줄) 뒤쪽부터 바꿔야 앞 글자 자리가 안 밀림
+  groups.sort((a, b) => { const p = a.u.parts[0], q = b.u.parts[0]; return p.key < q.key ? -1 : p.key > q.key ? 1 : q.start - p.start; });
+  doc.__quick = !!quick;
+  try {
+    for (const g of groups) {
+      const arr = g.chars.map((c) => c.ch);
+      for (const r of g.rep.sort((a, b) => b.from - a.from)) if (r.from >= 0 && r.to > r.from) arr.splice(r.from, r.to - r.from, r.v);
+      try { setUnit(doc, g.u, arr.join(""), quick); } catch (e) { /* 건너뜀 */ }
+    }
+  } finally { doc.__quick = false; doc.__ver = (doc.__ver || 0) + 1; }
+  return done;
+}
+
+/** 고친 칸을 다시 찾기: 누른 자리·조각 번호로 찾고, 글이 짧아져 자리가 비었으면 그 문단(key)의 글자에서 찾음 */
+export function findUnit(doc, e) {
+  let u = unitAt(doc, e.page, e.x, e.y, e.idx);
+  if (u && (!e.key || u.parts.some((p) => p.key === e.key))) return u;
+  if (!e.key) return u;
+  const cs = pageChars(doc, e.page).filter((c) => c.key === e.key && c.ch.trim());
+  if (!cs.length) return u;
+  const c = cs.reduce((a, b) => Math.abs(b.off - (e.off || 0)) < Math.abs(a.off - (e.off || 0)) ? b : a);
+  u = unitAt(doc, e.page, c.x + c.w / 2, c.y + c.hh / 2);
+  if (u) { e.x = c.x + c.w / 2; e.y = c.y + c.hh / 2; e.idx = u.idx; }
+  return u;
+}
+
+function pageOfChar(doc, c) {
+  for (let pg = 0; pg < doc.pageCount(); pg++) if (pageChars(doc, pg).includes(c)) return pg;
+  return -1;
+}
+
+/** 띄어 쓴 이름("김 쌍 조  권 사")을 고치는 칸에는 보통 글("김쌍조 권사")로 보여 줌 (넣을 때 spacedLike가 다시 띄움) */
+export function plainText(t) {
+  const s = String(t || "").replace(/\t+/g, " ").replace(/(\S)\s{2,}([-–]\s)/g, "$1 $2").trim(), words = s.split(/\s{2,}/);
+  const spaced = s.length >= 3 && words.every((w) => /^(\S )+\S$|^\S$/.test(w)) && /\S \S/.test(s);
+  return spaced ? words.map((w) => w.replace(/ /g, "")).join(" ") : s;
+}
+
+/**
+ * 이번 주 주보 준비: 열어 둔 한글 주보(doc)에
+ *  ① 예전 방식 {{이름}} 값(named) → ② 지난주에 고쳤지만 주보를 만들지 않은 곳(pre) → ③ 날짜·호수·새벽기도 날짜(autoWeekly) → ④ 이번 주에 고친 곳(edits)
+ * 차례로 넣음. st = { named: [[이름, 값]], pre: [고친 곳], edits: [고친 곳] }, 고친 곳 = { page, x, y, idx, key, off, v }
+ * 돌려줌: { auto: autoWeekly 결과, missed: 자리를 못 찾은 고친 곳 수 }
+ */
+export async function prepDoc(doc, st, date, quick) {
+  keepMarks(doc); fixTabs(doc);
+  if (st.named && st.named.length) {
+    let lit = []; try { const bm = new Set(bookmarkFields(doc)); lit = (await hwpFields(doc)).filter((n) => !bm.has(n)); } catch (e) { /* 없음 */ }
+    try { fillHwp(doc, st.named.filter((v) => String(v[1] ?? "") !== ""), lit, { quick }); doc.__ver = (doc.__ver || 0) + 1; } catch (e) { /* 그대로 */ }
+  }
+  let missed = 0;
+  const replay = (list) => { for (const e of list || []) { try { const u = findUnit(doc, e); if (!u) { missed++; continue; } setUnit(doc, u, e.v, quick); track(doc, e); } catch (er) { missed++; } } };
+  replay(st.pre);
+  let auto = []; try { auto = autoWeekly(doc, date, quick); } catch (e) { /* 그대로 */ }
+  replay(st.edits);
+  return { auto, missed };
+}
+/** 고친 뒤 그 칸을 다시 찾아 자리(key·off·x·y)를 새로 기억 (다음에 또 고치거나 다시 넣을 때 같은 칸을 찾게) */
+export function track(doc, e) {
+  const u = findUnit(doc, e); if (!u) return null;
+  e.key = u.parts[0].key; e.off = u.parts[0].start; e.idx = u.idx;
+  return u;
 }
