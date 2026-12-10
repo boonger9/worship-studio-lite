@@ -7,7 +7,7 @@
 addEventListener("error", function (e) {
   if (!/export|import|binding|module/i.test(String((e && e.message) || ""))) return;
   try { var t = +sessionStorage.getItem("wsl:heal") || 0; if (Date.now() - t < 60000) return; sessionStorage.setItem("wsl:heal", Date.now()); } catch (x) { return; }
-  var u = [location.href, "js/bulletin.js","js/church.js","js/conti.js","js/dateinput.js","js/deck.js","js/drive.js","js/firebase.js","js/fonts.js","js/fresh.js","js/hwp.js","js/live.js","js/media.js","js/player.js","js/pptx.js","js/printkit.js","js/render.js","js/version.js","js/viewers.js","firebase-config.js","css/studio.css"];
+  var u = [location.href, "js/autosave.js","js/bulletin.js","js/church.js","js/conti.js","js/dateinput.js","js/deck.js","js/drive.js","js/firebase.js","js/fonts.js","js/fresh.js","js/hwp.js","js/live.js","js/media.js","js/player.js","js/pptx.js","js/printkit.js","js/render.js","js/version.js","js/viewers.js","firebase-config.js","css/studio.css"];
   try { performance.getEntriesByType("resource").forEach(function (r) { if (r.name.indexOf(location.origin) === 0 && /\.(m?js|css)(\?|$)/.test(r.name)) u.push(r.name); }); } catch (x) {}
   Promise.all(u.map(function (x) { return fetch(new URL(x, location.href).href, { cache: "reload" }).catch(function () {}); })).then(function () { location.reload(); });
 }, true);
@@ -27,13 +27,15 @@ addEventListener("error", function (e) {
   </div>
   <section class="card">
     <h2>넣을 곡</h2>
-    <p class="muted">예배 준비에 넣은 찬송가·복음송가가 순서대로 나옵니다. 빼거나 더할 수 있습니다.</p>
+    <p class="muted">예배 준비에 넣은 찬송가·복음송가가 순서대로 나옵니다. 빼거나 더할 수 있습니다. 고친 목록은 <b>저절로 저장</b>되어, 나갔다 들어와도 그대로 있습니다.</p>
+    <p class="muted" id="src" style="font-size:13px"></p>
     <ul class="admins" id="songs"></ul>
     <div class="row">
       <input type="number" id="add-no" min="1" max="999" placeholder="찬송 장" style="width:110px" inputmode="numeric"><button class="btn" id="add-hymn">＋ 찬송</button>
       <input type="text" id="add-title" list="gospel-list" placeholder="복음송가 제목" style="flex:1;min-width:160px"><button class="btn" id="add-gospel">＋ 찬양</button>
       <datalist id="gospel-list"></datalist>
     </div>
+    <div class="row"><button class="btn" id="refill" hidden>↺ 예배 준비 곡으로 다시 채우기</button></div>
   </section>
   <div class="row"><button class="btn primary big" id="make">🎼 콘티 PDF 만들기</button><span class="prog" id="prog"></span></div>
   <section class="card" id="result" hidden>
@@ -50,8 +52,9 @@ addEventListener("error", function (e) {
 
 <script type="module">
 import { showViewer, IS_PHONE, downloadName } from "./js/printkit.js";
-import { onDatePick } from "./js/dateinput.js";
-import { requireAdmin } from "./js/firebase.js";
+import { onDatePick, startDate } from "./js/dateinput.js";
+import { requireAdmin, rtdb, ref, get, set, remove } from "./js/firebase.js";
+import { autosaver, readDraft, writeDraft, dropDraft, isPermission } from "./js/autosave.js";
 import { esc } from "./js/render.js";
 import { loadDeck, upcomingSunday } from "./js/deck.js";
 import { loadDriveIndex, callGas } from "./js/drive.js";
@@ -69,8 +72,18 @@ document.addEventListener("click", async (e) => {
 
 requireAdmin($("gate"), async () => {
   $("app").hidden = false;
-  $("date").value = new URLSearchParams(location.search).get("date") || upcomingSunday();
-  let songs = [], index = null;
+  $("date").value = startDate(upcomingSunday());
+  let songs = [], index = null, curDate = "";
+  const clean = (list) => list.slice(0, 99).map((s) => s.kind === "hymn" ? { kind: "hymn", no: +s.no, label: String(s.label).slice(0, 260) } : { kind: "gospel", title: String(s.title).slice(0, 200), label: String(s.label).slice(0, 260) });
+  // 고친 곡 목록은 contis/{날짜} 에 저장 (여러 PC·폰에서 이어 쓰기). 옛 보안 규칙이면 이 기기에만
+  const saver = autosaver(async () => {
+    const date = curDate; if (!date) return { skip: true };
+    const key = "conti:" + date, dr = readDraft(key);
+    try { await set(ref(rtdb, "contis/" + date), { songs: clean(songs), at: Date.now() }); }
+    catch (e) { if (isPermission(e)) return { local: true, note: "🩺 설치 확인 ⑤에서 보안 규칙을 새로 붙여 넣으면 다른 기기에서도 보입니다" }; throw e; }
+    dropDraft(key, dr && dr.at);
+  });
+  const mark = () => { if (!curDate) return; writeDraft("conti:" + curDate, clean(songs)); saver.touch(); $("src").textContent = "✏ 고친 곡 목록입니다."; $("refill").hidden = false; };
 
   function paint() {
     $("songs").innerHTML = songs.map((s, i) => {
@@ -79,22 +92,41 @@ requireAdmin($("gate"), async () => {
         <button class="btn" data-up="${i}">↑</button><button class="btn danger" data-del="${i}">빼기</button></li>`;
     }).join("") || `<li class="muted">곡이 없습니다. 아래에서 더해 주세요.</li>`;
   }
+  const fromDeck = async (date) => { const deck = await loadDeck(date); return songsFromItems(deck ? (Array.isArray(deck.items) ? deck.items : Object.values(deck.items || {})) : []); };
   async function load() {
     $("err").textContent = ""; $("result").hidden = true;
-    try { const deck = await loadDeck($("date").value); songs = songsFromItems(deck ? (Array.isArray(deck.items) ? deck.items : Object.values(deck.items || {})) : []); }
-    catch (e) { songs = []; $("err").textContent = e.message; }
+    saver.reset(); curDate = "";
+    const date = $("date").value;
+    let mine = false;
+    try {
+      const saved = (await get(ref(rtdb, "contis/" + date)).catch(() => null))?.val();
+      const dr = readDraft("conti:" + date);
+      if (dr && Array.isArray(dr.data) && (!saved || dr.at > (+saved.at || 0))) { songs = dr.data; mine = true; curDate = date; saver.touch(); }
+      else if (saved && saved.songs) { songs = (Array.isArray(saved.songs) ? saved.songs : Object.values(saved.songs)).filter(Boolean); mine = true; if (dr) dropDraft("conti:" + date); }
+      else songs = await fromDeck(date);
+    } catch (e) { songs = []; $("err").textContent = e.message; }
+    curDate = date;
+    $("src").textContent = mine ? "✏ 고친 곡 목록입니다. 예배 준비에서 곡을 바꿨다면 [↺ 예배 준비 곡으로 다시 채우기]를 누르세요." : songs.length ? "예배 준비에서 가져온 곡입니다." : "";
+    $("refill").hidden = !mine;
     paint();
   }
+  $("refill").onclick = async () => {
+    if (!confirm("고친 목록을 지우고 예배 준비에 넣은 곡으로 다시 채울까요?")) return;
+    const date = curDate; saver.reset();
+    try { await remove(ref(rtdb, "contis/" + date)); } catch (e) { /* 옛 규칙이면 이 기기 사본만 지움 */ }
+    try { localStorage.removeItem("wsl:draft:conti:" + date); } catch (e) {}
+    await load();
+  };
   $("songs").onclick = (e) => {
     const d = e.target.dataset;
     if (d.del) songs.splice(+d.del, 1);
     else if (d.up && +d.up > 0) [songs[+d.up - 1], songs[+d.up]] = [songs[+d.up], songs[+d.up - 1]];
     else return;
-    paint();
+    mark(); paint();
   };
-  $("add-hymn").onclick = () => { const no = +$("add-no").value; if (no > 0) { songs.push({ kind: "hymn", no, label: `찬송 ${no}장` }); $("add-no").value = ""; paint(); } };
-  $("add-gospel").onclick = () => { const t = $("add-title").value.trim(); if (t) { songs.push({ kind: "gospel", title: t, label: `찬양 ${t}` }); $("add-title").value = ""; paint(); } };
-  onDatePick($("date"), () => { history.replaceState(null, "", "?date=" + $("date").value); load(); });
+  $("add-hymn").onclick = () => { const no = +$("add-no").value; if (no > 0) { songs.push({ kind: "hymn", no, label: `찬송 ${no}장` }); $("add-no").value = ""; mark(); paint(); } };
+  $("add-gospel").onclick = () => { const t = $("add-title").value.trim(); if (t) { songs.push({ kind: "gospel", title: t, label: `찬양 ${t}` }); $("add-title").value = ""; mark(); paint(); } };
+  onDatePick($("date"), async () => { await saver.flush(); history.replaceState(null, "", "?date=" + $("date").value); load(); });
 
   $("make").onclick = async () => {
     $("err").textContent = ""; $("result").hidden = true; $("make").disabled = true;

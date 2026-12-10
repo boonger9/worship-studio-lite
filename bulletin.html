@@ -7,7 +7,7 @@
 addEventListener("error", function (e) {
   if (!/export|import|binding|module/i.test(String((e && e.message) || ""))) return;
   try { var t = +sessionStorage.getItem("wsl:heal") || 0; if (Date.now() - t < 60000) return; sessionStorage.setItem("wsl:heal", Date.now()); } catch (x) { return; }
-  var u = [location.href, "js/bulletin.js","js/church.js","js/conti.js","js/dateinput.js","js/deck.js","js/drive.js","js/firebase.js","js/fonts.js","js/fresh.js","js/hwp.js","js/live.js","js/media.js","js/player.js","js/pptx.js","js/printkit.js","js/render.js","js/version.js","js/viewers.js","firebase-config.js","css/studio.css"];
+  var u = [location.href, "js/autosave.js","js/bulletin.js","js/church.js","js/conti.js","js/dateinput.js","js/deck.js","js/drive.js","js/firebase.js","js/fonts.js","js/fresh.js","js/hwp.js","js/live.js","js/media.js","js/player.js","js/pptx.js","js/printkit.js","js/render.js","js/version.js","js/viewers.js","firebase-config.js","css/studio.css"];
   try { performance.getEntriesByType("resource").forEach(function (r) { if (r.name.indexOf(location.origin) === 0 && /\.(m?js|css)(\?|$)/.test(r.name)) u.push(r.name); }); } catch (x) {}
   Promise.all(u.map(function (x) { return fetch(new URL(x, location.href).href, { cache: "reload" }).catch(function () {}); })).then(function () { location.reload(); });
 }, true);
@@ -101,6 +101,7 @@ addEventListener("error", function (e) {
   <section class="card" id="fill" hidden>
     <h2>② 이번 주 내용 고치기</h2>
     <p id="fill-lead">예배 준비 내용과 지난주 주보로 미리 채웠습니다. 고칠 곳만 고치세요.</p>
+    <p class="muted" style="font-size:13px;margin-top:-6px">💾 고친 글은 <b>저절로 저장</b>됩니다 (오른쪽 아래 ‘저장됨 ✓’). 나갔다 들어와도, 다른 PC·폰에서 열어도 그대로 있습니다.</p>
     <div id="hx" hidden>
       <p id="hx-auto" class="muted" style="margin:0 0 6px"></p>
       <div class="row pv-bar"><span id="hx-state" class="prog"></span><span class="grow"></span><button class="btn" id="hx-zoom" type="button">🔍 크게 보기</button></div>
@@ -152,11 +153,12 @@ addEventListener("error", function (e) {
 
 <script type="module">
 import { showViewer, IS_PHONE, downloadName } from "./js/printkit.js";
-import { onDatePick } from "./js/dateinput.js";
+import { onDatePick, startDate } from "./js/dateinput.js";
 import { requireAdmin, rtdb, ref, get, set } from "./js/firebase.js";
 import { esc } from "./js/render.js";
 import { loadDeck, upcomingSunday } from "./js/deck.js";
 import { callGas } from "./js/drive.js";
+import { autosaver, showSave, readDraft, writeDraft, dropDraft } from "./js/autosave.js";
 import { loadBulletin, saveBulletin, previousBulletin, autoValues, isLong, diffParagraphs, parseDate, isRare, rareLabel, RARE } from "./js/bulletin.js";
 // 한글(hwp) 주보일 때만 한글 읽기 도구를 불러옴
 const hwpLib = () => import("./js/hwp.js");
@@ -176,7 +178,7 @@ const err = (e) => { $("err").textContent = e ? (e.message || e) : ""; };
 
 requireAdmin($("gate"), async () => {
   $("app").hidden = false;
-  $("date").value = new URLSearchParams(location.search).get("date") || upcomingSunday();
+  $("date").value = startDate(upcomingSunday());
   let files = [], tplId = "", fields = [], diffs = [];
   const isHwpFile = (id) => (files.find((f) => f.id === id) || {}).kind === "hwp";
   const isPptFile = (id) => (files.find((f) => f.id === id) || {}).kind === "pptx";
@@ -287,7 +289,11 @@ requireAdmin($("gate"), async () => {
     $("hx").hidden = !isH; $("list-box").hidden = $("rare-add").hidden = isH;
     if (isH) { $("rare-box").hidden = true; $("pv").hidden = true; $("fill").hidden = false; return hwpEditor(date, items, mine, prev); }
     const auto = autoValues(fields, { date, items, prev });
-    const savedMap = new Map((mine && mine.values) || []);
+    // 저장이 끝나기 전에 닫혔던 고친 글이 이 기기에 남아 있으면 그것으로
+    const dr = readDraft("bul:" + date);
+    const useDraft = dr && Array.isArray(dr.data) && dr.data.length && (!mine || dr.at > (+mine.at || 0));
+    if (dr && !useDraft) dropDraft("bul:" + date);
+    const savedMap = new Map(useDraft ? dr.data : (mine && mine.values) || []);
     const box = (n) => {
       const v = savedMap.has(n) ? savedMap.get(n) : auto[n];
       const big = blockSet.has(n);
@@ -300,8 +306,10 @@ requireAdmin($("gate"), async () => {
     $("rare-sum").innerHTML = `가끔 바뀌는 칸 <b>${rare.length}</b>개: ${rare.map((n) => esc(rareLabel(n))).join(", ")}`;
     $("fill").hidden = false;
     $("list-sum").textContent = `✏️ 칸마다 고치기 (${fields.length - rare.length}칸, 주보 속 자리 그림과 함께)`;
+    bulDate = date; bulSaver.reset(); if (useDraft) bulSaver.touch();
     document.querySelectorAll("[data-f]").forEach((el) => {
       el.addEventListener("input", schedulePreview);
+      el.addEventListener("input", bulMark);
       el.addEventListener("focus", () => hot(el.dataset.f, false));
     });
     if (isHwpFile(tplId) || isPptFile(tplId)) { $("list-box").open = true; $("fill-lead").innerHTML = "예배 준비 내용과 지난주 주보로 <b>미리 채워 두었습니다.</b> 틀린 곳만 고치세요. 고치는 방법은 두 가지입니다.<br>① 컴퓨터: 주보 그림의 <span class=\"hl\">노란 네모</span>를 누르면 그 자리 글을 바로 고칠 수 있습니다.<br>② 핸드폰: 아래 칸마다 <b>주보 속 그 자리 그림</b>이 붙어 있습니다. 그림 아래 글을 고치면 됩니다.<br>고친 글은 1~2초 뒤 그림에 그대로 보입니다. 다 고치면 맨 아래 <b>[📰 주보 만들기]</b>를 누르세요."; renderPreview(); }
@@ -309,6 +317,16 @@ requireAdmin($("gate"), async () => {
     $("result").hidden = !(mine && mine.pdfUrl);
     if (mine && mine.pdfUrl) { $("r-drive").href = mine.pdfUrl; $("r-open").href = mine.pdfUrl; viewBytes = null; $("r-down").removeAttribute("href"); }
   }
+
+  /* ---------- 칸에 고친 글 자동 저장 (워드·구글 문서 주보). 한글·파워포인트 주보는 hxSave ---------- */
+  let bulDate = "";
+  const bulSaver = autosaver(async () => {
+    const date = bulDate, values = curValues(); if (!date || !values.length) return { skip: true };
+    const dr = readDraft("bul:" + date), mine = await loadBulletin(date);
+    await saveBulletin(date, { tplId, values, ...(mine && mine.pdfUrl ? { pdfUrl: mine.pdfUrl } : {}) });
+    dropDraft("bul:" + date, dr && dr.at);
+  }, { delay: 1200 });
+  function bulMark() { if (!bulDate || isHwpFile(tplId)) return; writeDraft("bul:" + bulDate, curValues()); bulSaver.touch(); }
 
   /* ---------- 주보 그림 위에서 고치기 (한글·파워포인트 주보) ---------- */
   let pptBase = { id: "" };
@@ -703,12 +721,14 @@ requireAdmin($("gate"), async () => {
   function hxSave() {
     clearTimeout(HX.saveT);
     const date = HX.date, st = HX.st;
+    showSave("saving");
     HX.saveT = setTimeout(async () => {
       try {
         const mine = await loadBulletin(date);
         await saveBulletin(date, { tplId, values: hxValues(st), ...(mine && mine.pdfUrl ? { pdfUrl: mine.pdfUrl } : {}) });
+        showSave("saved");
         if (HX.date === date && !HX.cur) hxState("✔ 저장했습니다");
-      } catch (e) { hxState("⚠ 고친 내용을 저장하지 못했습니다: " + (e.message || e)); }
+      } catch (e) { showSave("error", e.message || String(e)); hxState("⚠ 고친 내용을 저장하지 못했습니다: " + (e.message || e)); }
     }, 1200);
   }
 
@@ -732,9 +752,9 @@ requireAdmin($("gate"), async () => {
     $("font-box").hidden = !fontPlan.length;
   }
 
-  $("tpl").onchange = async () => { tplId = $("tpl").value; await set(ref(rtdb, "private/bulletinTpl"), tplId).catch(() => {}); useTpl(); };
+  $("tpl").onchange = async () => { await bulSaver.flush(); bulDate = ""; tplId = $("tpl").value; await set(ref(rtdb, "private/bulletinTpl"), tplId).catch(() => {}); useTpl(); };
   $("tpl-reload").onclick = loadFiles;
-  onDatePick($("date"), () => { history.replaceState(null, "", "?date=" + $("date").value); if (fields.length || isHwpFile(tplId) || isPptFile(tplId)) fillForm(); });
+  onDatePick($("date"), async () => { await bulSaver.flush(); bulDate = ""; history.replaceState(null, "", "?date=" + $("date").value); if (fields.length || isHwpFile(tplId) || isPptFile(tplId)) fillForm(); });
 
   // 표시 도우미
   $("h-diff").onclick = async () => {

@@ -7,7 +7,7 @@ export function onDatePick(input, fn) {
   const fire = () => {
     clearTimeout(timer); timer = null;
     const v = input.value;
-    if (OK.test(v)) fn(v);
+    if (OK.test(v)) { rememberDate(v); fn(v); }
   };
   input.addEventListener("click", () => { try { input.showPicker && input.showPicker(); } catch (e) {} });
   input.addEventListener("keydown", (e) => {
@@ -19,4 +19,17 @@ export function onDatePick(input, fn) {
     if (Date.now() - typedAt < 600) timer = setTimeout(fire, 1500); else fire();
   });
   input.addEventListener("blur", () => { if (timer) fire(); });
+}
+
+/* 마지막으로 작업한 예배 날짜를 이 기기에 기억 → 예배 준비·주보·콘티·인쇄를 오가도 같은 날짜로 열림.
+   지난 날짜(오늘까지)는 버리고 다가오는 주일로 */
+const KEY = "wsl:workDate";
+const todayKst = () => new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10);
+export function rememberDate(v) { try { if (OK.test(v)) localStorage.setItem(KEY, v); } catch (e) {} }
+/** 주소의 ?date= > 기억한 날짜(오늘 이후) > fallback */
+export function startDate(fallback) {
+  const q = new URLSearchParams(location.search).get("date");
+  if (OK.test(q || "")) { rememberDate(q); return q; }
+  let m = ""; try { m = localStorage.getItem(KEY) || ""; } catch (e) {}
+  return OK.test(m) && (m >= fallback || m > todayKst()) ? m : fallback;
 }

@@ -137,7 +137,7 @@ export function expandItems(items = [], deckId = "") {
     if (it.type === "hymn" || it.type === "responsive" || it.type === "gospel") {
       const label = itemLabel(it);
       if (!it.mkey || !it.pages) {
-        slides.push({ ...base, type: "title", title: label, subtitle: "⚠ 아직 그림을 준비하지 않았습니다 (예배 준비에서 [저장])", warn: true });
+        slides.push({ ...base, type: "title", title: label, subtitle: "⚠ 아직 그림을 준비하지 않았습니다 (예배 준비 화면을 열어 두면 저절로 준비됩니다)", warn: true });
         return;
       }
       const idx = pickPages(it.pick, +it.pages);

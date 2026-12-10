@@ -7,7 +7,7 @@
 addEventListener("error", function (e) {
   if (!/export|import|binding|module/i.test(String((e && e.message) || ""))) return;
   try { var t = +sessionStorage.getItem("wsl:heal") || 0; if (Date.now() - t < 60000) return; sessionStorage.setItem("wsl:heal", Date.now()); } catch (x) { return; }
-  var u = [location.href, "js/bulletin.js","js/church.js","js/conti.js","js/dateinput.js","js/deck.js","js/drive.js","js/firebase.js","js/fonts.js","js/fresh.js","js/hwp.js","js/live.js","js/media.js","js/player.js","js/pptx.js","js/printkit.js","js/render.js","js/version.js","js/viewers.js","firebase-config.js","css/studio.css"];
+  var u = [location.href, "js/autosave.js","js/bulletin.js","js/church.js","js/conti.js","js/dateinput.js","js/deck.js","js/drive.js","js/firebase.js","js/fonts.js","js/fresh.js","js/hwp.js","js/live.js","js/media.js","js/player.js","js/pptx.js","js/printkit.js","js/render.js","js/version.js","js/viewers.js","firebase-config.js","css/studio.css"];
   try { performance.getEntriesByType("resource").forEach(function (r) { if (r.name.indexOf(location.origin) === 0 && /\.(m?js|css)(\?|$)/.test(r.name)) u.push(r.name); }); } catch (x) {}
   Promise.all(u.map(function (x) { return fetch(new URL(x, location.href).href, { cache: "reload" }).catch(function () {}); })).then(function () { location.reload(); });
 }, true);
@@ -28,10 +28,11 @@ addEventListener("error", function (e) {
   <div class="row">
     <datalist id="gospel-list"></datalist>
     <input type="text" id="title" class="grow" style="flex:1" maxlength="80" placeholder="예배 이름 (예: 주일 오전 예배)">
-    <button class="btn" id="reset" hidden title="발표자 화면에서 바꾸기 전, 여기서 저장한 예배 순서로 되돌리기">↺ 기본 정렬</button>
+    <button class="btn" id="reset" hidden title="발표자 화면에서 바꾸기 전, 여기서 만든 예배 순서로 되돌리기">↺ 기본 정렬</button>
+    <button class="btn" id="keep" hidden title="발표자 화면에서 바꾼 지금 순서를 앞으로의 기본 순서로">✔ 지금 순서를 기본으로</button>
     <button class="btn" id="starter">기본 순서 넣기</button>
-    <button class="btn primary big" id="save">저장</button>
   </div>
+  <p class="muted" style="margin:0;font-size:13px">💾 고치면 <b>저절로 저장</b>됩니다 (오른쪽 아래 ‘저장됨 ✓’). 나갔다 들어와도, 다른 PC·폰에서 열어도 그대로 있습니다.</p>
   <p class="muted" id="status"></p>
 
   <div class="ed">
@@ -45,18 +46,19 @@ addEventListener("error", function (e) {
       <p class="muted" style="font-size:13px;line-height:1.6">
         💡 <b>성경 본문</b>은 성경 앱에서 복사해 [본문]에 붙여 넣으면 화면에 맞게 저절로 나뉩니다. 원하는 자리에서 나누려면 그 줄에 <code>---</code>만 적으세요.<br>
         💡 <b>찬양 가사</b>는 빈 줄을 넣은 곳에서 다음 화면으로 넘어갑니다.<br>
-        💡 <b>찬송가·성시교독·복음송가</b>는 교회 구글 드라이브 <b>예배스튜디오</b> 폴더에서 가져옵니다. [저장]을 누르면 그림으로 바뀌어 화면에 나옵니다.
+        💡 <b>찬송가·성시교독·복음송가</b>는 교회 구글 드라이브 <b>예배스튜디오</b> 폴더에서 가져옵니다. 번호를 넣고 잠시 두면 저절로 그림으로 바뀌어 화면에 나옵니다.
       </p>
     </aside>
   </div>
 </main>
 
 <script type="module">
-import { onDatePick } from "./js/dateinput.js";
-import { requireAdmin } from "./js/firebase.js";
+import { onDatePick, startDate } from "./js/dateinput.js";
+import { requireAdmin, rtdb, ref, remove } from "./js/firebase.js";
+import { autosaver, readDraft, writeDraft, dropDraft } from "./js/autosave.js";
 import { mountStage } from "./js/render.js";
 import { watchChurch } from "./js/church.js";
-import { ITEM_TYPES, expandItems, loadDeck, saveDeck, upcomingSunday, starterItems, tidyBible, uiType, parseYouTube, ytThumb, restoreBase } from "./js/deck.js";
+import { ITEM_TYPES, expandItems, loadDeck, saveDeck, upcomingSunday, starterItems, tidyBible, uiType, parseYouTube, ytThumb, restoreBase, cleanDeck } from "./js/deck.js";
 import { loadBackend, loadDriveIndex, filesForItem, fileToImages, localFileToImages } from "./js/drive.js";
 import { mediaKeyFor, uploadMedia, cleanOldMedia, pptKey } from "./js/media.js";
 
@@ -67,25 +69,39 @@ requireAdmin($("gate"), () => {
   $("app").hidden = false;
   const draw = mountStage($("prev"));
   watchChurch(() => draw.redraw());
-  let items = [], base = null, sel = 0, page = 0, dirty = false;
+  let items = [], base = null, sel = 0, page = 0, curDate = "";
 
   const params = new URLSearchParams(location.search);
-  $("date").value = params.get("date") || upcomingSunday();
+  $("date").value = startDate(upcomingSunday());
 
   async function load() {
     const id = $("date").value;
+    saver.reset(); curDate = "";
     $("status").textContent = "불러오는 중…";
+    let restored = false;
     try {
-      const deck = await loadDeck(id);
+      let deck = await loadDeck(id);
+      // 저장이 끝나기 전에 창을 닫았거나 인터넷이 끊겼던 고친 내용이 이 기기에 남아 있으면 되살림
+      const dr = readDraft("deck:" + id);
+      if (dr && dr.data && (!deck || dr.at > (+deck.updatedAt || 0))) {
+        const same = deck && JSON.stringify(cleanDeck(id, dr.data).items) === JSON.stringify(cleanDeck(id, { ...deck, items: Object.values(deck.items || {}) }).items);
+        deck = { date: id, ...dr.data }; restored = !same;
+        if (same) dropDraft("deck:" + id); else restored = true;
+      }
+      else if (dr) dropDraft("deck:" + id);
       items = deck ? (Array.isArray(deck.items) ? deck.items : Object.values(deck.items || {})).filter(Boolean).map((it) => ({ ...it, type: uiType(it) })) : [];
       $("title").value = deck ? deck.title || "" : "주일 오전 예배";
       base = deck && deck.base ? (Array.isArray(deck.base) ? deck.base : Object.values(deck.base)).filter(Boolean).map((it) => ({ ...it, type: uiType(it) })) : null;
-      $("reset").hidden = !base;
+      $("reset").hidden = $("keep").hidden = !base;
       $("status").textContent = !deck ? `${id} 예배는 아직 없습니다. [기본 순서 넣기]나 [＋ 순서 추가]로 시작하세요.`
-        : base ? `${id} 예배를 불러왔습니다. ⚠ 발표자 화면에서 순서를 바꿔 둔 상태입니다. 원래 순서로 돌리려면 [↺ 기본 정렬], 지금 순서를 새 기본으로 쓰려면 그대로 [저장]하세요.`
-        : `${id} 예배를 불러왔습니다.`;
+        : (restored ? "저장이 끝나기 전에 닫혔던 고친 내용을 되살렸습니다. " : "")
+        + (base ? `${id} 예배를 불러왔습니다. ⚠ 발표자 화면에서 순서를 바꿔 둔 상태입니다. 원래 순서로 돌리려면 [↺ 기본 정렬], 지금 순서를 앞으로의 기본으로 쓰려면 [✔ 지금 순서를 기본으로]를 누르세요.`
+        : `${id} 예배를 불러왔습니다.`);
+      curDate = id;
+      if (restored) saver.touch();
+      if (items.some(needsMedia)) { clearTimeout(mediaT); mediaT = setTimeout(mediaPass, 1500); }   // 지난번에 그림 준비를 못 끝냈으면 이어서
     } catch (e) { items = []; $("status").textContent = "불러오지 못했습니다: " + e.message; }
-    sel = 0; page = 0; dirty = false; paint();
+    sel = 0; page = 0; paint();
   }
 
   const needsBody = (t) => t === "text" || t === "lyrics" || t === "image";
@@ -105,7 +121,7 @@ requireAdmin($("gate"), () => {
     if (!driveIndex) return `<span class="ed-hint${driveErr ? " bad" : ""}">${esc(driveErr || "드라이브 목록 읽는 중…")}</span>`;
     const files = filesForItem(driveIndex, it);
     if (!files.length) return `<span class="ed-hint bad">⚠ 드라이브에서 찾지 못했습니다 (${it.type === "gospel" ? "복음송가 폴더의 파일 이름 = 곡 제목" : "파일 이름 속 숫자 = 번호. 예) 001.jpg, hymn_001.jpg, 교독문137.pptx"})</span>`;
-    return `<span class="ed-hint">✔ ${files.map((f) => esc(f.name)).join(", ")}${it.pages ? ` · 준비된 그림 ${it.pages}장` : " · [저장]하면 그림으로 바뀝니다"}</span>`;
+    return `<span class="ed-hint">✔ ${files.map((f) => esc(f.name)).join(", ")}${it.pages ? ` · 준비된 그림 ${it.pages}장` : " · 잠시 뒤 저절로 그림으로 바뀝니다"}</span>`;
   }
 
   function paint() {
@@ -148,7 +164,38 @@ requireAdmin($("gate"), () => {
     $("pinfo").textContent = items[sel] ? `${sel + 1}번 순서 · 화면 ${page + 1}/${one.length} · 전체 ${total}장` : `전체 ${total}장`;
   }
 
-  const mark = () => { dirty = true; $("status").textContent = "고친 내용이 있습니다. [저장]을 눌러 주세요."; };
+  /* ---------- 자동 저장 ---------- */
+  const snapshot = () => ({ title: $("title").value, items, base });
+  const saver = autosaver(async () => {
+    const date = curDate; if (!date) return { skip: true };
+    const key = "deck:" + date, dr = readDraft(key);
+    if (!items.length) await remove(ref(rtdb, "decks/" + date));   // 순서를 모두 지웠으면 그 날 예배도 지움
+    else await saveDeck(date, snapshot());
+    dropDraft(key, dr && dr.at);
+  });
+  // 고칠 때마다: 이 기기에 바로 적어 두고(닫혀도 안전) → 1초 뒤 클라우드에 저장 → 2초 쉬면 찬송가 등 그림 준비
+  let mediaT = null;
+  const mark = () => {
+    if (!curDate) return;
+    writeDraft("deck:" + curDate, snapshot()); saver.touch();
+    clearTimeout(mediaT); mediaT = setTimeout(mediaPass, 2500);
+  };
+  const needsMedia = (it) => isDrive(it.type) && !(it.mkey && +it.pages > 0);
+  let mediaBusy = false, mediaAgain = false;
+  /** 찬송·교독·복음송가 그림 준비 (예전 [저장] 때 하던 일)를 저절로. 끝나면 그림 열쇠까지 저장 */
+  async function mediaPass() {
+    if (mediaBusy) { mediaAgain = true; return; }
+    const date = curDate; if (!date || !items.some(needsMedia)) return;
+    mediaBusy = true;
+    try {
+      const problems = await prepareMedia(date);
+      if (date !== curDate) return;
+      writeDraft("deck:" + date, snapshot()); saver.touch(); paint();
+      $("status").innerHTML = problems.length ? `⚠ 그림을 준비하지 못한 곡이 있습니다:<br>${problems.map(esc).join("<br>")}`
+        : `✔ 화면 ${expandItems(items, date).length}장 준비됨. 발표자 화면에서 이 날짜를 고르면 바로 띄울 수 있습니다.`;
+    } catch (e) { $("status").textContent = "그림을 준비하지 못했습니다: " + e.message; }
+    finally { mediaBusy = false; if (mediaAgain) { mediaAgain = false; mediaPass(); } }
+  }
 
   $("list").addEventListener("input", (e) => {
     const box = e.target.closest(".ed-item"); const k = e.target.dataset.k; if (!box || !k) return;
@@ -192,8 +239,12 @@ requireAdmin($("gate"), () => {
   $("add").onclick = () => { items.splice(sel + 1, 0, { section: "", type: "title", title: "" }); sel = items.length ? sel + 1 : 0; if (items.length === 1) sel = 0; mark(); paint(); };
   $("reset").onclick = () => {
     if (!base) return;
-    items = restoreBase(items, base); sel = 0; page = 0; mark(); paint();
-    $("status").textContent = "원래 예배 순서로 되돌렸습니다. (발표자 화면에서 넣은 PPT는 바로 앞 순서 뒤에 남겨 둠) [저장]을 눌러야 적용됩니다.";
+    items = restoreBase(items, base); base = null; sel = 0; page = 0; $("reset").hidden = $("keep").hidden = true; mark(); paint();
+    $("status").textContent = "원래 예배 순서로 되돌렸습니다. (발표자 화면에서 넣은 PPT는 바로 앞 순서 뒤에 남겨 둠)";
+  };
+  $("keep").onclick = () => {
+    base = null; $("reset").hidden = $("keep").hidden = true; mark();
+    $("status").textContent = "지금 순서를 앞으로의 기본 순서로 정했습니다.";
   };
   $("starter").onclick = () => {
     if (items.length && !confirm("지금 순서를 지우고 기본 순서로 바꿀까요?")) return;
@@ -202,8 +253,8 @@ requireAdmin($("gate"), () => {
   $("pp").onclick = () => { page = Math.max(0, page - 1); preview(); };
   $("pn").onclick = () => { page++; preview(); };
   $("title").oninput = mark;
-  onDatePick($("date"), () => {
-    if (dirty && !confirm("저장하지 않은 내용이 있습니다. 그래도 다른 날짜로 갈까요?")) return;
+  onDatePick($("date"), async () => {
+    clearTimeout(mediaT); await saver.flush();   // 보던 날짜의 고친 내용을 먼저 저장
     history.replaceState(null, "", "?date=" + $("date").value); load();
   });
   /** 찬송·교독·복음송가: 드라이브 파일을 그림으로 바꿔 올림 (바뀐 것만) */
@@ -231,22 +282,6 @@ requireAdmin($("gate"), () => {
     return problems;
   }
 
-  $("save").onclick = async () => {
-    if (!items.length) { $("status").textContent = "순서가 하나도 없어 저장하지 않았습니다."; return; }
-    $("save").disabled = true;
-    $("status").textContent = "저장 중…";
-    try {
-      const date = $("date").value;
-      await saveDeck(date, { title: $("title").value, items });   // 글자 순서는 먼저 저장
-      const problems = await prepareMedia(date);
-      await saveDeck(date, { title: $("title").value, items });
-      dirty = false; paint();
-      if (problems.length) { $("status").innerHTML = `⚠ 저장했지만 그림을 준비하지 못한 곡이 있습니다:<br>${problems.map(esc).join("<br>")}`; return; }
-      $("status").textContent = `✔ 저장했습니다 (화면 ${expandItems(items, $("date").value).length}장). 발표자 화면에서 이 날짜를 고르면 바로 띄울 수 있습니다.`; }
-    catch (e) { $("status").textContent = "저장하지 못했습니다: " + e.message; }
-    finally { $("save").disabled = false; }
-  };
-  addEventListener("beforeunload", (e) => { if (dirty) { e.preventDefault(); e.returnValue = ""; } });
   load();
 });
 </script>
