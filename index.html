@@ -114,6 +114,12 @@ addEventListener("error", function (e) {
       <ul class="admins" id="admins"></ul>
       <div class="row"><input type="email" id="a-email" class="grow" placeholder="추가할 구글 이메일 (예: helper@gmail.com)" style="flex:1"><button class="btn" id="a-add">추가</button></div>
       <p class="err" id="a-err"></p>
+      <hr>
+      <details id="bulletin-setup">
+        <summary><h3 style="margin:4px 0;display:inline">④ 주보 설정</h3> <span class="muted">(처음 한 번: 교회 주보 파일 정하기·글꼴)</span></summary>
+        <p class="muted">드라이브 <b>예배스튜디오/주보틀</b> 폴더에 교회 주보 파일(한글·파워포인트·워드)을 넣고 아래에서 고르세요. 한 번 정하면 매주 <b>📰 주보</b> 화면에서 내용만 고치면 됩니다.</p>
+        <iframe id="bs-frame" title="주보 설정" style="width:100%;height:320px;border:1px solid var(--line);border-radius:10px;background:#fff"></iframe>
+      </details>
     </section>
 
     <section class="card" id="drive-card">
@@ -295,6 +301,19 @@ else {
     });
   }
 }
+</script>
+<script>
+/* ④ 주보 설정: 주보 화면의 '설정' 부분을 그대로 이 안에 엶 (펼칠 때만 불러옴). 주보 화면 [⚙ 주보 설정]은 #bulletin-setup으로 와서 펼쳐짐 */
+(function () {
+  var d = document.getElementById("bulletin-setup"), f = document.getElementById("bs-frame");
+  if (!d || !f) return;
+  function open() { if (!f.src) f.src = "bulletin.html?setup=1"; }
+  d.addEventListener("toggle", function () { if (d.open) open(); });
+  function fit() { try { var h = f.contentDocument && f.contentDocument.documentElement.scrollHeight; if (h) f.style.height = Math.max(320, h + 8) + "px"; } catch (e) {} }
+  setInterval(function () { if (d.open && f.src) fit(); }, 700);
+  function hash() { if (location.hash === "#bulletin-setup") { d.open = true; open(); setTimeout(function () { d.scrollIntoView({ block: "start" }); }, 600); } }
+  addEventListener("hashchange", hash); setTimeout(hash, 800); setTimeout(hash, 2500);
+})();
 </script>
 </body>
 </html>
