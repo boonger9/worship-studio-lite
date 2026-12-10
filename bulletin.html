@@ -7,7 +7,7 @@
 addEventListener("error", function (e) {
   if (!/export|import|binding|module/i.test(String((e && e.message) || ""))) return;
   try { var t = +sessionStorage.getItem("wsl:heal") || 0; if (Date.now() - t < 60000) return; sessionStorage.setItem("wsl:heal", Date.now()); } catch (x) { return; }
-  var u = [location.href, "js/bulletin.js","js/church.js","js/conti.js","js/dateinput.js","js/deck.js","js/drive.js","js/firebase.js","js/fonts.js","js/fresh.js","js/hwp.js","js/live.js","js/media.js","js/printkit.js","js/render.js","js/version.js","js/viewers.js","firebase-config.js","css/studio.css"];
+  var u = [location.href, "js/bulletin.js","js/church.js","js/conti.js","js/dateinput.js","js/deck.js","js/drive.js","js/firebase.js","js/fonts.js","js/fresh.js","js/hwp.js","js/live.js","js/media.js","js/pptx.js","js/printkit.js","js/render.js","js/version.js","js/viewers.js","firebase-config.js","css/studio.css"];
   try { performance.getEntriesByType("resource").forEach(function (r) { if (r.name.indexOf(location.origin) === 0 && /\.(m?js|css)(\?|$)/.test(r.name)) u.push(r.name); }); } catch (x) {}
   Promise.all(u.map(function (x) { return fetch(new URL(x, location.href).href, { cache: "reload" }).catch(function () {}); })).then(function () { location.reload(); });
 }, true);
@@ -31,12 +31,20 @@ addEventListener("error", function (e) {
     <ol>
       <li><b>① 주보 틀</b>: 처음 한 번만. 교회 주보 파일을 드라이브에 넣고 고릅니다.</li>
       <li><b>② 이번 주 내용</b>: 주보 그림에서 <span class="hl">노란 네모</span>를 눌러 바뀐 글을 고칩니다. (예배 준비 내용과 지난주 주보로 미리 채워 둡니다)</li>
-      <li><b>[📰 주보 만들기]</b>: PDF와 한글 파일이 드라이브 <b>주보PDF</b> 폴더에 저장됩니다.</li>
+      <li><b>[📰 주보 만들기]</b>: PDF와 원래 형식 파일(한글·파워포인트)이 드라이브 <b>주보PDF</b> 폴더에 저장됩니다.</li>
     </ol>
   </section>
   <section class="card">
     <h2>① 주보 틀</h2>
-    <p class="muted">드라이브 <b>예배스튜디오/주보틀</b> 폴더에 교회가 지금 쓰는 주보를 넣어 두세요. <b>한글(.hwp·.hwpx)</b>, 워드, 구글 문서 모두 됩니다.</p>
+    <p class="muted">드라이브 <b>예배스튜디오/주보틀</b> 폴더에 교회가 지금 쓰는 주보를 넣어 두세요. <b>한글(.hwp·.hwpx)</b>, <b>파워포인트(.pptx)</b>, 워드, 구글 문서 모두 됩니다.</p>
+    <details class="ppt">
+      <summary><b>파워포인트(PPT) 주보인가요?</b> 지난주·이번 주 주보 파일 두 개를 그대로 올리세요</summary>
+      <p style="line-height:1.8">파워포인트 파일은 바꾸지 않고 <b>그대로</b> 씁니다. 매주 바뀌는 글자만 바꾸고, 글꼴·글상자·그림·색은 원래 파일 그대로입니다.
+      만든 주보는 <b>PDF</b>와 <b>파워포인트 파일(.pptx)</b> 두 가지로 저장됩니다. 파워포인트에서 열어 인쇄하면 교회가 손으로 만든 것과 같은 모양입니다.<br>
+      ① 드라이브 <b>예배스튜디오/주보틀</b> 폴더에 <b>지난주</b>와 <b>이번 주</b> 주보 파일(.pptx)을 올리고 [↻ 다시 읽기] → ② 아래 <b>[바뀐 곳 찾기]</b> → ③ <b>[이 표시로 틀 만들기]</b>. 처음 한 번만 하면 됩니다.<br>
+      글이 길어져 줄이 넘치면, 손으로 하시던 것처럼 <b>그 칸 글자만 조금씩 작게</b> 해서 원래 줄에 맞춥니다. 설교 요약처럼 글상자를 통째로 바꾸는 곳은 원래 문단 모양(제목 줄·본문 줄)을 그대로 따라 채우고, 글상자에 꼭 맞게 크기를 맞춥니다.</p>
+      <p class="muted">PDF는 이 컴퓨터에 깔린 글꼴로 그립니다. 주보에 쓴 글꼴이 이 컴퓨터에 없으면 비슷한 무료 글꼴로 그리니, 주보를 만들던 교회 컴퓨터에서 하시면 원본과 똑같습니다. (파워포인트 파일에는 원래 글꼴이 그대로 남습니다)</p>
+    </details>
     <details class="hwp">
       <summary><b>한글(hwp) 주보인가요?</b> 한글 파일을 그대로 올리세요. 워드로 바꾸지 마세요</summary>
       <p style="line-height:1.8">한글 파일은 바꾸지 않고 <b>그대로</b> 씁니다. 글꼴·글상자·표·그림이 한글에서 보던 모양 그대로 PDF가 되고, 고친 한글 파일(.hwp)도 함께 저장됩니다.<br>
@@ -53,6 +61,7 @@ addEventListener("error", function (e) {
     </details>
     <div class="row"><select id="tpl" class="grow" style="flex:1"></select><button class="btn" id="tpl-reload">↻ 다시 읽기</button><a class="btn" id="tpl-open" target="_blank" rel="noopener" hidden>📄 문서 열기</a></div>
     <p id="tpl-info" class="muted"></p>
+    <p id="tpl-check" style="margin:0"></p>
     <details id="font-box" hidden>
       <summary id="font-sum"></summary>
       <p class="muted">한글 주보에 쓰인 글꼴입니다. 이 컴퓨터에 없는 글꼴은 굵기·느낌이 비슷한 무료 글꼴로 바꿔 그립니다. 마음에 들지 않으면 직접 골라 주세요(이 컴퓨터에 기억됩니다). 원래 글꼴을 이 컴퓨터에 설치하면 그 글꼴을 그대로 씁니다. 고친 한글 파일(.hwp)에는 원래 글꼴 이름이 그대로 남습니다.</p>
@@ -73,6 +82,8 @@ addEventListener("error", function (e) {
       <p class="muted" style="font-size:14px">‘표시됨’이 붙지 않은 <b>원래 주보</b> 두 개를 고르세요. 파일 이름의 날짜를 보고 미리 골라 두었습니다.</p>
       <div class="row"><button class="btn primary" id="h-diff">바뀐 곳 찾기</button></div>
       <div id="h-list"></div>
+      <div id="h-map"></div>
+      <p id="h-check" class="muted"></p>
       <div class="row" id="h-act" hidden><button class="btn primary big" id="h-make">이 표시로 틀 만들기</button><span class="muted">이번 주 주보를 복사해 <b>주보틀 (표시됨)</b> 문서를 새로 만듭니다. 원래 파일은 그대로 둡니다.</span></div>
     </details>
     <details>
@@ -116,7 +127,8 @@ addEventListener("error", function (e) {
   <section class="card" id="result" hidden>
     <h2>✔ 주보가 만들어졌습니다</h2>
     <p class="muted">드라이브 <b>예배스튜디오/주보PDF</b> 폴더에 저장했습니다.</p>
-    <div class="row"><a class="btn primary" id="r-open" target="_blank" rel="noopener">📄 PDF 보기</a><a class="btn" id="r-down">⬇ 내려받기</a><a class="btn" id="r-drive" target="_blank" rel="noopener">📂 드라이브에서 보기</a><a class="btn" id="r-hwp" target="_blank" rel="noopener" hidden>📝 한글 파일</a><a class="btn" id="r-print" href="print.html">🖨 인쇄하러 가기</a></div>
+    <div id="r-check" class="muted" style="line-height:1.7"></div>
+    <div class="row"><a class="btn primary" id="r-open" target="_blank" rel="noopener">📄 PDF 보기</a><a class="btn" id="r-down">⬇ 내려받기</a><a class="btn" id="r-drive" target="_blank" rel="noopener">📂 드라이브에서 보기</a><a class="btn" id="r-hwp" target="_blank" rel="noopener" hidden>📝 한글 파일</a><a class="btn" id="r-ppt" target="_blank" rel="noopener" hidden>📊 파워포인트 파일</a><a class="btn" id="r-print" href="print.html">🖨 인쇄하러 가기</a></div>
   </section>
   <p class="err" id="err"></p>
 </main>
@@ -131,6 +143,8 @@ import { callGas } from "./js/drive.js";
 import { loadBulletin, saveBulletin, previousBulletin, autoValues, isLong, diffParagraphs, parseDate, isRare, rareLabel, RARE } from "./js/bulletin.js";
 // 한글(hwp) 주보일 때만 한글 읽기 도구를 불러옴
 const hwpLib = () => import("./js/hwp.js");
+// 파워포인트(pptx) 주보일 때만 PPT 도구를 불러옴
+const pptLib = () => import("./js/pptx.js");
 
 const $ = (id) => document.getElementById(id);
 // 폰: [📄 PDF 보기]는 새 탭 대신 이 화면 위에 쪽 그림으로 (아이폰에서 빈 화면이 되는 일을 막음)
@@ -148,6 +162,33 @@ requireAdmin($("gate"), async () => {
   $("date").value = new URLSearchParams(location.search).get("date") || upcomingSunday();
   let files = [], tplId = "", fields = [], diffs = [];
   const isHwpFile = (id) => (files.find((f) => f.id === id) || {}).kind === "hwp";
+  const isPptFile = (id) => (files.find((f) => f.id === id) || {}).kind === "pptx";
+  const kindOf = (id) => (files.find((f) => f.id === id) || {}).kind || "doc";
+  /** 드라이브의 파워포인트 파일 바이트 (구글 슬라이드면 .pptx로 받아 옴) */
+  async function pptBytes(id) {
+    const k = "ppt:" + id;
+    if (!bytesCache.has(k)) { const X = await pptLib(); bytesCache.set(k, X.fromB64((await callGas("file", { id, raw: true })).base64)); }
+    return bytesCache.get(k);
+  }
+  let blockSet = new Set();    // 파워포인트 긴 칸(글상자 통째로) 이름들
+  let pptCur = null;           // 표시 도우미: 이번 주 파워포인트 { id, prev, name }
+  /** 파워포인트: 글꼴 준비 (없는 글꼴은 무료 글꼴 + 원래 글자 폭에 맞춤) */
+  async function pptFonts(deck, show) {
+    const X = await pptLib();
+    fontSrc = await X.pptxFonts(deck);
+    if (show) await showFonts(X); else fontPlan = await X.planFonts(fontSrc);
+    const swapped = await X.useFonts(fontPlan); X.clearMeasure();
+    await X.calibrateFonts(deck, fontPlan.filter((p) => p.key).map((p) => p.name));
+    return swapped;
+  }
+  /** 주보 그림 위에 번호 칸 (rects: [{ si, x, y, w, h, n }]) → 번호를 누르면 onPick(n) */
+  async function drawMap(el, deck, rects, onPick) {
+    const X = await pptLib(), pics = await X.slideImages(deck, IS_PHONE ? 0.7 : 0.9), bs = IS_PHONE ? 15 : 22;
+    el.innerHTML = pics.map((p) => `<div style="position:relative;max-width:100%;margin:8px 0;border:1px solid var(--line)"><img src="${p.url}" style="display:block;width:100%;height:auto" alt="${p.si + 1}쪽">
+      ${rects.filter((r) => r.si === p.si).map((r) => `<button type="button" data-pick="${r.n}" title="${esc(r.name || "")}" style="position:absolute;left:${(r.x / p.w * 100).toFixed(2)}%;top:${(r.y / p.h * 100).toFixed(2)}%;width:${Math.max(1.5, r.w / p.w * 100).toFixed(2)}%;height:${Math.max(1.5, r.h / p.h * 100).toFixed(2)}%;border:2px solid #e8590c;background:rgba(232,89,12,.08);border-radius:4px;padding:0;cursor:pointer">
+        <span style="position:absolute;left:-2px;top:-2px;transform:translate(-40%,-55%);background:#e8590c;color:#fff;border-radius:999px;min-width:${bs}px;height:${bs}px;font:700 ${IS_PHONE ? 10 : 13}px/${bs}px sans-serif;padding:0 ${IS_PHONE ? 3 : 5}px">${r.n}</span></button>`).join("")}</div>`).join("");
+    el.querySelectorAll("[data-pick]").forEach((b) => b.onclick = () => onPick(+b.dataset.pick));
+  }
   const bytesCache = new Map();
   /** 드라이브의 한글 파일 바이트 (한 번 받은 것은 기억) */
   async function hwpBytes(id) {
@@ -178,14 +219,18 @@ requireAdmin($("gate"), async () => {
   async function useTpl() {
     const f = files.find((x) => x.id === tplId);
     $("tpl-open").hidden = !f; if (f) $("tpl-open").href = f.url;
-    $("helper").hidden = $("fill").hidden = $("font-box").hidden = true; fontPlan = []; oldStyle = false;
+    $("helper").hidden = $("fill").hidden = $("font-box").hidden = true; fontPlan = []; oldStyle = false; blockSet = new Set();
     if (!f) { $("tpl-info").textContent = ""; return; }
-    $("tpl-info").textContent = f.kind === "hwp" ? "한글 주보 읽는 중… (처음엔 30초~1분)" : "표시 읽는 중…";
+    $("tpl-info").textContent = f.kind === "hwp" ? "한글 주보 읽는 중… (처음엔 30초~1분)" : f.kind === "pptx" ? "파워포인트 주보 읽는 중…" : "표시 읽는 중…";
     try {
       if (f.kind === "hwp") {
         const H = await hwpLib(), doc = await H.openHwp(await hwpBytes(tplId));
         try { fields = await H.hwpFields(doc); fontSrc = H.docFonts(doc); oldStyle = /표시됨/.test(f.name) && fields.length > H.bookmarkFields(doc).length; } finally { doc.free && doc.free(); }
         await showFonts();
+      } else if (f.kind === "pptx") {
+        const X = await pptLib(), deck = await X.prepare(await X.openPptx(await pptBytes(tplId)));
+        fields = X.pptxFields(deck); blockSet = new Set(X.blockNames(deck));
+        await pptFonts(deck, true);
       } else fields = (await callGas("bulletinFields", { id: tplId })).fields;
     } catch (e) { fields = []; err(e); }
     const oldNames = fields.filter((n) => /^칸\d+$/.test(n)).length;
@@ -208,7 +253,8 @@ requireAdmin($("gate"), async () => {
     const savedMap = new Map((mine && mine.values) || []);
     const box = (n) => {
       const v = savedMap.has(n) ? savedMap.get(n) : auto[n];
-      return `<label class="f">${esc(rareLabel(n))}${isLong(n) || /\n/.test(v) ? `<textarea data-f="${esc(n)}">${esc(v)}</textarea>` : `<input type="text" data-f="${esc(n)}" value="${esc(v)}">`}</label>`;
+      const big = blockSet.has(n);
+      return `<label class="f"><span>${esc(rareLabel(n))}${big ? ` <span class="muted" style="font-weight:400">(글상자 통째로 · 제목 줄은 마침표 없이 짧게, 한 줄에 한 문단)</span>` : ""}</span>${isLong(n) || big || /\n/.test(v) ? `<textarea data-f="${esc(n)}" rows="${big ? 12 : 4}">${esc(v)}</textarea>` : `<input type="text" data-f="${esc(n)}" value="${esc(v)}">`}</label>`;
     };
     const rare = fields.filter(isRare);
     $("fields").innerHTML = fields.filter((n) => !isRare(n)).map(box).join("");
@@ -221,21 +267,22 @@ requireAdmin($("gate"), async () => {
       el.addEventListener("input", schedulePreview);
       el.addEventListener("focus", () => hot(el.dataset.f, false));
     });
-    if (isHwpFile(tplId)) { $("list-box").open = true; $("fill-lead").innerHTML = "예배 준비 내용과 지난주 주보로 <b>미리 채워 두었습니다.</b> 틀린 곳만 고치세요. 고치는 방법은 두 가지입니다.<br>① 컴퓨터: 주보 그림의 <span class=\"hl\">노란 네모</span>를 누르면 그 자리 글을 바로 고칠 수 있습니다.<br>② 핸드폰: 아래 칸마다 <b>주보 속 그 자리 그림</b>이 붙어 있습니다. 그림 아래 글을 고치면 됩니다.<br>고친 글은 1~2초 뒤 그림에 그대로 보입니다. 다 고치면 맨 아래 <b>[📰 주보 만들기]</b>를 누르세요."; renderPreview(); }
+    if (isHwpFile(tplId) || isPptFile(tplId)) { $("list-box").open = true; $("fill-lead").innerHTML = "예배 준비 내용과 지난주 주보로 <b>미리 채워 두었습니다.</b> 틀린 곳만 고치세요. 고치는 방법은 두 가지입니다.<br>① 컴퓨터: 주보 그림의 <span class=\"hl\">노란 네모</span>를 누르면 그 자리 글을 바로 고칠 수 있습니다.<br>② 핸드폰: 아래 칸마다 <b>주보 속 그 자리 그림</b>이 붙어 있습니다. 그림 아래 글을 고치면 됩니다.<br>고친 글은 1~2초 뒤 그림에 그대로 보입니다. 다 고치면 맨 아래 <b>[📰 주보 만들기]</b>를 누르세요."; renderPreview(); }
     else { $("pv").hidden = true; $("list-box").open = true; $("fill-lead").textContent = "예배 준비 내용과 지난주 주보로 미리 채웠습니다. 고칠 곳만 고치세요."; }
     $("result").hidden = !(mine && mine.pdfUrl);
     if (mine && mine.pdfUrl) { $("r-drive").href = mine.pdfUrl; $("r-open").href = mine.pdfUrl; viewBytes = null; $("r-down").removeAttribute("href"); }
   }
 
-  /* ---------- 주보 그림 위에서 고치기 (한글 주보) ---------- */
+  /* ---------- 주보 그림 위에서 고치기 (한글·파워포인트 주보) ---------- */
+  let pptBase = { id: "" };
   let pvSeq = 0, pvTimer = null, pvUrls = [], pvRects = [];
   const curValues = () => [...document.querySelectorAll("[data-f]")].map((el) => [el.dataset.f, el.value]);
-  function schedulePreview() { if (!isHwpFile(tplId)) return; clearTimeout(pvTimer); $("pv-state").textContent = "고친 내용을 그림에 넣는 중…"; pvTimer = setTimeout(renderPreview, 900); }
+  function schedulePreview() { if (!isHwpFile(tplId) && !isPptFile(tplId)) return; clearTimeout(pvTimer); $("pv-state").textContent = "고친 내용을 그림에 넣는 중…"; pvTimer = setTimeout(renderPreview, 900); }
   /** 지금 칸 값으로 주보를 채워 쪽 그림을 그리고, 칸 자리에 노란 네모를 얹음 */
   /** 쪽 그림과 노란 네모, 칸 목록(자리 그림 조각)을 화면에 놓음 */
   function showPreview(pages, rects) {
-    pvUrls.forEach((u) => URL.revokeObjectURL(u));
-    pvUrls = pages.map((p) => URL.createObjectURL(new Blob([p.svg], { type: "image/svg+xml" })));
+    pvUrls.forEach((u) => u.startsWith("blob:") && URL.revokeObjectURL(u));
+    pvUrls = pages.map((p) => p.url || URL.createObjectURL(new Blob([p.svg], { type: "image/svg+xml" })));   // 파워포인트는 이미 그린 그림(url)
     pvRects = rects;
     const pct = (v, t) => (100 * v / t).toFixed(3) + "%";
     $("pv-pages").innerHTML = pages.map((p, i) => `<div class="pv-page" data-page="${i}" style="aspect-ratio:${p.size.w}/${p.size.h}"><img src="${pvUrls[i]}" alt="주보 ${i + 1}쪽">
@@ -278,6 +325,18 @@ requireAdmin($("gate"), async () => {
     const seq = ++pvSeq;
     $("pv").hidden = false; $("pv-state").textContent = pvUrls.length ? "고친 내용을 그림에 넣는 중…" : "주보 그림 그리는 중… (잠시만요)";
     await new Promise((r) => setTimeout(r, 30));   // 안내 글이 먼저 보이게
+    if (isPptFile(tplId)) {   // 파워포인트: 지금 값으로 채워 쪽마다 그림 (글꼴 없는 것은 비슷한 무료 글꼴)
+      try {
+        const X = await pptLib(), { deck } = await X.fillPptx(await pptBytes(tplId), Object.fromEntries(curValues()));
+        const pics = await X.slideImages(deck, IS_PHONE ? 0.8 : 1);
+        if (pptBase.id !== tplId) pptBase = { id: tplId, rects: await X.pptxFieldRects(await X.prepare(await X.openPptx(await pptBytes(tplId)))) };   // 칸 자리는 표시가 있는 틀에서 (글상자 자리는 채워도 그대로)
+        const now = await X.filledRects(deck), has = new Set(now.map((r) => r.name));   // 채운 글이 놓인 자리 (값이 비면 틀의 자리)
+        const rects = [...now, ...pptBase.rects.filter((r) => !has.has(r.name))].map((r) => ({ ...r, page: pics.findIndex((p) => p.si === r.si) })).filter((r) => r.page >= 0);
+        if (seq !== pvSeq) return;
+        showPreview(pics.map((p) => ({ url: p.url, size: { w: p.w, h: p.h } })), rects);
+      } catch (e) { if (seq === pvSeq) $("pv-state").textContent = "주보 그림을 그리지 못했습니다: " + (e.message || e) + " (아래 칸 목록으로 고칠 수 있습니다)"; $("list-box").open = true; }
+      return;
+    }
     try {
       const H = await hwpLib();
       await H.useFonts(fontPlan);
@@ -342,8 +401,8 @@ requireAdmin($("gate"), async () => {
   $("rare-fields").addEventListener("focusin", (e) => { const f = e.target.dataset && e.target.dataset.f; if (f) hot(f, false); });
 
   /** 글꼴 표: 쓰인 글꼴마다 이 컴퓨터에 있는지, 없으면 무엇으로 바꾸는지 (직접 고를 수 있음) */
-  async function showFonts() {
-    const H = await hwpLib();
+  async function showFonts(L) {
+    const H = L || await hwpLib();
     fontPlan = await H.planFonts(fontSrc);
     const sub = fontPlan.filter((p) => p.key);
     $("font-sum").innerHTML = sub.length ? `🔤 글꼴 ${fontPlan.length}개 중 <b>${sub.length}개</b>는 이 컴퓨터에 없어 비슷한 무료 글꼴로 바꿔 그립니다: ${sub.map((p) => `${esc(p.name)} → ${esc(H.FONTS[p.key][1])}`).join(", ")}`
@@ -356,7 +415,7 @@ requireAdmin($("gate"), async () => {
     $("font-list").querySelectorAll("[data-font]").forEach((el) => el.onchange = () => {
       const p = fontPlan[+el.dataset.font];
       H.saveChoice(p.name, el.value === (p.local ? "원래" : p.guessed) ? null : el.value);
-      showFonts();
+      showFonts(L);
     });
     $("font-box").hidden = !fontPlan.length;
   }
@@ -370,10 +429,17 @@ requireAdmin($("gate"), async () => {
     err(); $("h-list").innerHTML = `<p class="prog">두 주보를 읽는 중…</p>`;
     if ($("h-prev").value === $("h-cur").value) { $("h-list").innerHTML = ""; return err("지난주와 이번 주에 서로 다른 파일을 골라 주세요."); }
     try {
-      const hp = isHwpFile($("h-prev").value), hc = isHwpFile($("h-cur").value);
-      if (hp !== hc) throw new Error("지난주와 이번 주를 같은 종류(둘 다 한글, 또는 둘 다 워드·구글 문서)로 골라 주세요.");
-      hwpCur = null;
-      if (hc) {
+      const hp = kindOf($("h-prev").value), hc = kindOf($("h-cur").value);
+      if (hp !== hc) throw new Error("지난주와 이번 주를 같은 종류(둘 다 한글, 둘 다 파워포인트, 또는 둘 다 워드·구글 문서)로 골라 주세요.");
+      hwpCur = null; pptCur = null; $("h-map").innerHTML = ""; $("h-check").textContent = "";
+      if (hc === "pptx") {
+        $("h-list").innerHTML = `<p class="prog">두 파워포인트 주보를 읽고 비교하는 중…</p>`;
+        const X = await pptLib();
+        const pa = await X.openPptx(await pptBytes($("h-prev").value)), pb = await X.openPptx(await pptBytes($("h-cur").value));
+        await pptFonts(pb, false);
+        diffs = (await X.pptxDiff(pa, pb, diffParagraphs)).diffs;
+        pptCur = { id: $("h-cur").value, prev: pa, cur: pb, name: (files.find((f) => f.id === $("h-cur").value) || {}).name };
+      } else if (hc === "hwp") {
         $("h-list").innerHTML = `<p class="prog">두 한글 주보를 읽는 중… (처음엔 30초~1분)</p>`;
         const H = await hwpLib();
         // 낱말마다 따로 놓인 글상자는 눈에 보이는 한 줄로 이어서 비교
@@ -388,20 +454,38 @@ requireAdmin($("gate"), async () => {
       $("h-list").innerHTML = diffs.length ? `<p>바뀐 곳 <b>${diffs.length}</b>군데를 찾았습니다. 표시할 곳만 체크하고, 이름을 알아보기 쉽게 고쳐 주세요.${hwpCur ? " 한글 주보는 확실해 보이는 곳만 미리 체크해 두었습니다." : ""}</p>
         <table style="width:100%;border-collapse:collapse;font-size:14px"><tr><th></th><th align="left">지난주</th><th align="left">이번 주 (이 자리를 표시)</th><th align="left">이름</th></tr>
         ${diffs.map((d, i) => `<tr style="border-top:1px solid var(--line)"><td><input type="checkbox" data-c="${i}" ${d.sure === false ? "" : "checked"}></td>
-          <td class="muted">${esc(d.before)}</td><td><b>${esc(d.find)}</b><div class="muted" style="font-size:12px">${esc(d.context.slice(0, 80))}</div></td>
+          <td class="muted">${pptCur ? `<b style="color:#e8590c">${i + 1}</b> ` : ""}${esc(d.block ? d.before.slice(0, 60) + "…" : d.before)}</td><td><b>${esc(d.block ? d.find.slice(0, 60) + "…" : d.find)}</b><div class="muted" style="font-size:12px">${esc(d.block ? "↑ " + d.context + " 바꾸는 긴 칸" : d.context.slice(0, 80))}</div></td>
           <td><input type="text" data-n="${i}" value="${esc(d.name)}" style="width:120px"></td></tr>`).join("")}</table>`
         : `<p>바뀐 곳을 찾지 못했습니다. 두 파일이 같은 주보인지 확인해 주세요.</p>`;
       $("h-act").hidden = !diffs.length;
+      if (pptCur && diffs.length) {
+        $("h-map").innerHTML = `<p class="muted">주보 위 번호 = 위 표의 번호입니다. 누르면 그 줄로 갑니다.</p><div id="h-map-in"></div>`;
+        await drawMap($("h-map-in"), pptCur.cur, diffs.map((d, i) => ({ ...d.rect, si: d.si, n: i + 1, name: d.name })).filter((r) => r.w), (n) => { const el = document.querySelector(`[data-n="${n - 1}"]`); if (el) { el.scrollIntoView({ behavior: "smooth", block: "center" }); el.focus(); } });
+      }
     } catch (e) { $("h-list").innerHTML = ""; err(e); }
   };
   $("h-make").onclick = async () => {
-    const marks = diffs.map((d, i) => ({ p: d.p, at: d.at, find: d.find, name: (document.querySelector(`[data-n="${i}"]`).value || d.name).trim(), on: document.querySelector(`[data-c="${i}"]`).checked }))
+    const marks = diffs.map((d, i) => ({ p: d.p, at: d.at, find: d.find, before: d.before, block: d.block, keys: d.keys, name: (document.querySelector(`[data-n="${i}"]`).value || d.name).trim().replace(/[{}]/g, ""), on: document.querySelector(`[data-c="${i}"]`).checked }))
       .filter((m) => m.on && m.name).map(({ on, ...m }) => m);
     if (!marks.length) return err("표시할 곳을 하나 이상 골라 주세요.");
     err(); $("h-make").disabled = true; $("h-make").textContent = "만드는 중…";
     try {
       let r, seedVals = null;
-      if (hwpCur && hwpCur.id === $("h-cur").value) {
+      if (pptCur && pptCur.id === $("h-cur").value) {
+        const X = await pptLib(), orig = await pptBytes(pptCur.id), cur = await X.openPptx(orig);
+        $("h-make").textContent = "표시 넣는 중…";
+        const n = await X.markPptx(cur, marks, pptCur.prev);
+        if (!n) throw new Error("표시를 넣지 못했습니다. 파워포인트에서 바뀌는 글자를 지우고 {{이름}}을 직접 적어 저장한 뒤 올려 주세요.");
+        const out = await X.pptxBytes(cur);
+        seedVals = X.pptxFieldValues(cur);
+        // 자동 비교: 만든 틀에 이번 주 글을 다시 채우면 원본과 똑같은가
+        $("h-make").textContent = "원본과 비교하는 중…";
+        const again = await X.fillPptx(out, seedVals), cmp = await X.compareDecks(await X.openPptx(orig), again.deck, 1);
+        const bad = cmp.reduce((s, c) => s + c.boxes.length, 0);
+        $("tpl-check").innerHTML = bad ? `⚠ 자동 비교: 틀에 이번 주 글을 다시 채웠더니 원본과 <b>${bad}곳</b>이 조금 다릅니다. 그 칸의 표시를 빼거나 파워포인트에서 직접 {{이름}}을 적어 주세요.`
+          : `✔ 자동 비교: 이 틀에 이번 주 글을 다시 채우면 원본과 <b>똑같습니다</b> (모든 쪽을 그려 점 하나하나 비교).`;
+        r = await callGas("saveHwpTemplate", { base64: X.toB64(out), ext: "pptx" });
+      } else if (hwpCur && hwpCur.id === $("h-cur").value) {
         const H = await hwpLib(), doc = await H.openHwp(await hwpBytes(hwpCur.id));
         try {
           const n = H.markHwp(doc, hwpCur.lines, H.rowMarks(hwpCur.rows, marks));
@@ -430,7 +514,10 @@ requireAdmin($("gate"), async () => {
     $("ra-list").innerHTML = `<p class="prog">틀에서 찾는 중…</p>`; $("ra-act").hidden = true;
     try {
       if (!raRows || raRows.id !== tplId) {
-        if (isHwpFile(tplId)) {
+        if (isPptFile(tplId)) {
+          const X = await pptLib(), d = await X.openPptx(await pptBytes(tplId));
+          raRows = { id: tplId, texts: X.pptxRows(d).map((x) => x.text) };
+        } else if (isHwpFile(tplId)) {
           const H = await hwpLib(), d = await H.openHwp(await hwpBytes(tplId));
           try { const r = await H.hwpRows(d); raRows = { id: tplId, lines: r.lines, rows: r.rows, texts: r.rows.map((x) => x.text) }; } finally { d.free && d.free(); }
         } else raRows = { id: tplId, texts: (await callGas("docParagraphs", { id: tplId })).paragraphs };
@@ -455,7 +542,11 @@ requireAdmin($("gate"), async () => {
     err(); $("ra-make").disabled = true; $("ra-prog").textContent = "새 틀 만드는 중…";
     try {
       let r;
-      if (isHwpFile(tplId)) {
+      if (isPptFile(tplId)) {
+        const X = await pptLib(), d = await X.openPptx(await pptBytes(tplId));
+        if (!(await X.markPptx(d, marks))) throw new Error("표시를 넣지 못했습니다. 파워포인트에서 그 글을 지우고 {{표어(가끔)}}처럼 직접 적어 주세요.");
+        r = await callGas("saveHwpTemplate", { base64: X.toB64(await X.pptxBytes(d)), ext: "pptx" });
+      } else if (isHwpFile(tplId)) {
         const H = await hwpLib(), name = (files.find((f) => f.id === tplId) || {}).name, doc = await H.openHwp(await hwpBytes(tplId));
         try {
           if (!H.markHwp(doc, raRows.lines, H.rowMarks(raRows.rows, marks))) throw new Error("표시를 넣지 못했습니다. 한글 프로그램에서 그 글을 블록으로 잡아 [입력 → 책갈피]로 {{표어(가끔)}} 이름을 달아 주세요.");
@@ -484,8 +575,30 @@ requireAdmin($("gate"), async () => {
     const date = $("date").value;
     const values = [...document.querySelectorAll("[data-f]")].map((el) => [el.dataset.f, el.value]);
     try {
-      let r, pdfBytes = null;
-      if (isHwpFile(tplId)) {
+      let r, pdfBytes = null; $("r-check").innerHTML = "";
+      if (isPptFile(tplId)) {
+        // 파워포인트 주보: 이 화면에서 채우고(길면 글자 크기 자동 맞춤) 쪽마다 그려 PDF로 → PDF와 .pptx 저장
+        const X = await pptLib(), bytes = await pptBytes(tplId);
+        $("prog").textContent = "글꼴 준비하는 중…";
+        const swapped = await pptFonts(await X.openPptx(bytes), false);
+        $("prog").textContent = "칸 채우는 중…";
+        const { deck, report } = await X.fillPptx(bytes, Object.fromEntries(values));
+        pdfBytes = await X.pptxToPdf(deck, (i, n) => { $("prog").textContent = `쪽 그리는 중… ${i}/${n}`; });
+        const pptOut = await X.pptxBytes(deck);
+        $("prog").textContent = "원본과 비교하는 중…";
+        const chk = await X.checkOutside(bytes, deck).catch(() => null);
+        $("prog").textContent = "드라이브에 저장하는 중…";
+        r = await callGas("saveBulletinFiles", { date, pdf: X.toB64(pdfBytes), hwp: X.toB64(pptOut), ext: "pptx" });
+        r.name = date + " 주보.pdf"; r.pptUrl = r.hwpUrl; r.hwpUrl = "";
+        const lines = [];
+        if (chk) lines.push(chk.outside ? `⚠ 자동 비교: 바뀐 칸 밖에서 원본과 다른 곳이 <b>${chk.outside}곳</b> 있습니다. PDF를 확인해 주세요.` : "✔ 자동 비교: 바뀐 칸 밖은 원본과 <b>똑같습니다</b>.");
+        const small = report.filter((x) => !x.block && !x.overflow && x.to < x.from), bl = report.filter((x) => x.block && !x.overflow), over = report.filter((x) => x.overflow);
+        if (small.length) lines.push("글이 길어 원래 줄에 맞게 글자를 줄인 칸: " + small.map((x) => `${esc(rareLabel(x.name))} ${x.from}→${x.to}pt`).join(", "));
+        if (bl.length) lines.push("글상자에 꼭 맞게 크기를 맞춘 칸: " + bl.map((x) => `${esc(x.name)} ${Math.round(x.scale * 100)}%`).join(", "));
+        if (over.length) lines.push(`<b style="color:var(--danger)">⚠ 글이 너무 길어 다 들어가지 않는 칸: ${over.map((x) => esc(rareLabel(x.name))).join(", ")} — 조금 줄여 주세요.</b>`);
+        if (swapped.length) lines.push("이 컴퓨터에 없는 글꼴을 비슷한 무료 글꼴로 그렸습니다(파워포인트 파일에는 원래 글꼴 그대로): " + swapped.map((x) => `${esc(x.name)} → ${esc(x.label)}`).join(", "));
+        $("r-check").innerHTML = lines.join("<br>");
+      } else if (isHwpFile(tplId)) {
         // 한글 주보: 이 화면에서 직접 채우고 쪽마다 그려 PDF로 → 드라이브에 PDF와 한글 파일 저장
         const H = await hwpLib(), name = (files.find((f) => f.id === tplId) || {}).name;
         $("prog").textContent = "글꼴 준비하는 중…";
@@ -505,6 +618,7 @@ requireAdmin($("gate"), async () => {
       } else r = await callGas("makeBulletin", { id: tplId, date, values });
       await saveBulletin(date, { tplId, values, pdfUrl: r.url });
       $("r-hwp").hidden = !r.hwpUrl; if (r.hwpUrl) $("r-hwp").href = r.hwpUrl;
+      $("r-ppt").hidden = !r.pptUrl; if (r.pptUrl) $("r-ppt").href = r.pptUrl;
       if (pdfBytes || r.base64) {
         const blob = new Blob([pdfBytes || Uint8Array.from(atob(r.base64), (c) => c.charCodeAt(0))], { type: "application/pdf" });
         const url = URL.createObjectURL(blob);
