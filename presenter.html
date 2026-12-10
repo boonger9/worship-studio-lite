@@ -248,10 +248,11 @@ requireAdmin($("gate"), () => {
   };
 
   /* ---------- 끌어서 옮기기 ----------
-     · 작은 그림(장 하나)을 끌면 그 장만 옮겨짐 (다른 순서 사이 어디든)
+     · 작은 그림(장 하나)을 끌면 그 장이 떠서 따라오고, 놓을 자리는 점선 빈칸, 다른 장은 비켜 줌
      · 순서 이름 줄(⠿)을 끌면 그 순서 전체가 옮겨짐 */
   let drag = null;
   const list = $("list");
+  const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
   list.addEventListener("pointerdown", (e) => {
     if (e.button > 0 || e.target.closest(".tg-b")) return;
     const th = e.target.closest(".th"), hd = e.target.closest(".tg-hd");
@@ -260,7 +261,7 @@ requireAdmin($("gate"), () => {
     Object.assign(drag, { x0: e.clientX, y0: e.clientY, on: false, id: e.pointerId });
     if (hd) hd.setPointerCapture(e.pointerId);
   });
-  function dropSpot(x, y) {   // 마우스 위치 → { gap: 새로 들어갈 자리(장 번호 앞), bar 위치 }
+  function dropSpot(x, y) {   // 마우스 위치 → { gap: 새로 들어갈 자리(장 번호 앞), t: 가장 가까운 장, after }
     const ths = [...list.querySelectorAll(".th")];
     if (!ths.length) return { gap: 0 };
     let best = null, bd = 1e9;
@@ -278,50 +279,92 @@ requireAdmin($("gate"), () => {
     for (const g of groups) { const r = g.getBoundingClientRect(); if (y < r.top + r.height / 2) return { to: +g.dataset.item, g }; }
     return { to: groups.length, g: null };
   }
+  /** 빈자리를 옮길 때 다른 장들이 부드럽게 비켜 가게 (처음 자리 → 새 자리로 미끄러짐) */
+  function slideAside(change) {
+    const els = [...list.querySelectorAll(".th, .tg-hd, .tg, .pr-ph")].filter((x) => x !== drag?.el);
+    const before = new Map(els.map((x) => [x, x.getBoundingClientRect()]));
+    change();
+    if (calm) return;
+    for (const x of els) {
+      if (!x.isConnected || x.classList.contains("tg")) continue;
+      const a = before.get(x), b = x.getBoundingClientRect();
+      const dx = a.left - b.left, dy = a.top - b.top;
+      if (!dx && !dy) continue;
+      x.style.transition = "none"; x.style.transform = `translate(${dx}px, ${dy}px)`;
+      requestAnimationFrame(() => { x.style.transition = "transform .18s ease"; x.style.transform = ""; });
+    }
+  }
+  function placeHole(e) {   // 놓을 자리에 빈칸(점선)을 만들고, 다른 장은 비켜 줌
+    if (drag.kind === "slide") {
+      const sp = dropSpot(e.clientX, e.clientY);
+      const same = sp.gap === drag.from || sp.gap === drag.from + 1;
+      const key = same ? "home" : String(sp.gap);   // 같은 자리면 빈칸을 다시 옮기지 않음(떨림 방지)
+      if (key === drag.key) return; drag.key = key; drag.gap = same ? null : sp.gap;
+      slideAside(() => {
+        if (same) { drag.hole.remove(); return; }
+        sp.t.insertAdjacentElement(sp.after ? "afterend" : "beforebegin", drag.hole);
+      });
+    } else {
+      const sp = groupSpot(e.clientY);
+      const same = sp.to === drag.from || sp.to === drag.from + 1;
+      const key = same ? "home" : String(sp.to);
+      if (key === drag.key) return; drag.key = key; drag.to = same ? null : sp.to;
+      slideAside(() => {
+        if (same) { drag.hole.remove(); return; }
+        if (sp.g) sp.g.before(drag.hole); else list.appendChild(drag.hole);
+      });
+    }
+  }
+  function flyTo(ghost, r, then) {   // 놓으면 떠 있던 그림이 제자리로 내려앉음
+    if (calm || !r) { ghost.remove(); then && then(); return; }
+    ghost.style.transition = "left .16s ease, top .16s ease, width .16s ease, height .16s ease, transform .16s ease, opacity .16s ease";
+    Object.assign(ghost.style, { left: r.left + "px", top: r.top + "px", width: r.width + "px", height: r.height + "px", transform: "none", opacity: "1" });
+    setTimeout(() => { ghost.remove(); then && then(); }, 170);
+  }
   list.addEventListener("pointermove", (e) => {
     if (!drag || e.pointerId !== drag.id) return;
-    if (!drag.on && Math.hypot(e.clientX - drag.x0, e.clientY - drag.y0) < 8) return;
+    if (!drag.on && Math.hypot(e.clientX - drag.x0, e.clientY - drag.y0) < 6) return;
     if (!drag.on) {
-      drag.on = true; drag.el.classList.add("dragging"); document.body.classList.add("pr-dragging");
+      drag.on = true; document.body.classList.add("pr-dragging");
       if (!drag.el.hasPointerCapture?.(e.pointerId)) try { list.setPointerCapture(e.pointerId); } catch (x) {}
-      drag.bar = document.createElement("div"); drag.bar.className = "tg-drop"; list.appendChild(drag.bar);
-      drag.ghost = document.createElement("div"); drag.ghost.className = "pr-ghost";
-      drag.ghost.textContent = drag.kind === "slide" ? `${drag.from + 1}. ${slideLabel(slides[drag.from])}` : `⠿ ${drag.el.querySelector(".tg-name").textContent} 전체`;
-      document.body.appendChild(drag.ghost);
+      const r = drag.el.getBoundingClientRect();
+      drag.dx = drag.x0 - r.left; drag.dy = drag.y0 - r.top;
+      // 집은 장(또는 순서 전체)의 작은 그림이 그대로 떠서 마우스를 따라다님
+      const g = drag.el.cloneNode(true); g.classList.remove("cur", "dragging");
+      g.className += " pr-lift" + (drag.kind === "group" ? " pr-lift-g" : "");
+      Object.assign(g.style, { left: r.left + "px", top: r.top + "px", width: r.width + "px", height: (drag.kind === "group" ? Math.min(r.height, 220) : r.height) + "px" });
+      document.body.appendChild(g); drag.ghost = g;
+      requestAnimationFrame(() => g.classList.add("up"));
+      drag.el.classList.add("dragging");   // 원래 자리는 흐리게 남음
+      drag.hole = document.createElement("div");
+      drag.hole.className = drag.kind === "slide" ? "pr-ph" : "pr-ph pr-ph-g";
+      if (drag.kind === "group") drag.hole.style.height = Math.min(r.height, 120) + "px";
     }
     e.preventDefault();
-    drag.ghost.style.left = e.clientX + 14 + "px"; drag.ghost.style.top = e.clientY + 10 + "px";
+    drag.ghost.style.left = e.clientX - drag.dx + "px"; drag.ghost.style.top = e.clientY - drag.dy + "px";
     const br = list.getBoundingClientRect();
     if (e.clientY < br.top + 40) list.scrollTop -= 16; else if (e.clientY > br.bottom - 40) list.scrollTop += 16;   // 끝에 가면 저절로 넘김
-    const lr = list.getBoundingClientRect(), st = list.scrollTop;
-    if (drag.kind === "slide") {
-      const sp = dropSpot(e.clientX, e.clientY); drag.gap = sp.gap;
-      if (sp.t) { const r = sp.t.getBoundingClientRect();
-        Object.assign(drag.bar.style, { left: (sp.after ? r.right + 1 : r.left - 5) - lr.left + "px", top: r.top - lr.top + st + "px", width: "4px", height: r.height + "px", right: "auto" }); }
-    } else {
-      const sp = groupSpot(e.clientY); drag.to = sp.to;
-      const groups = [...list.querySelectorAll(".tg")], last = groups[groups.length - 1];
-      const top = sp.g ? sp.g.offsetTop - 3 : last ? last.offsetTop + last.offsetHeight + 1 : 0;
-      Object.assign(drag.bar.style, { left: "4px", right: "4px", width: "auto", height: "4px", top: top + "px" });
-    }
+    placeHole(e);
   });
   const endDrag = (e) => {
     if (!drag || e.pointerId !== drag.id) return;
     const d = drag; drag = null;
-    d.el.classList.remove("dragging"); document.body.classList.remove("pr-dragging");
-    if (d.bar) d.bar.remove(); if (d.ghost) d.ghost.remove();
+    document.body.classList.remove("pr-dragging");
     if (!d.on) { if (d.kind === "slide" && e.type === "pointerup") go({ deckId, index: d.from, mode: "slide" }); return; }
     d.el.dataset.justDragged = "1"; setTimeout(() => delete d.el.dataset.justDragged, 50);
     const seq = seqOf(items);
-    if (d.kind === "slide") {
-      if (d.gap == null || d.gap === d.from || d.gap === d.from + 1) return;
-      const [m] = seq.splice(d.from, 1); seq.splice(d.gap > d.from ? d.gap - 1 : d.gap, 0, m);
-      commit(seq);
-    } else {
-      if (d.to == null || d.to === d.from || d.to === d.from + 1) return;
+    let next = null;
+    if (e.type === "pointerup" && d.kind === "slide" && d.gap != null) {
+      const [m] = seq.splice(d.from, 1); seq.splice(d.gap > d.from ? d.gap - 1 : d.gap, 0, m); next = seq;
+    } else if (e.type === "pointerup" && d.kind === "group" && d.to != null) {
       const order = items.map((_, k) => k); const [m] = order.splice(d.from, 1); order.splice(d.to > d.from ? d.to - 1 : d.to, 0, m);
-      commit(order.flatMap((k) => seq.filter((r) => r.it === items[k])));
+      next = order.flatMap((k) => seq.filter((r) => r.it === items[k]));
     }
+    const target = next && d.hole.isConnected ? d.hole.getBoundingClientRect() : d.el.getBoundingClientRect();
+    flyTo(d.ghost, d.kind === "group" ? { left: target.left, top: target.top, width: target.width, height: Math.min(target.height, 220) } : target, () => {
+      if (next) commit(next).finally(() => { if (d.el.isConnected) { d.el.classList.remove("dragging"); d.hole.remove(); } });   // 저장되면 목록이 새 순서로 다시 그려짐
+      else { d.el.classList.remove("dragging"); if (d.hole.isConnected) slideAside(() => d.hole.remove()); }
+    });
   };
   list.addEventListener("pointerup", endDrag);
   list.addEventListener("pointercancel", endDrag);
