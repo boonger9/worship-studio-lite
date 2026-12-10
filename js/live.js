@@ -1,7 +1,7 @@
 // 실시간 슬라이드 상태 동기화
 // - 같은 PC 안(발표자 창 ↔ 송출 창): BroadcastChannel. 인터넷이 끊겨도 동작
 // - 다른 기기(폰 리모컨 · 성도 폰 ↔ 송출 PC): Firebase Realtime Database
-import { rtdb, ref, onValue, set, onDisconnect } from "./firebase.js";
+import { rtdb, ref, onValue, set, update as rtdbUpdate, onDisconnect } from "./firebase.js";
 
 const CHANNEL = "worship-studio-lite";
 const LIVE_PATH = "live/state";
@@ -51,12 +51,13 @@ export function createLive({ canWrite = false, who = "unknown" } = {}) {
     connListeners.forEach((fn) => fn(online));
   });
 
-  async function update(patch) {
+  /** extra: 함께 바꿀 다른 자리 (예: 순서를 옮길 때 decks/{날짜}). 한 번에 같이 바뀌어야 송출 화면이 엉뚱한 장을 잠깐 띄우지 않음 */
+  async function update(patch, extra = null) {
     if (!canWrite) throw new Error("이 화면에서는 슬라이드를 바꿀 수 없습니다.");
     const next = { deckId: state.deckId, index: state.index || 0, mode: state.mode || "slide", ...patch, by: who, at: Date.now() };
     emit(next, "self");
-    if (bc) bc.postMessage(next);
-    try { await set(liveRef, next); }
+    if (bc && !extra) bc.postMessage(next);
+    try { await (extra ? rtdbUpdate(ref(rtdb), { ...extra, [LIVE_PATH]: next }) : set(liveRef, next)); }
     catch (e) {
       // 오프라인이면 Firebase가 대기열에 넣었다가 연결되면 보냄. 권한 오류만 알림
       if (String(e && e.code).includes("PERMISSION")) throw new Error("권한이 없습니다. 관리자 계정으로 로그인해 주세요.");

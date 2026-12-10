@@ -29,6 +29,9 @@ export function mediaKeyFor(it, files) {
 }
 function shortHash(s) { let h = 2166136261; for (const c of s) { h ^= c.charCodeAt(0); h = Math.imul(h, 16777619); } return (h >>> 0).toString(36); }
 
+/** 미리 만든 PPT·PDF 그림 열쇠 (올릴 때마다 새로) */
+export const pptKey = () => "p" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+
 export async function uploadMedia(deckId, mkey, urls) {
   await remove(ref(rtdb, `media/${deckId}/${mkey}`));
   for (let i = 0; i < urls.length; i++) await set(ref(rtdb, mediaPath(deckId, mkey, i)), urls[i]);

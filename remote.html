@@ -62,7 +62,7 @@ requireAdmin($("gate"), () => {
     drawCur(s.mode === "black" ? { type: "black" } : s.mode === "logo" ? { type: "logo" } : slides[i]);
     drawNext(slides[i + 1] || { type: "black" });
     $("now").innerHTML = slides.length
-      ? `${esc(s.mode === "slide" ? slideLabel(slides[i]) : s.mode === "black" ? "검은 화면 송출 중" : "교회 로고 송출 중")}<small>${i + 1} / ${slides.length} · ${esc(deckId || "")}</small>`
+      ? `${esc(s.mode === "slide" ? slideLabel(slides[i]) : s.mode === "black" ? "검은 화면 송출 중" : "교회 로고 송출 중")}<small>${i + 1} / ${slides.length} · ${esc(deckId || "")}${s.mode === "slide" && slides[i] && slides[i].type === "video" ? " · 영상은 큰 화면에서 저절로 재생되고, 다음 ▶을 누르면 멈춥니다" : ""}</small>`
       : "송출할 예배가 없습니다.<small>PC 발표자 화면에서 예배를 먼저 골라 주세요.</small>";
     $("m-black").classList.toggle("on", s.mode === "black");
     $("m-logo").classList.toggle("on", s.mode === "logo");
