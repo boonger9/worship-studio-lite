@@ -332,7 +332,7 @@ requireAdmin($("gate"), () => {
       // 집은 장(또는 순서 전체)의 작은 그림이 그대로 떠서 마우스를 따라다님
       const g = drag.el.cloneNode(true); g.classList.remove("cur", "dragging");
       g.className += " pr-lift" + (drag.kind === "group" ? " pr-lift-g" : "");
-      Object.assign(g.style, { left: r.left + "px", top: r.top + "px", width: r.width + "px", height: (drag.kind === "group" ? Math.min(r.height, 220) : r.height) + "px" });
+      Object.assign(g.style, { position: "fixed", zIndex: 60, pointerEvents: "none", left: r.left + "px", top: r.top + "px", width: r.width + "px", height: (drag.kind === "group" ? Math.min(r.height, 220) : r.height) + "px" });
       document.body.appendChild(g); drag.ghost = g;
       requestAnimationFrame(() => g.classList.add("up"));
       drag.el.classList.add("dragging");   // 원래 자리는 흐리게 남음
