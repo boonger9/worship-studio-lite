@@ -16,6 +16,13 @@ addEventListener("error", function (e) {
 <title>주보 · 예배 스튜디오</title>
 <link rel="icon" href="assets/icon.svg">
 <link rel="stylesheet" href="css/studio.css">
+<script>/* ?setup=1: 교회 설정 ④ 안에서 여는 '주보 설정'(처음 한 번). 보통은 이번 주 내용 고치기·만들기만 */
+if (/[?&]setup=/.test(location.search)) document.documentElement.classList.add("setup");</script>
+<style>
+html.setup .page > .row:first-child, html.setup .steps, html.setup #tpl-bar, html.setup #fill, html.setup #result { display: none !important; }
+html:not(.setup) #tpl-card, html:not(.setup) #helper { display: none !important; }
+html.setup .page { padding-top: 0; }
+</style>
 </head>
 <body>
 <div class="gate" id="gate" hidden></div>
@@ -29,13 +36,14 @@ addEventListener("error", function (e) {
   <section class="card steps">
     <p><b>주보 만드는 순서</b></p>
     <ol>
-      <li><b>① 주보 틀</b>: 처음 한 번만. 교회 주보 파일을 드라이브에 넣고 고릅니다.</li>
+      <li><b>처음 한 번</b>: 🏠 홈 → ⛪ 교회 설정 → <b>④ 주보 설정</b>에서 교회 주보 파일을 정합니다.</li>
       <li><b>② 이번 주 내용</b>: 주보 그림에서 <b>고칠 글을 눌러</b> 그 자리에서 고칩니다. 고치지 않은 글은 지난주 그대로 갑니다.</li>
       <li><b>[📰 주보 만들기]</b>: PDF와 원래 형식 파일(한글·파워포인트)이 드라이브 <b>주보PDF</b> 폴더에 저장됩니다.</li>
     </ol>
   </section>
-  <section class="card">
-    <h2>① 주보 틀</h2>
+  <section class="card" id="tpl-bar" hidden><div class="row"><span class="grow" id="tpl-bar-text"></span><a class="btn" href="index.html#bulletin-setup">⚙ 주보 설정</a></div></section>
+  <section class="card" id="tpl-card">
+    <h2>주보 파일 정하기</h2>
     <p class="muted">드라이브 <b>예배스튜디오/주보틀</b> 폴더에 교회가 지금 쓰는 주보를 넣어 두세요. <b>한글(.hwp·.hwpx)</b>, <b>파워포인트(.pptx)</b>, 워드, 구글 문서 모두 됩니다.</p>
     <details class="ppt">
       <summary><b>파워포인트(PPT) 주보인가요?</b> 주보 파일(.pptx)을 그대로 올리세요</summary>
@@ -176,6 +184,7 @@ document.addEventListener("click", async (e) => {
 });
 const err = (e) => { $("err").textContent = e ? (e.message || e) : ""; };
 
+const SETUP = document.documentElement.classList.contains("setup");
 requireAdmin($("gate"), async () => {
   $("app").hidden = false;
   $("date").value = startDate(upcomingSunday());
@@ -250,7 +259,7 @@ requireAdmin($("gate"), async () => {
     const f = files.find((x) => x.id === tplId);
     $("tpl-open").hidden = !f; if (f) $("tpl-open").href = f.url;
     $("helper").hidden = $("fill").hidden = $("font-box").hidden = true; fontPlan = []; oldStyle = false; blockSet = new Set();
-    if (!f) { $("tpl-info").textContent = ""; return; }
+    if (!f) { $("tpl-info").textContent = ""; tplBar(null, false); return; }
     $("tpl-info").textContent = f.kind === "hwp" ? "한글 주보 읽는 중… (처음엔 30초~1분)" : f.kind === "pptx" ? "파워포인트 주보 읽는 중…" : "표시 읽는 중…";
     try {
       if (f.kind === "hwp") {
@@ -271,12 +280,17 @@ requireAdmin($("gate"), async () => {
       $("helper").hidden = false;
     }
     $("helper").hidden = fields.length > 0;
-    if (f.kind === "hwp" || f.kind === "pptx") {   // 한글·파워포인트 주보는 표시가 없어도 됨: 주보 그림의 글을 눌러 바로 고침
-      $("helper").hidden = true;
-      $("tpl-info").innerHTML = `✔ ${f.kind === "hwp" ? "한글" : "파워포인트"} 주보입니다. 아래 ②에서 주보 그림의 <b>고칠 글을 누르세요.</b>`;
-      await fillForm(); return;
-    }
-    if (fields.length) await fillForm();
+    const easy = f.kind === "hwp" || f.kind === "pptx";   // 한글·파워포인트 주보는 표시가 없어도 됨: 주보 그림의 글을 눌러 바로 고침
+    if (easy) { $("helper").hidden = true; $("tpl-info").innerHTML = `✔ ${f.kind === "hwp" ? "한글" : "파워포인트"} 주보입니다. 주보 설정은 끝났습니다. <b>📰 주보</b> 화면에서 주보 그림의 고칠 글을 누르면 됩니다.`; }
+    tplBar(f, easy || fields.length > 0);
+    if (SETUP) return;   // 교회 설정 안의 주보 설정: 고치기 화면은 열지 않음
+    if (easy || fields.length) await fillForm();
+  }
+  /** 보통 화면 맨 위 한 줄: 어떤 주보 파일로 만드는지 (바꾸기는 교회 설정 ④) */
+  function tplBar(f, ready) {
+    $("tpl-bar").hidden = false;
+    $("tpl-bar-text").innerHTML = f && ready ? `📄 주보 파일: <b>${esc(f.name)}</b> <span class="muted">(바꾸려면 ⚙ 주보 설정)</span>`
+      : `⚠ 처음 한 번 <b>주보 설정</b>이 필요합니다. 오른쪽 <b>[⚙ 주보 설정]</b>을 눌러 교회 주보 파일을 정해 주세요.`;
   }
 
   async function fillForm() {
