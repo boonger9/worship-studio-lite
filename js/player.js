@@ -261,7 +261,7 @@ export function mountMediaUI(root, ctl, { full = true, mirror = false } = {}) {
   if (mirror) mir = mountMirror(k("vid"));
   watchLists((l) => { lists = l; paintList(); });
   let lastKey = "";
-  ctl.on((s) => { st = s; paintNow(); const pk = playingKey(); if (pk !== lastKey) { lastKey = pk; paintList(); } });
+  ctl.on((s) => { st = s; paintNow(); if (ctl.rulesOld && !k("msg").textContent) msg("⚠ 보안 규칙이 옛 것이라 폰 리모컨과 함께 쓸 수 없습니다(이 PC 송출 창으로는 나갑니다). 홈 → 🩺 설치 확인 ⑤에서 보안 규칙을 새로 붙여 넣어 주세요."); const pk = playingKey(); if (pk !== lastKey) { lastKey = pk; paintList(); } });
   paintList();
   return { open() { if (k("pop").hidden) k("open").click(); } };
 }
