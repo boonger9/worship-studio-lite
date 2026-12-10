@@ -175,7 +175,7 @@ else {
     $("d-open").hidden = !(h && h.rootUrl); if (h && h.rootUrl) $("d-open").href = h.rootUrl;
     $("d-howto").open = !h;
     $("d-health").innerHTML = !h ? "" : !h.root ? `<p class="warn">내 드라이브에 <b>예배스튜디오</b> 폴더가 없습니다. [📁 폴더 틀 만들기]를 눌러 주세요.</p>`
-      : `<p class="muted" style="line-height:1.8">${Object.entries(h.folders).map(([n, c]) => `${c < 0 ? "⚠" : "✔"} ${esc(n)} ${c < 0 ? "(없음)" : c + "개"}`).join(" · ")}<br>다리 버전 ${esc(h.version)}</p>`;
+      : `<p class="muted" style="line-height:1.8">${Object.entries(h.folders).map(([n, c]) => `${c < 0 ? "⚠" : "✔"} ${esc(n)} ${c < 0 ? "(없음)" : c > 0 ? "" : "(비어 있음)"}`).join(" · ")}<br>다리 버전 ${esc(h.version)}</p>`;
   }
   async function driveStatus() {
     const cfg = await loadBackend();
