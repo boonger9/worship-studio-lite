@@ -18,7 +18,17 @@
 
   <section class="card">
     <h2>① 주보 틀</h2>
-    <p class="muted">드라이브 <b>예배스튜디오/주보틀</b> 폴더에 교회가 지금 쓰는 주보(구글 문서나 워드)를 넣어 두세요. 한글(hwp) 파일은 구글 문서로 바꿔서 넣어 주세요.</p>
+    <p class="muted">드라이브 <b>예배스튜디오/주보틀</b> 폴더에 교회가 지금 쓰는 주보(구글 문서나 워드)를 넣어 두세요.</p>
+    <details class="hwp">
+      <summary><b>한글(hwp) 주보인가요?</b> 한글에서 워드로 바꾸면 모양이 많이 깨집니다. 이렇게 하세요</summary>
+      <ol style="line-height:1.8">
+        <li><a class="btn" href="docs/bulletin-basic.docx" download="주보틀-기본.docx">⬇ 기본 주보틀 받기</a> (가로 A4 2장, 4쪽 주보. <code>{{ }}</code> 표시가 이미 붙어 있습니다)</li>
+        <li>받은 파일을 드라이브 <b>예배스튜디오/주보틀</b> 폴더에 올리고 [↻ 다시 읽기].</li>
+        <li>[📄 문서 열기]로 열어 <b>교회 이름·표어·섬기는 분·주소·계좌</b>처럼 고정된 글만 한 번 고칩니다. 표지 그림 자리는 지우고 [삽입] → [이미지]로 그림을 넣습니다.</li>
+        <li>순서가 다르면 표의 줄을 지우거나 더해도 됩니다. <code>{{ }}</code> 글자만 그대로 두세요.</li>
+      </ol>
+      <p class="muted">글상자와 배분 정렬 없이 <b>표로만</b> 만들어서 구글 문서로 바꿔도 모양이 그대로입니다. 첫 주에 칸을 한 번 채우면 다음 주부터는 지난주 값과 예배 준비 내용으로 저절로 채워집니다.</p>
+    </details>
     <div class="row"><select id="tpl" class="grow" style="flex:1"></select><button class="btn" id="tpl-reload">↻ 다시 읽기</button><a class="btn" id="tpl-open" target="_blank" rel="noopener" hidden>📄 문서 열기</a></div>
     <p id="tpl-info" class="muted"></p>
   </section>
