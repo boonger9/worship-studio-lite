@@ -16,7 +16,7 @@
  *   ※ 비밀값은 예배 스튜디오가 처음 연결할 때 저절로 정해 이 스크립트에 저장합니다.
  *      다시 연결하려면 Apps Script → 프로젝트 설정 → 스크립트 속성에서 STUDIO_SECRET을 지우세요.
  */
-const VERSION = '2026-12-10c';
+const VERSION = '2026-12-10d';
 const ROOT_NAME = '예배스튜디오';
 const LIBRARY = ['찬송가악보', '찬송가PPT', '복음송가악보', '복음송가PPT', '성시교독'];
 const FOLDERS = ['찬송가악보', '찬송가PPT', '복음송가악보', '복음송가PPT', '성시교독', '주보틀', '주보PDF', '콘티PDF'];
@@ -67,7 +67,8 @@ function health_() {
   const out = { ok: true, version: VERSION, root: !!root, rootUrl: root ? root.getUrl() : '', folders: {} };
   if (root) FOLDERS.forEach(function (n) {
     const f = sub_(root, n, false);
-    out.folders[n] = f ? countFiles_(f, 0, 3000) : -1;
+    // 개수를 다 세면 큰 드라이브(파일 수천 개)에서 1분 넘게 걸림 → 파일이 하나라도 있는지만 봄 (0 = 비어 있음, 1 = 있음)
+    out.folders[n] = f ? countFiles_(f, 0, 1) : -1;
   });
   return out;
 }

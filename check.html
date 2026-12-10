@@ -78,7 +78,7 @@ async function run() {
   const cfg = await loadBackend();
   if (!cfg.gasUrl) return add("warn", "⑦ 구글 드라이브가 연결되지 않았습니다", "찬송가·교독문·주보·콘티를 쓰려면 <a href='index.html'>홈</a> → 📂 구글 드라이브 연결을 해 주세요. (슬라이드·성도 폰은 없어도 됩니다)");
   let h;
-  add("wait", "⑦ 드라이브 다리 확인 중… (폴더 속 파일을 세느라 30초~1분 걸릴 수 있습니다)");
+  add("wait", "⑦ 드라이브 다리 확인 중…");
   try { h = await timeout(callGas("health"), 90000); }
   catch (e) { rows.pop(); return add("bad", "⑦ 드라이브 다리에 연결하지 못했습니다", esc(e.message) + "<br>Apps Script를 <b>웹 앱 · 액세스: 모든 사용자</b>로 배포했는지 확인하세요."); }
   rows.pop();
@@ -88,12 +88,12 @@ async function run() {
   const f = h.folders || {}, missing = Object.keys(f).filter((k) => f[k] < 0);
   add(missing.length ? "warn" : "ok", missing.length ? `⑧ 빠진 폴더: ${missing.map(esc).join(", ")}` : "⑧ 예배스튜디오 폴더 틀 있음", missing.length ? "<a href='index.html'>홈</a> → 📂 [빠진 폴더 채우기]." : "");
   const empty = ["찬송가악보", "성시교독"].filter((k) => !(f[k] > 0));
-  add(empty.length ? "warn" : "ok", empty.length ? `⑨ 아직 파일이 없는 폴더: ${empty.map(esc).join(", ")}` : `⑨ 악보 파일 있음 (찬송가악보 ${f["찬송가악보"]}개 · 성시교독 ${f["성시교독"]}개, 하위 폴더 포함)`,
+  add(empty.length ? "warn" : "ok", empty.length ? `⑨ 아직 파일이 없는 폴더: ${empty.map(esc).join(", ")}` : "⑨ 찬송가악보·성시교독에 파일 있음 (하위 폴더 포함)",
     empty.length ? "교회가 가진 파일을 그 폴더에 넣어 주세요. 이름은 바꾸지 않아도 되고 하위 폴더째 넣어도 됩니다. (이름 속 숫자 = 장·번호. 예: 001.jpg, hymn_001.jpg, 교독문137.pptx)"
       + (h.version !== GAS_VERSION ? "<br>⚠ 파일을 넣었는데도 이렇게 나오면 위 ⑦의 드라이브 다리를 먼저 새 버전으로 바꿔 주세요. (옛 버전은 하위 폴더 안 파일을 세지 못합니다)" : "") : "");
   // 이름 속 숫자를 알아봤는지 (번호를 하나도 못 찾은 폴더는 이름 모양을 알려 줌)
   if (!empty.length && h.version === GAS_VERSION) {
-    add("wait", "⑨-2 파일 이름 읽는 중…");
+    add("wait", "⑨-2 파일 이름 읽는 중… (파일이 많으면 1분쯤 걸립니다)");
     try {
       const got = await timeout(callGas("list"), 90000); rows.pop();
       const ix = buildIndex(got.files || {});
