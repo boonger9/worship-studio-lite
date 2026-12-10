@@ -7,7 +7,7 @@
 addEventListener("error", function (e) {
   if (!/export|import|binding|module/i.test(String((e && e.message) || ""))) return;
   try { var t = +sessionStorage.getItem("wsl:heal") || 0; if (Date.now() - t < 60000) return; sessionStorage.setItem("wsl:heal", Date.now()); } catch (x) { return; }
-  var u = [location.href, "js/bulletin.js","js/church.js","js/conti.js","js/dateinput.js","js/deck.js","js/drive.js","js/firebase.js","js/fonts.js","js/fresh.js","js/hwp.js","js/live.js","js/media.js","js/player.js","js/pptx.js","js/printkit.js","js/render.js","js/version.js","js/viewers.js","firebase-config.js","css/studio.css"];
+  var u = [location.href, "js/autosave.js","js/bulletin.js","js/church.js","js/conti.js","js/dateinput.js","js/deck.js","js/drive.js","js/firebase.js","js/fonts.js","js/fresh.js","js/hwp.js","js/live.js","js/media.js","js/player.js","js/pptx.js","js/printkit.js","js/render.js","js/version.js","js/viewers.js","firebase-config.js","css/studio.css"];
   try { performance.getEntriesByType("resource").forEach(function (r) { if (r.name.indexOf(location.origin) === 0 && /\.(m?js|css)(\?|$)/.test(r.name)) u.push(r.name); }); } catch (x) {}
   Promise.all(u.map(function (x) { return fetch(new URL(x, location.href).href, { cache: "reload" }).catch(function () {}); })).then(function () { location.reload(); });
 }, true);
@@ -54,7 +54,7 @@ addEventListener("error", function (e) {
 </main>
 
 <script type="module">
-import { onDatePick } from "./js/dateinput.js";
+import { onDatePick, startDate } from "./js/dateinput.js";
 import { requireAdmin } from "./js/firebase.js";
 import { upcomingSunday } from "./js/deck.js";
 import { fetchPdf, printSource, openSource, buildPrintPdf, sharePrintFile, IS_IOS, IS_ANDROID } from "./js/printkit.js";
@@ -63,7 +63,7 @@ const $ = (id) => document.getElementById(id);
 
 requireAdmin($("gate"), () => {
   $("app").hidden = false;
-  $("date").value = new URLSearchParams(location.search).get("date") || upcomingSunday();
+  $("date").value = startDate(upcomingSunday());
   $("how").innerHTML = IS_IOS
     ? "📱 <b>아이폰·아이패드</b>: [🖨 인쇄]를 누르면 PDF 파일이 만들어지고 <b>공유</b> 창이 뜹니다. 아래로 내려 <b>프린트</b>를 누르세요. (프린터가 <b>AirPrint</b>를 지원해야 합니다)"
     : IS_ANDROID
