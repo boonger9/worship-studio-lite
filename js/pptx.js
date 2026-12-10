@@ -737,7 +737,7 @@ function textSvg(tb, out, boxes, key, owner, relayout) {
       out.push(`<text ${pos} font-family='${xesc(cssFam(sg.fam))}' font-size="${f2(ptPx(st.sz))}" font-weight="${st.b ? 700 : 400}"${st.i ? ' font-style="italic"' : ""} fill="${st.fill.c}"${st.fill.a < 1 ? ` fill-opacity="${f2(st.fill.a)}"` : ""}${st.spc ? ` letter-spacing="${f2(ptPx(st.spc) / sx)}"` : ""}${st.u || st.strike ? ` text-decoration="${st.u ? "underline" : ""}${st.strike ? " line-through" : ""}"` : ""} xml:space="preserve">${xesc(sg.t)}</text>`);
     }
   }
-  if (boxes) boxes.push({ key, el: owner, tb, relayout, lines: placed.map((x) => ({ pi: x.pi, li: x.li, br: !!x.ln.br, x: x.ox + x.ln.left, y: x.oy + x.ln.top, w: x.ln.w, h: x.ln.h, text: x.ln.segs.map((s) => s.t).join("") })) });
+  if (boxes) boxes.push({ key, el: owner, tb, relayout, lines: placed.map((x) => ({ pi: x.pi, li: x.li, br: !!x.ln.br, x: x.ox + x.ln.left, y: x.oy + x.ln.top, w: x.ln.w, h: x.ln.h, text: x.ln.segs.map((s) => s.t).join(""), segs: x.ln.segs.map((s) => ({ x: x.ox + s.x, w: s.w, el: s.el, els: s.els })) })) });
 }
 
 /**
@@ -1470,7 +1470,27 @@ export async function fillPptx(bytes, values) {
     const r = await fillBlock(deck, list, values[name], meta.base && meta.base[name], bmap);
     if (!r.skipped && (r.overflow || Math.abs(r.scale - 1) > 0.005)) report.push({ name, scale: r.scale, overflow: r.overflow, block: true });
   }
+  deck.fills = { inline: fills, blocks };   // 채운 칸 자리 (filledRects)
   return { deck, report };
+}
+/** 채운 뒤 칸마다 주보 위 자리(px): 글 안 칸은 그 칸 글자가 놓인 곳, 긴 칸은 글상자 → [{ name, si, x, y, w, h }] */
+export async function filledRects(deck) {
+  const out = [], per = [];
+  for (let i = 0; i < deck.slides.length; i++) per.push((await renderSlideSvg(deck, i)).boxes);
+  const { inline = [], blocks = [] } = deck.fills || {};
+  for (const f of inline) {
+    const b = per[f.si].find((x) => x.key === f.key); if (!b) continue;
+    const set = new Set(f.runs); let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    for (const ln of b.lines) for (const sg of ln.segs || []) if (set.has(sg.el) || (sg.els && sg.els.some((e) => set.has(e)))) {
+      x0 = Math.min(x0, sg.x); x1 = Math.max(x1, sg.x + sg.w); y0 = Math.min(y0, ln.y); y1 = Math.max(y1, ln.y + ln.h);
+    }
+    if (x1 > x0) out.push({ name: f.name, si: f.si, x: x0 / EMU_PX, y: y0 / EMU_PX, w: (x1 - x0) / EMU_PX, h: (y1 - y0) / EMU_PX });
+  }
+  for (const bm of blocks) {
+    const b = per[bm.si].find((x) => x.key === bm.key); if (!b) continue;
+    const r = b.tb.r; out.push({ name: bm.name, si: bm.si, x: r.x / EMU_PX, y: r.y / EMU_PX, w: r.w / EMU_PX, h: r.h / EMU_PX, block: true });
+  }
+  return out;
 }
 
 
