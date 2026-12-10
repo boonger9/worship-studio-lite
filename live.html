@@ -6,6 +6,13 @@
 <meta name="theme-color" content="#000000">
 <title>예배 화면</title>
 <link rel="icon" href="assets/icon.svg">
+<!-- 아이폰: 공유 → 홈 화면에 추가 로 열면 주소창 없이 꽉 찬 화면 (안드로이드도 같은 설정으로 앱처럼 열림) -->
+<link rel="manifest" href="live.webmanifest">
+<link rel="apple-touch-icon" href="assets/icon-180.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="예배 화면">
 <link rel="stylesheet" href="css/studio.css">
 </head>
 <body class="live">
@@ -23,6 +30,18 @@
   </div>
   <div class="lv-rotate">📱 폰을 <b>가로로 눕히면</b> 글자가 크게 보입니다</div>
   <div class="lv-msg" id="msg" hidden></div>
+</div>
+<div class="lv-help" id="ios-help" hidden>
+  <div class="lv-help-box">
+    <b style="font-size:18px">📲 아이폰에서 꽉 차게 보기</b>
+    <ol>
+      <li>사파리 아래쪽 <b>공유 단추</b> <span class="lv-key">□↑</span> 를 누릅니다.<br><small>(안 보이면 <span class="lv-key">⋯</span> 단추를 먼저 누르세요)</small></li>
+      <li><b>홈 화면에 추가</b> → 오른쪽 위 <b>추가</b>.</li>
+      <li>홈 화면에 생긴 <b>예배 화면</b> 아이콘으로 여세요. 주소창 없이 꽉 찹니다.</li>
+    </ol>
+    <p style="margin:0;color:#aab;font-size:14px">한 번만 해 두면 다음 주부터는 QR 없이 아이콘만 누르면 됩니다.</p>
+    <button type="button" class="lv-btn" id="ios-close" style="width:100%;padding:10px">닫기</button>
+  </div>
 </div>
 <div class="gate" id="gate" hidden></div>
 
@@ -68,8 +87,16 @@ live.onConnection((on) => {
 setTimeout(() => { if (!everOn) msg("연결이 늦어지고 있습니다. 인터넷(와이파이·데이터)을 확인하고, 잠시 뒤 새로 고침해 주세요.", 15000); }, 12000);
 keepAwake();
 
-// ⛶ 꽉 차게 (안드로이드. 아이폰은 전체 화면 기능이 없어 가로로 눕히면 충분)
-if (document.fullscreenEnabled) {
+// ⛶ 꽉 차게 (안드로이드). 아이폰 사파리는 전체 화면 기능이 없어 '홈 화면에 추가'를 안내
+const isIPhone = /iPhone|iPod/.test(navigator.userAgent);
+const standalone = navigator.standalone === true || matchMedia("(display-mode: standalone), (display-mode: fullscreen)").matches;
+if (isIPhone && !standalone) {
+  $("fs").hidden = false;
+  $("fs").textContent = "📲 꽉 차게";
+  $("fs").onclick = (e) => { e.stopPropagation(); $("ios-help").hidden = false; };
+  $("ios-close").onclick = (e) => { e.stopPropagation(); $("ios-help").hidden = true; };
+  $("ios-help").onclick = (e) => { e.stopPropagation(); if (e.target === $("ios-help")) $("ios-help").hidden = true; };
+} else if (document.fullscreenEnabled && !standalone) {
   $("fs").hidden = false;
   $("fs").onclick = async (e) => {
     e.stopPropagation();
