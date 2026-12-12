@@ -403,3 +403,4 @@ body.pr-dragging, body.pr-dragging * { cursor: grabbing !important; }
 .room-x { margin-left: 6px; opacity: .8; font-weight: 400; }
 .room-x:hover { opacity: 1; }
 .bible-box { padding: 10px 12px; margin: 10px 0 6px; }
+.from-bul { border-color: var(--blue); background: #f5f9ff; margin: 8px 0; }

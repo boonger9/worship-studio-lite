@@ -7,7 +7,7 @@
 addEventListener("error", function (e) {
   if (!/export|import|binding|module/i.test(String((e && e.message) || ""))) return;
   try { var t = +sessionStorage.getItem("wsl:heal") || 0; if (Date.now() - t < 60000) return; sessionStorage.setItem("wsl:heal", Date.now()); } catch (x) { return; }
-  var u = [location.href, "js/autosave.js","js/bible.js","js/bulletin.js","js/church.js","js/conti.js","js/dateinput.js","js/deck.js","js/drive.js","js/firebase.js","js/fonts.js","js/fresh.js","js/hwp.js","js/live.js","js/media.js","js/player.js","js/pptx.js","js/printkit.js","js/render.js","js/rooms.js","js/version.js","js/viewers.js","firebase-config.js","css/studio.css"];
+  var u = [location.href, "js/autosave.js","js/bible.js","js/bulletin.js","js/church.js","js/conti.js","js/dateinput.js","js/deck.js","js/drive.js","js/firebase.js","js/fonts.js","js/fresh.js","js/hwp.js","js/live.js","js/media.js","js/order.js","js/player.js","js/pptx.js","js/printkit.js","js/render.js","js/rooms.js","js/version.js","js/viewers.js","firebase-config.js","css/studio.css"];
   try { performance.getEntriesByType("resource").forEach(function (r) { if (r.name.indexOf(location.origin) === 0 && /\.(m?js|css)(\?|$)/.test(r.name)) u.push(r.name); }); } catch (x) {}
   Promise.all(u.map(function (x) { return fetch(new URL(x, location.href).href, { cache: "reload" }).catch(function () {}); })).then(function () { location.reload(); });
 }, true);
@@ -499,6 +499,8 @@ requireAdmin($("gate"), async () => {
     /** 고친 글을 넣음 → 그림을 다시 그린 뒤 부를 '새 자리 찾기' */
     apply(L, doc, e) { const u = L.findUnit(doc, e); if (!u) return null; L.setUnit(doc, u, e.v, true); try { L.alignColumns(doc, e.page); } catch (er) { /* 그대로 */ }   /* 같은 세로줄의 '-' 자리 맞춤 */ const u2 = L.track(doc, e); return () => u2; },
     find: (L, doc, e) => L.findUnit(doc, e),
+    /** 지금 주보의 눈에 보이는 글 (예배 준비가 예배 순서를 읽음, js/order.js) */
+    text: async (L, doc) => (await import("./js/order.js")).hwpText(doc),
   };
   const ED_PPT = {
     lib: () => pptLib(), bytes: (id) => pptBytes(id),
@@ -527,13 +529,26 @@ requireAdmin($("gate"), async () => {
       return () => { const u = L.unitOfEdit(deck, e); if (u) u.page = e.page; return u; };
     },
     find(L, deck, e) { const u = L.unitOfEdit(deck, e); if (u) u.page = e.page; return u; },
+    async text(L, deck) {
+      const O = await import("./js/order.js"), slides = [], rows = L.pptxRows(deck);   // 글상자 글은 문단·줄바꿈마다 (글꼴과 상관없이)
+      deck.slides.forEach((sl, si) => { if (sl.hidden) return;
+        slides.push({ boxes: (deck.boxes[si] || []).map((b) => { const r = (b.tb && b.tb.r) || {}; return { x: r.x || 0, y: r.y || 0, w: r.w || 0, h: r.h || 0, rows: rows.filter((q) => q.si === si && q.key === b.key).map((q) => q.text) }; }) }); });
+      return O.pptText(slides);
+    },
   };
   const pptSi = (deck, i) => deck.slides.map((s, k) => (s.hidden ? -1 : k)).filter((k) => k >= 0)[i];
   /** 그 쪽에 넣을 고친 것들 (차례대로) */
   const pptList = (deck, si, extra) => [...deck.ed.pre, ...deck.ed.st.edits, ...(extra ? [extra] : [])].filter((e) => e.si === si);
   const edOf = (id) => (isPptFile(id) ? ED_PPT : ED_HWP);
   const hxValues = (st) => [["#base", st.base], ...st.named.map((v) => [String(v[0]).slice(0, 30), String(v[1]).slice(0, 5000)]),
-    ...st.pre.map((e) => ["#p", JSON.stringify(pack(e))]), ...st.edits.map((e) => ["#e", JSON.stringify(pack(e))])];
+    ...st.pre.map((e) => ["#p", JSON.stringify(pack(e))]), ...st.edits.map((e) => ["#e", JSON.stringify(pack(e))]),
+    // 주보 글 (예배 준비가 이 글에서 예배 순서·찬송·본문·설교 제목을 읽어 예배 방마다 화면을 채움). 한 칸 5000자라 나눠 담음
+    ...(HX.txt && HX.date === HX.txtDate ? (HX.txt.match(/[\s\S]{1,4800}/g) || []).slice(0, 4).map((t) => ["#txt", t]) : [])];
+  /** 지금 주보 글을 HX.txt에 (실패해도 주보 고치기는 그대로) */
+  async function hxText() {
+    try { if (HX.doc && HX.ed && HX.ed.text) { HX.txt = await HX.ed.text(HX.L, HX.doc); HX.txtDate = HX.date; } } catch (e) { console.warn("주보 글 읽기 건너뜀", e); }
+    return HX.txt || "";
+  }
 
   /** 예배 준비에 넣은 내용 → 고치는 칸 아래 누르기만 하면 되는 글 (찬송 번호·본문·설교 제목·설교자·기도자) */
   function hxChips(items) {
@@ -578,6 +593,9 @@ requireAdmin($("gate"), async () => {
       $("hx-auto").innerHTML = `📄 <b>${esc(st.from)}</b>에서 시작했습니다.` + (r.auto.length ? ` 저절로 바꾼 곳: ${a.map((x) => `${esc(x.what)} ${esc(x.from)} → <b>${esc(x.to)}</b>`).join(", ")}${dawn.length ? `${a.length ? ", " : ""}새벽기도 날짜 ${dawn.length}곳` : ""}.` : "")
         + (r.missed ? ` <span style="color:var(--danger)">⚠ 고쳐 둔 곳 ${r.missed}군데를 찾지 못했습니다. 주보를 확인해 주세요.</span>` : "");
       hxState(""); hxList();
+      // 예배 준비가 읽을 주보 글: 저장된 것과 다르면(처음 열었거나 날짜·호수가 저절로 바뀜) 저장
+      const had = mine ? V(mine, "#txt").join("") : "";
+      if (seq === HX.seq && (await hxText()) && HX.txt !== had && (mine || st.edits.length || r.auto.length)) hxSave();
     } catch (e) { if (seq === HX.seq) hxState("주보를 열지 못했습니다: " + (e.message || e)); }
   }
   /** 쪽 그림 다시 그리기 (only: 그 쪽만) */
@@ -738,6 +756,7 @@ requireAdmin($("gate"), async () => {
     showSave("saving");
     HX.saveT = setTimeout(async () => {
       try {
+        if (HX.date === date) await hxText();
         const mine = await loadBulletin(date);
         await saveBulletin(date, { tplId, values: hxValues(st), ...(mine && mine.pdfUrl ? { pdfUrl: mine.pdfUrl } : {}) });
         showSave("saved");
