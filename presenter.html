@@ -41,6 +41,12 @@ addEventListener("error", function (e) {
       <div class="pr-list" id="list"></div>
     </aside>
     <div class="pr-center"><div class="cap">지금 (예배당 화면)</div><div class="pr-cur" id="cur"></div><div class="pr-now" id="now"></div>
+      <form class="pr-verse" id="verse-f" autocomplete="off" title="설교 중 갑자기 인용하는 성경: 장절을 치고 엔터 → 지금 장 바로 다음에 넣고 곧바로 송출. 다 보면 → 로 원래 순서를 이어 갑니다">
+        <span>📖 성경 바로 띄우기</span>
+        <input id="verse-in" placeholder="예) 요 3:16, 롬 8:28-30, 시편 23편" enterkeyhint="go">
+        <button class="btn primary sm" id="verse-go">띄우기</button>
+        <span class="cap" id="verse-msg"></span>
+      </form>
       <section class="pr-colors">
         <button class="btn" id="bg-btn"><span class="bg-dot" id="bg-dot"></span>🎨 바탕 바꾸기 · <b id="bg-name"></b></button> <span class="cap" id="col-msg"></span>
         <div class="pr-bgpop" id="bg-pop" hidden>
@@ -82,7 +88,7 @@ import { watchDeck, expandItems, upcomingSunday, validDeckId, cleanDeck, uiType,
 import { createLive, clamp, keepAwake, watchDisplayPresence } from "./js/live.js";
 import { mountViewerButton } from "./js/viewers.js";
 import { createMediaCtl, mountMediaUI, createEngine, testEmbed } from "./js/player.js";   // testEmbed: 새 부품인지 확인용
-import { localFileToImages } from "./js/drive.js";
+import { localFileToImages, loadDriveIndex } from "./js/drive.js";
 import { uploadMedia, pptKey } from "./js/media.js";
 
 const $ = (id) => document.getElementById(id);
@@ -185,7 +191,7 @@ requireAdmin($("gate"), () => {
 
   /** 순서를 바꾼 뒤 저장. seq: 새 차례 [{it, k}] (k: 그 순서의 몇째 장). 지금 송출 중인 장은 그대로 계속 보이게 번호를 맞춤 */
   let rulesOld = false;
-  async function commit(seq, newItemsOverride) {
+  async function commit(seq, newItemsOverride, after = 0) {
     const s = live.state, i = clamp(s.index || 0, 0, Math.max(0, slides.length - 1));
     const cur = slides[i];
     const curRef = cur ? { it: items[cur.itemIndex], k: cur.k } : null;
@@ -197,6 +203,7 @@ requireAdmin($("gate"), () => {
       ni = ns.findIndex((x) => key(x) === key(cur));
     }
     if (ni < 0) ni = i;
+    ni += after;   // 성경 바로 띄우기: 지금 장 다음에 넣은 장으로 곧바로
     ni = clamp(ni, 0, Math.max(0, expandItems(newItems, deckId).length - 1));
     const keepBase = newItemsOverride ? null : (base || items);   // 처음 바꿀 때 예배 준비 순서를 기본으로 남겨 둠
     const write = (b) => live.update({ deckId, index: ni }, { ["decks/" + deckId]: cleanDeck(deckId, { title: deckTitle || "주일 예배", items: newItems, base: b }) });
@@ -382,6 +389,34 @@ requireAdmin($("gate"), () => {
     seq.splice(pos, 0, ...Array.from({ length: item.pages }, (_, k) => ({ it: item, k })));
     await commit(seq);
     $("ins").close();
+  };
+
+  /* ---------- 성경 바로 띄우기 (설교 중 즉석 인용) ----------
+     장절을 치고 엔터 → 교회 드라이브 성경 폴더에서 본문을 찾아 지금 장 바로 다음에 '설교 중 성경' 장으로 넣고 곧바로 송출.
+     길면 본문 화면이 저절로 여러 장으로 나뉨. 다 보면 → (다음)으로 원래 순서를 그대로 이어 감 */
+  let bibleVers = null;
+  const bibleReady = (async () => {
+    try { const B = await import("./js/bible.js"), idx = await loadDriveIndex(); bibleVers = B.bibleVersions(idx.bible || []); } catch (e) { bibleVers = []; }
+  })();
+  $("verse-f").onsubmit = async (e) => {
+    e.preventDefault();
+    const q = $("verse-in").value.trim(), msg = $("verse-msg"); if (!q || !deckId) return;
+    const B = await import("./js/bible.js"), r = B.parseRef(q);
+    if (!r) { msg.textContent = "⚠ 장절을 알아보지 못했습니다 (예: 요 3:16)"; return; }
+    msg.textContent = "📖 찾는 중…"; $("verse-go").disabled = true;
+    try {
+      await bibleReady;
+      const ch = getChurch() || {}, got = await B.lookup(r, bibleVers, ch.bible || B.DEFAULT_BIBLE);
+      const item = { section: "설교 중 성경", type: "text", title: got.title, body: got.body };
+      // 지금 송출 중인 장 바로 다음 자리 (순서 중간이면 그 자리에서 나눠 끼움)
+      const seq = seqOf(items), i = clamp(live.state.index || 0, 0, Math.max(0, slides.length - 1)), cur = slides[i];
+      let pos = cur ? seq.findIndex((x) => x.it === items[cur.itemIndex] && x.k === cur.k) + 1 : seq.length;
+      if (pos <= 0) pos = seq.length;
+      seq.splice(pos, 0, ...Array.from({ length: Math.max(1, expandItems([item], deckId).length) }, (_, k) => ({ it: item, k })));   // 길면 여러 장
+      await commit(seq, null, slides.length ? 1 : 0);
+      msg.textContent = `✔ ${got.title} 송출 중 · 다음(→)을 누르면 원래 순서로 이어집니다`; $("verse-in").value = "";
+    } catch (er) { msg.textContent = "⚠ " + (er.message || er); }
+    finally { $("verse-go").disabled = false; }
   };
 
   /* ---------- 유튜브: 목록 하나. [📺 송출]은 송출 창에서, [🔈 소리만]은 이 화면(이 PC)에서 영상·소리가 남 ----------
