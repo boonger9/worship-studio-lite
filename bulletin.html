@@ -196,6 +196,7 @@ const pptLib = () => import("./js/pptx.js");
 // 구글로 바꿔 그리는 길 (파워포인트·워드 주보), 원본 비교, 교회 글꼴
 const gLib = () => import("./js/gdoc.js");
 const fidLib = () => import("./js/fidelity.js");
+const tuneLib = () => import("./js/tune.js");
 const churchFontsReady = () => import("./js/churchfonts.js").then((m) => m.loadChurchFonts()).catch(() => []);
 
 const $ = (id) => document.getElementById(id);
@@ -236,12 +237,18 @@ requireAdmin($("gate"), async () => {
   let blockSet = new Set();    // 파워포인트 긴 칸(글상자 통째로) 이름들
   let pptCur = null;           // 표시 도우미: 이번 주 파워포인트 { id, prev, name }
   /** 파워포인트: 글꼴 준비 (없는 글꼴은 무료 글꼴 + 원래 글자 폭에 맞춤) */
+  /** 원본 점검 때 원본 그림에 맞춰 고른 무료 글꼴·글자 폭 (드라이브 다리에 기억) → 어느 기기에서나 같게 */
+  function applyTune(X, id) {
+    const t = (isPptFile(id) && prefs[id] && prefs[id].tune) || {};
+    X.setTuned(t.tuned); if (X.presetScales) X.presetScales(t.scales);
+  }
   async function pptFonts(deck, show) {
     const X = await pptLib();
+    applyTune(X, tplId);
     fontSrc = await X.pptxFonts(deck);
     if (show) await showFonts(X); else fontPlan = await X.planFonts(fontSrc);
     const swapped = await X.useFonts(fontPlan); X.clearMeasure();
-    await X.calibrateFonts(deck, fontPlan.filter((p) => p.key).map((p) => p.name));
+    await X.calibrateFonts(deck, fontPlan.filter((p) => p.key && !p.church).map((p) => p.name));   // 교회가 올린 원래 글꼴은 폭을 건드리지 않음
     return swapped;
   }
   /** 주보 그림 위에 번호 칸 (rects: [{ si, x, y, w, h, n }]) → 번호를 누르면 onPick(n) */
@@ -955,9 +962,24 @@ requireAdmin($("gate"), async () => {
             try { cands.push({ mode: "app", name: "예배 스튜디오가 그림", url: canvasUrl(await H.renderPage(doc, 0, 1.4)) }); } finally { doc.free && doc.free(); }
           } else {
             const X = await pptLib(), deck = await X.prepare(await X.openPptx(bytes));
+            const retune = ref && (force || !saved.tune);
+            if (retune && saved.tune) await savePrefs(tplId, { tune: null });   // 처음부터 다시 맞춤
             await pptFonts(deck, false);
-            const si = deck.slides.findIndex((s) => !s.hidden);
-            cands.push({ mode: "app", name: "예배 스튜디오가 그림", url: canvasUrl(await X.renderSlide(deck, Math.max(0, si), 1.4)) });
+            const si = Math.max(0, deck.slides.findIndex((s) => !s.hidden));
+            const app = { mode: "app", name: "예배 스튜디오가 그림", url: canvasUrl(await X.renderSlide(deck, si, 1.4)) };
+            // 없는 글꼴이 있으면: 비슷한 무료 글꼴·글자 폭을 여러 가지로 그려 보고 원본 그림과 가장 같은 것을 고름 (처음 한 번)
+            if (retune && fontPlan.some((p) => p.key && !p.church && !p.local)) {
+              try {
+                const T = await tuneLib(), before = (await F.compareImages(ref, app.url)).score;
+                const r = await T.tunePptx(X, deck, ref, fontPlan, (t) => st(t + " (처음 한 번, 1~3분)"));
+                if (r && Object.keys(r.tuned).length) {
+                  const url = canvasUrl(await X.renderSlide(deck, si, 1.4)), after = (await F.compareImages(ref, url)).score;
+                  if (after > before + 0.5) { await savePrefs(tplId, { tune: { tuned: r.tuned, scales: r.scales } }); Object.assign(app, { url, tunedFrom: before }); }
+                  else await pptFonts(deck, false);   // 나아지지 않으면 처음 짐작대로
+                }
+              } catch (e) { console.warn("원본에 맞추기 실패", e); }
+            }
+            cands.push(app);
           }
         } catch (e) { console.warn("앱 그리기 실패", e); }
       }
@@ -995,6 +1017,8 @@ requireAdmin($("gate"), async () => {
       }).join("");
       const tips = [];
       if (!ref) tips.push("이 파일에는 원래 프로그램이 그린 미리보기 그림이 없어 점수를 매기지 못했습니다. 그림을 보고 더 같은 쪽을 고르시거나, <b>📎 원본 PDF·사진으로 비교</b>로 원래 주보 PDF(또는 사진)를 올려 주세요.");
+      const tc = ok.find((c) => c.tunedFrom != null);
+      if (tc) tips.push(`없는 글꼴은 원본 그림과 하나씩 겹쳐 보며 <b>가장 비슷한 무료 글꼴과 글자 폭</b>을 골랐습니다 (${Math.round(tc.tunedFrom)}점 → <b>${Math.round(tc.score)}점</b>). 이 선택은 기억되어 어느 핸드폰에서 만들어도 똑같이 나옵니다.`);
       if (missing.length && f.kind !== "doc") tips.push(`이 기기에 없는 글꼴 <b>${missing.length}개</b>(${missing.slice(0, 6).map(esc).join(", ")}${missing.length > 6 ? " 등" : ""})는 비슷한 무료 글꼴로 그렸습니다. 원래 글꼴 파일을 위 <b>🔤 원래 글꼴 올리기</b>로 올리면 더 똑같아집니다. (하고 싶을 때만)`);
       if (gfonts.length) tips.push(`구글에 없는 글꼴이라 구글 사본에서 바꾼 것: ${gfonts.slice(0, 8).map((x) => `${esc(x[0])} → ${esc(x[1])}`).join(", ")}. (구글 쪽은 교회가 올린 글꼴을 쓸 수 없습니다)`);
       const g = ok.find((c) => c.mode === "google");
@@ -1033,6 +1057,7 @@ requireAdmin($("gate"), async () => {
   /** 글꼴 표: 쓰인 글꼴마다 이 컴퓨터에 있는지, 없으면 무엇으로 바꾸는지 (직접 고를 수 있음) */
   async function showFonts(L) {
     const H = L || await hwpLib();
+    applyTune(H, tplId);
     fontPlan = await H.planFonts(fontSrc);
     const sub = fontPlan.filter((p) => p.key);
     const ch = sub.filter((p) => p.church), free = sub.filter((p) => !p.church);

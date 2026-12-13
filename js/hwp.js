@@ -4,7 +4,7 @@
 // 서버나 한컴 프로그램이 필요 없고, 교회가 따로 손볼 것이 없습니다.
 import init, { HwpDocument } from "./vendor/rhwp/rhwp.js";
 import { withFonts } from "./fonts.js";
-export { planFonts, useFonts, saveChoice, FONTS } from "./fonts.js";
+export { planFonts, useFonts, saveChoice, FONTS, setTuned } from "./fonts.js";
 
 export const isHwpName = (name) => /\.hwpx?$/i.test(String(name || ""));
 

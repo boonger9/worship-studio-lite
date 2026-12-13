@@ -5,7 +5,7 @@
 // - 고친 .pptx(파워포인트에서 열면 원본과 같은 모양)와, 쪽마다 그린 PDF를 함께 만듭니다.
 // 서버·파워포인트 프로그램이 필요 없고, 교회가 따로 손볼 것이 없습니다.
 import { withFonts } from "./fonts.js";
-export { planFonts, useFonts, saveChoice, FONTS } from "./fonts.js";
+export { planFonts, useFonts, saveChoice, FONTS, setTuned } from "./fonts.js";
 
 export const isPptxName = (name) => /\.pptx$/i.test(String(name || ""));
 const NS = {
@@ -300,6 +300,11 @@ const fontCss = (st, fam, px) => `${st.i ? "italic " : ""}${st.b ? 700 : 400} ${
 /* 이 컴퓨터에 없는 글꼴: 비슷한 무료 글꼴로 그리되, 원래 글꼴의 글자 폭에 맞게 가로로 늘이거나 줄임 (calibrateFonts) */
 const famScale = new Map();
 const scaleOf = (fam) => famScale.get(fam) || 1;
+/** 원본 그림에 맞춰 미리 정해 둔 글꼴 폭 (주보 설정의 '원본에 맞추기' 결과, js/tune.js). calibrateFonts가 이 글꼴은 건드리지 않음 */
+let preset = {};
+export function presetScales(m) { preset = { ...(m || {}) }; for (const [f, v] of Object.entries(preset)) famScale.set(f, v); }
+/** 지금 글꼴 폭 하나만 바꿈 (원본에 맞추기 시험용) */
+export function setScale(fam, v) { if (v === 1) famScale.delete(fam); else famScale.set(fam, v); }
 function measure(st, fam, text) { return measure0(st, fam, text) * scaleOf(fam); }
 function measure0(st, fam, text) {
   if (!text) return 0;
@@ -1502,7 +1507,8 @@ export async function filledRects(deck) {
  */
 export async function calibrateFonts(deck, missing) {
   famScale.clear();
-  const names = [...new Set(missing || [])]; if (!names.length) return {};
+  for (const [f, v] of Object.entries(preset)) famScale.set(f, v);
+  const names = [...new Set(missing || [])].filter((f) => !(f in preset)); if (!names.length) return Object.fromEntries(famScale);
   const samples = [];
   for (let i = 0; i < deck.slides.length; i++) for (const b of (await renderSlideSvg(deck, i)).boxes) {
     if (!b.tb || b.tb.autofit !== "sp" || !b.tb.wrap || b.el.localName !== "sp" || !b.lines.length) continue;

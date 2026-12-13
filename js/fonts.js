@@ -82,6 +82,9 @@ async function installed(names) {
 }
 
 const MAP_KEY = "ws-font-map";
+/** 원본 그림에 맞춰 고른 무료 글꼴 { 원래 글꼴: 열쇠 } (교회 전체에 같게, 드라이브 다리에 기억. js/tune.js) */
+let tuned = {};
+export function setTuned(m) { tuned = { ...(m || {}) }; usedSig = null; }
 /** 교회가 직접 고른 글꼴 (이 컴퓨터에 기억) { 원래 글꼴: 열쇠 } */
 export function savedChoices() { try { return JSON.parse(localStorage.getItem(MAP_KEY) || "{}"); } catch (e) { return {}; } }
 export function saveChoice(name, key) {
@@ -99,7 +102,7 @@ export async function planFonts(fonts) {
   for (const f of fonts) {
     const local = await installed([f.name, ...(f.alias || [])]);
     const church = churchMatch([f.name, ...(f.alias || [])]);
-    const guessed = church || guessFont(f.name), pick = choice[f.name];
+    const guessed = church || (tuned[f.name] && FONTS[tuned[f.name]] ? tuned[f.name] : guessFont(f.name)), pick = choice[f.name];
     // 깔려 있어도 교회가 직접 고른 글꼴이 있으면 그걸 씀. 없으면: 이 기기에 깔린 원래 글꼴 > 교회가 올린 원래 글꼴 > 비슷한 무료 글꼴
     const key = pick === "원래" ? null : pick && FONTS[pick] ? pick : local ? null : guessed;
     out.push({ name: f.name, sample: f.sample || "", local, key, guessed, church: !!church });
@@ -166,7 +169,7 @@ export function withFonts(svg) {
 /* ---------- 교회가 올린 원래 글꼴 (하고 싶은 교회만: 드라이브 예배스튜디오/주보글꼴) ----------
  * 주보에 쓰인 글꼴이 이 기기에 없을 때, 비슷한 무료 글꼴 대신 교회가 올린 진짜 글꼴로 그림 → 원본과 같은 모양
  * 글꼴 파일은 교회 자기 드라이브에만 있고, 이 앱(공개 저장소)에는 들어가지 않음 */
-const fl = (s) => flat(s).replace(/(regular|normal|otf|ttf)$/, "");
+const fl = (s) => flat(s).replace(/(regular|normal)$/, "");
 /** 글꼴 파일 안의 이름표(name 표)에서 글꼴 이름들 (ttf·otf·ttc·woff. woff2는 못 읽어 빈 목록) */
 export async function fontNames(bytes) {
   let b = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
