@@ -27,7 +27,7 @@ addEventListener("error", function (e) {
 
   <!-- 누구나 (로그인 없이). 관리자에게는 아래 '한 주의 흐름' 안에 같은 칸이 있어 숨김 -->
   <section class="tiles" id="public-tiles">
-    <a class="tile" href="live.html"><i class="ic" style="--c:#34c759"><i class="i i-phone"></i></i><b>성도 폰 화면</b><span>로그인 없이 예배 화면을 폰으로 봅니다.</span></a>
+    <a class="tile full-only" href="live.html"><i class="ic" style="--c:#34c759"><i class="i i-phone"></i></i><b>성도 폰 화면</b><span>로그인 없이 예배 화면을 폰으로 봅니다.</span></a>
     <a class="tile" href="display.html"><i class="ic" style="--c:#5856d6"><i class="i i-tv"></i></i><b>송출 화면</b><span>프로젝터(예배당 화면)에 띄우는 창입니다.</span></a>
   </section>
 
@@ -63,10 +63,56 @@ addEventListener("error", function (e) {
 
   <!-- 관리자 -->
   <section id="admin" hidden style="display:grid; gap:18px">
-    <!-- 한 주의 흐름: ① 주중 준비 → ② 예배 당일 → ③ 나누기. 이번 주에 끝낸 단계에는 ✓ -->
-    <section class="flow" aria-label="한 주의 흐름">
+    <!-- 처음 설치: 교회 이름 + 간단판/전체판 고르기 (이미 쓰던 교회에는 안 나옴 → 전체판 그대로) -->
+    <section class="card" id="first" hidden>
+      <h2>처음 설정</h2>
+      <label class="f">① 교회 이름 <input type="text" id="f-name" maxlength="40" placeholder="예) 사랑의교회"></label>
+      <div class="f">② 어떻게 쓸까요? <span class="muted">(나중에 오른쪽 위 ⚙ 설정에서 언제든 바꿀 수 있습니다)</span>
+        <div class="ed-pick" id="f-pick">
+          <button type="button" class="ed-opt" data-ed="simple"><b>간단판</b><span>꼭 필요한 네 가지만 보입니다.<br>① 설교 원고 넣기 → ② 주보 만들기 → ③ 예배 PPT 만들기 → ④ 송출·폰 리모컨<br>처음 쓰는 교회에 좋습니다.</span></button>
+          <button type="button" class="ed-opt" data-ed="full"><b>전체판</b><span>모든 기능이 보입니다.<br>간단판 네 가지에 더해 유튜브·찬양 콘티·찬양팀 화면·성도 폰 화면·인쇄까지.</span></button>
+        </div>
+      </div>
+      <p class="err" id="f-err"></p>
+    </section>
+
+    <!-- 간단판: 네 단계만 -->
+    <section class="flow simple-only" aria-label="이번 주 할 일">
       <div class="flow-step">
-        <h2 class="flow-h"><span class="flow-no">1</span> 주중 준비 <span class="muted" id="flow-week"></span></h2>
+        <h2 class="flow-h"><span class="flow-no">1</span> 설교 원고 넣기 <span class="muted" data-week></span></h2>
+        <div class="flow-row">
+          <a class="tile" id="s-sermon" href="#drive" data-done="sermon"><i class="ic" style="--c:#a2845e"><i class="i i-folder"></i></i><b>설교 원고 폴더</b><span>한글·워드·구글 문서 원고를 드라이브 <b>예배스튜디오/설교원고</b> 폴더에 넣으면 끝입니다. 제목과 본문은 앱이 읽습니다.</span><em class="flow-ok" hidden>✓ 이번 주 원고 있음</em></a>
+        </div>
+        <p class="flow-note muted" id="s-sermon-st"></p>
+      </div>
+      <div class="flow-down" aria-hidden="true">↓</div>
+      <div class="flow-step">
+        <h2 class="flow-h"><span class="flow-no">2</span> 주보 만들기</h2>
+        <div class="flow-row">
+          <a class="tile" href="bgbulletin.html" data-done="bulletin"><i class="ic" style="--c:#ff9500"><i class="i i-news"></i></i><b>주보</b><span>등록한 주보 PDF 위에 날짜·순서·찬송·설교 제목·소식만 얹습니다. 양식은 원본 그대로입니다.</span><em class="flow-ok" hidden>✓ 이번 주 함</em></a>
+        </div>
+      </div>
+      <div class="flow-down" aria-hidden="true">↓</div>
+      <div class="flow-step">
+        <h2 class="flow-h"><span class="flow-no">3</span> 예배 PPT 만들기</h2>
+        <div class="flow-row">
+          <a class="tile" href="edit.html" data-done="deck"><i class="ic" style="--c:#007aff"><i class="i i-pencil"></i></i><b>예배 PPT</b><span>[주보에서 채우기]를 누르면 순서대로 채워집니다. 찬송가는 폴더의 PPT, 성경은 본문이 크게 나옵니다. 복음송가·PPT는 넣기·빼기·순서 바꾸기.</span><em class="flow-ok" hidden>✓ 이번 주 함</em></a>
+        </div>
+      </div>
+      <div class="flow-down" aria-hidden="true">↓</div>
+      <div class="flow-step">
+        <h2 class="flow-h"><span class="flow-no">4</span> 송출</h2>
+        <div class="flow-row">
+          <a class="tile" href="presenter.html"><i class="ic" style="--c:#ff3b30"><i class="i i-slides"></i></i><b>발표자 화면</b><span>방송실 PC에서 화면을 넘깁니다. 송출 창도 여기서 엽니다.</span></a>
+          <a class="tile" href="remote.html"><i class="ic" style="--c:#30b0c7"><i class="i i-remote"></i></i><b>폰 리모컨</b><span>폰으로 화면을 넘깁니다.</span></a>
+        </div>
+      </div>
+    </section>
+
+    <!-- 한 주의 흐름: ① 주중 준비 → ② 예배 당일 → ③ 나누기. 이번 주에 끝낸 단계에는 ✓ -->
+    <section class="flow full-only" aria-label="한 주의 흐름">
+      <div class="flow-step">
+        <h2 class="flow-h"><span class="flow-no">1</span> 주중 준비 <span class="muted" id="flow-week" data-week></span></h2>
         <div class="flow-row">
           <a class="tile" href="bulletin.html" data-done="bulletin"><i class="ic" style="--c:#ff9500"><i class="i i-news"></i></i><b>주보</b><span>교회 원래 주보 모양 그대로, 바뀌는 글만 고쳐 PDF로 만듭니다.</span><em class="flow-ok" hidden>✓ 이번 주 함</em></a>
           <span class="flow-arrow" aria-hidden="true">→</span>
@@ -102,6 +148,14 @@ addEventListener("error", function (e) {
    <div class="sheet-panel">
     <div class="sheet-bar"><span></span><b id="settings-title">설정</b><button type="button" class="sheet-done" id="settings-done">완료</button></div>
     <div class="sheet-body">
+    <section class="card" id="edition-card">
+      <h2>쓰는 방식</h2>
+      <div class="ed-pick" id="e-pick">
+          <button type="button" class="ed-opt" data-ed="simple"><b>간단판</b><span>꼭 필요한 네 가지만 보입니다.<br>① 설교 원고 넣기 → ② 주보 만들기 → ③ 예배 PPT 만들기 → ④ 송출·폰 리모컨<br>처음 쓰는 교회에 좋습니다.</span></button>
+          <button type="button" class="ed-opt" data-ed="full"><b>전체판</b><span>모든 기능이 보입니다.<br>간단판 네 가지에 더해 유튜브·찬양 콘티·찬양팀 화면·성도 폰 화면·인쇄까지.</span></button>
+      </div>
+      <p class="muted" id="e-msg" style="font-size:13px;margin:0">간단판은 다른 기능을 지우지 않고 숨기기만 합니다. 전체판으로 바꾸면 그대로 다 돌아옵니다.</p>
+    </section>
     <section class="card">
       <h2>⛪ 교회 설정</h2>
       <label class="f">① 교회 이름 <input type="text" id="c-name" maxlength="40" placeholder="예) 사랑의교회"></label>
@@ -185,18 +239,18 @@ window.WSL_VERSION = APP_VERSION;   // 아래 보통 <script>(④ 주보 설정 
 import { upcomingSunday } from "./js/deck.js";
 import { configured, auth, rtdb, ref, onValue, get, set, remove, onAuthStateChanged,
   login, logout, checkAdmin, isUnclaimed, claimAdmin, emailKey } from "./js/firebase.js";
-import { watchChurch, saveChurch, getChurch, logoVariants, slideLayers } from "./js/church.js";
+import { watchChurch, saveChurch, getChurch, logoVariants, slideLayers, isSimple } from "./js/church.js";
 let logoVal = "";
 function paintLogo() {
   const el = document.getElementById("c-logo-prev"); if (!el) return;
   el.innerHTML = logoVal ? `<img src="${logoVal.replace(/"/g, "&quot;")}" alt="로고" referrerpolicy="no-referrer">` : `<span class="muted">로고 없음</span>`;
   document.getElementById("c-logo-del").hidden = !logoVal;
 }
-import { loadBackend, pairBackend, callGas, rawLink } from "./js/drive.js";
+import { loadBackend, pairBackend, callGas, rawLink, loadDriveIndex } from "./js/drive.js";
 
 const $ = (id) => document.getElementById(id);
 const show = (id) => { ["not-configured", "signed-out", "claim", "not-admin", "admin"].forEach((k) => { $(k).hidden = k !== id; }); $("public-tiles").hidden = id === "admin";
-  $("gear").hidden = id !== "admin"; if (id !== "admin") closeSettings(); if (id === "admin") { weekDone(); if (/^#(settings|drive|church|bulletin-setup)$/.test(location.hash)) openSettings(); } };
+  $("gear").hidden = id !== "admin"; if (id !== "admin") closeSettings(); if (id === "admin") { weekDone(); firstRun(); if (/^#(settings|drive|church|bulletin-setup)$/.test(location.hash)) openSettings(); } };
 /* ⚙ 설정 창 (아래에서 올라옴). 주소 끝 #settings · #drive · #bulletin-setup 으로 와도 열림 */
 function openSettings(focusId) {
   const sh = $("settings"); if (!sh.hidden) return; sh.hidden = false; document.body.classList.add("sheet-open");
@@ -218,16 +272,59 @@ addEventListener("hashchange", () => { if (/^#drive$/.test(location.hash)) openS
 /** 이번 주(다가오는 주일)에 주보·예배 준비·콘티를 이미 했으면 ✓ */
 async function weekDone() {
   const day = upcomingSunday();
-  $("flow-week").textContent = `· 이번 주일 ${+day.slice(5, 7)}월 ${+day.slice(8, 10)}일`;
+  document.querySelectorAll("[data-week]").forEach((el) => { el.textContent = `· 이번 주일 ${+day.slice(5, 7)}월 ${+day.slice(8, 10)}일`; });
   const has = async (p) => { try { return (await get(ref(rtdb, p))).exists(); } catch (e) { return false; } };
   const done = { bulletin: await has("bulletins/" + day), deck: await has("decks/" + day), conti: await has("contis/" + day) };
+  if (isSimple()) done.sermon = await sermonStatus(day);
   document.querySelectorAll("[data-done]").forEach((el) => { const ok = !!done[el.dataset.done]; el.classList.toggle("done", ok); el.querySelector(".flow-ok").hidden = !ok; });
+}
+/* ---------- 간단판 · 전체판 ---------- */
+function paintEdition(c) {
+  const cur = c.edition === "simple" ? "simple" : "full";   // 고른 적 없으면 전체판 (이미 쓰던 교회 그대로)
+  document.querySelectorAll("#e-pick .ed-opt").forEach((b) => b.classList.toggle("on", b.dataset.ed === cur));
+}
+const ruleErr = (e) => /permission/i.test(e && e.message || "") ? "보안 규칙이 옛 것이라 저장하지 못했습니다. 🩺 설치 확인 화면 아래 [Firebase 보안 규칙 복사] → Firebase 콘솔 규칙 탭에 다시 붙여 넣고 [게시]한 뒤 다시 눌러 주세요." : "저장하지 못했습니다: " + ((e && e.message) || e);
+async function setEdition(ed, msgEl, name) {
+  msgEl.textContent = "바꾸는 중…";
+  try {
+    await saveChurch({ ...getChurch(), ...(name ? { name } : {}), edition: ed });
+    msgEl.textContent = ed === "simple" ? "✔ 간단판으로 바꿨습니다. 홈에 네 단계만 보입니다." : "✔ 전체판으로 바꿨습니다. 모든 기능이 보입니다.";
+    weekDone();
+    return true;
+  } catch (e) { msgEl.textContent = ruleErr(e); return false; }
+}
+$("e-pick").onclick = (e) => { const b = e.target.closest("[data-ed]"); if (b) setEdition(b.dataset.ed, $("e-msg")); };
+$("f-pick").onclick = async (e) => {
+  const b = e.target.closest("[data-ed]"); if (!b) return;
+  const name = $("f-name").value.trim();
+  if (!name) { $("f-err").textContent = "① 교회 이름을 먼저 적어 주세요."; $("f-name").focus(); return; }
+  if (await setEdition(b.dataset.ed, $("f-err"), name)) { $("first").hidden = true; $("admin").classList.remove("choosing"); }
+};
+/** 처음 설치(교회 이름도, 쓰는 방식도 아직 없음)일 때만 '처음 설정' 카드. 이미 쓰던 교회는 안 나옴 */
+async function firstRun() {
+  try { const c = (await get(ref(rtdb, "church"))).val(); $("first").hidden = !!(c && (c.name || c.edition)); } catch (e) { $("first").hidden = true; }
+  $("admin").classList.toggle("choosing", !$("first").hidden);   // 고르는 동안은 아래 흐름을 숨겨 헷갈리지 않게
+}
+/** 간단판 ① 설교 원고: 드라이브 설교원고 폴더에 이번 주일 원고가 있는지 */
+async function sermonStatus(day) {
+  const st = $("s-sermon-st"), md = `${+day.slice(5, 7)}월 ${+day.slice(8, 10)}일`;
+  try {
+    const cfg = await loadBackend();
+    if (!cfg.gasUrl) { st.innerHTML = "먼저 구글 드라이브를 연결해 주세요 (오른쪽 위 ⚙ 설정 → 구글 드라이브 연결)."; return false; }
+    st.textContent = "설교원고 폴더 확인 중…";
+    const [S, idx] = await Promise.all([import("./js/sermon.js"), loadDriveIndex()]);
+    const list = (idx.sermons || []).filter(S.isSermonFile), pick = S.pickSermon(list, day);
+    if (pick) { st.innerHTML = `✓ 이번 주 원고: <b>${esc(pick.file.name)}</b> → 주보를 열면 설교 제목·본문이 저절로 들어갑니다.`; return true; }
+    st.innerHTML = list.length ? `아직 ${md} 원고를 못 찾았습니다. 파일 이름에 날짜를 넣어 주세요 (예: ${day.slice(5, 7)}${day.slice(8, 10)} 설교).`
+      : `설교원고 폴더가 비어 있습니다. 이번 주 원고를 넣어 주세요 (파일 이름에 날짜, 예: ${day.slice(5, 7)}${day.slice(8, 10)} 설교).`;
+  } catch (e) { st.textContent = "설교원고 폴더를 읽지 못했습니다: " + ((e && e.message) || e); }
+  return false;
 }
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
 watchChurch((c) => { $("church").textContent = c.name || "예배 스튜디오"; $("hd-sub").hidden = !c.name; document.title = `${c.name} · 예배 스튜디오`;
   if (document.activeElement !== $("c-name")) $("c-name").value = c.name;
-  logoVal = c.logo || ""; paintLogo(); });
+  logoVal = c.logo || ""; paintLogo(); paintEdition(c); });
 
 document.querySelectorAll("[data-logout]").forEach((b) => { b.onclick = () => logout(); });
 
@@ -296,6 +393,9 @@ else {
     $("d-setup").hidden = !h;
     $("d-setup").textContent = h && h.root ? "📁 빠진 폴더 채우기" : "📁 폴더 틀 만들기";
     $("d-open").hidden = !(h && h.rootUrl); if (h && h.rootUrl) $("d-open").href = h.rootUrl;
+    const sm = $("s-sermon");   // 간단판 ① 설교 원고: 드라이브 폴더를 새 창으로 (연결 전이면 설정의 드라이브 연결로)
+    if (h && h.rootUrl) { sm.href = h.rootUrl; sm.target = "_blank"; sm.rel = "noopener"; sm.onclick = null; }
+    else { sm.href = "#drive"; sm.removeAttribute("target"); sm.onclick = (e) => { e.preventDefault(); openSettings("drive-card"); }; }
     $("d-howto").open = !h;
     $("d-health").innerHTML = !h ? "" : !h.root ? `<p class="warn">내 드라이브에 <b>예배스튜디오</b> 폴더가 없습니다. [📁 폴더 틀 만들기]를 눌러 주세요.</p>`
       : `<p class="muted" style="line-height:1.8">${Object.entries(h.folders).map(([n, c]) => `${c < 0 ? "⚠" : "✔"} ${esc(n)} ${c < 0 ? "(없음)" : c > 0 ? "" : "(비어 있음)"}`).join(" · ")}<br>다리 버전 ${esc(h.version)}</p>`;
