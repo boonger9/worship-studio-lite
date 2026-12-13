@@ -23,8 +23,17 @@ export function pickSermon(files, date) {
   if (!list.length) return null;
   const scored = list.map((f) => ({ f, s: Math.max(dateScore(f.name, date), dateScore(f.dir || "", date)) })).filter((x) => x.s).sort((a, b) => b.s - a.s);
   if (scored.length) return { file: scored[0].f, how: "date" };
-  if (list.length === 1) return { file: list[0], how: "only" };
+  if (list.length === 1 && !nameDate(list[0].name) && !nameDate(list[0].dir || "")) return { file: list[0], how: "only" };   // 날짜 없는 원고 하나
   return null;
+}
+/** 이름 속 날짜 "12-13", "1213", "2026.12.13", "12월 13일" → "MM-DD" (없으면 "") */
+export function nameDate(name) {
+  const s = String(name || "");
+  let m = s.match(/(?<!\d)(?:20)?\d{2}\s*[.\-_/년]?\s*(\d{1,2})\s*[.\-_/월]\s*(\d{1,2})\s*일?(?!\d)/) || s.match(/(?<!\d)(\d{1,2})\s*월\s*(\d{1,2})\s*일/)
+    || s.match(/(?<!\d)(?:20\d{2}|\d{2})?(0[1-9]|1[0-2])([0-2]\d|3[01])(?!\d)/) || s.match(/(?<!\d)(\d{1,2})\s*[.\-_/]\s*(\d{1,2})(?!\d)/);
+  if (!m) return "";
+  const mo = +m[1], d = +m[2]; if (!(mo >= 1 && mo <= 12 && d >= 1 && d <= 31)) return "";
+  return String(mo).padStart(2, "0") + "-" + String(d).padStart(2, "0");
 }
 
 /** 원고 글 줄들: 한글은 브라우저에서 열어 읽고(rhwp), 워드·구글 문서는 드라이브 다리가 문단을 줌 */
