@@ -2,7 +2,8 @@
 //  - 찬송가: 드라이브 '찬송가악보' 폴더 (없으면 '찬송가PPT')
 //  - 복음송가: 드라이브 '복음송가악보' 폴더 (없으면 '복음송가PPT', 파일 이름 = 곡 제목)
 //  - 한 곡 = 한 칸. 한 쪽에 두 칸(왼쪽·오른쪽). 긴 악보는 쪽 높이를 꽉 채우고, 여러 장이면 위아래로 쌓거나 다음 칸으로
-import { fileToImages, findGospel } from "./drive.js";
+import { fileToImages, findGospel, filesForItem, titleCore } from "./drive.js";
+import { mediaKeyFor, uploadMedia, mediaPath, getMedia } from "./media.js";
 
 const MM = 72 / 25.4;   // mm → pt
 const PAGE_W = 297, PAGE_H = 210, M = 10, HEAD = 6, GAP = 5;
@@ -75,7 +76,6 @@ function headImage(text) {
  * songs: [{kind, no|title, label}] → { bytes(Uint8Array), base64, pages, missing }
  */
 export async function buildContiPdf({ date, songs, index, onProgress = () => {} }) {
-  const { PDFDocument } = await loadPdfLib();
   const groups = [], missing = [];
   let n = 0;
   for (const s of songs) {
@@ -88,6 +88,12 @@ export async function buildContiPdf({ date, songs, index, onProgress = () => {} 
     groups.push(pics);
   }
   if (!groups.length) throw new Error("넣을 악보가 하나도 없습니다. 드라이브 폴더의 파일 이름을 확인해 주세요.");
+  return { ...(await pdfFromGroups(groups, date)), missing };
+}
+
+/** 곡마다 그림 묶음 [[{url,w,h,label}]] → A4 가로 콘티 PDF { bytes, base64, pages } (찬양팀 화면도 이것을 씀) */
+export async function pdfFromGroups(groups, date) {
+  const { PDFDocument } = await loadPdfLib();
   const pdf = await PDFDocument.create();
   const pt = (mm) => mm * MM;
   const d = date.replace(/-/g, ". ");
@@ -97,11 +103,85 @@ export async function buildContiPdf({ date, songs, index, onProgress = () => {} 
     const head = headImage(`${d}  |  ${[...new Set(pg.map((x) => x.pic.label))].join("  ·  ")}`);
     const hk = Math.min(1, AREA_W / head.w);
     page.drawImage(await pdf.embedJpg(head.url), { x: pt(M), y: y(M - 1, HEAD * hk), width: pt(head.w * hk), height: pt(HEAD * hk) });
-    for (const x of pg) page.drawImage(await pdf.embedJpg(x.pic.url), { x: pt(x.x), y: y(x.y, x.h), width: pt(x.w), height: pt(x.h) });
+    for (const x of pg) page.drawImage(/^data:image\/png/.test(x.pic.url) ? await pdf.embedPng(x.pic.url) : await pdf.embedJpg(x.pic.url), { x: pt(x.x), y: y(x.y, x.h), width: pt(x.w), height: pt(x.h) });
   }
   const bytes = await pdf.save();
   let bin = ""; for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
-  return { bytes, base64: btoa(bin), pages: pdf.getPageCount(), missing };
+  return { bytes, base64: btoa(bin), pages: pdf.getPageCount() };
 }
 
+/* ---------- 찬양팀 나누기: 악보 그림을 media/{예배}/s…/{쪽}에 올려 둠 → team.html이 로그인 없이 읽음 ---------- */
+const songItem = (s) => (s.kind === "hymn" ? { type: "hymn", no: +s.no } : { type: "gospel", title: s.title });
+/** 콘티 곡의 악보 그림 열쇠 (예배 화면 그림과 겹치지 않게 앞에 s) */
+export const scoreKey = (s, files) => "s" + mediaKeyFor(songItem(s), files);
+/** 악보 그림이 아직 없거나 드라이브 파일이 바뀐 곡 */
+export const needsScore = (index, s) => { const f = contiFiles(index, s); return f.length > 0 && (!s.pages || s.mkey !== scoreKey(s, f)); };
+/** 콘티 곡들의 악보 그림 준비 (바뀐 것만). 곡마다 s.mkey, s.pages 를 채움. 돌려줌: 못 한 곡 이름 */
+export async function prepareScores(deckId, songs, index, onProgress = () => {}) {
+  const bad = []; let k = 0;
+  for (const s of songs) {
+    k++;
+    const files = contiFiles(index, s);
+    if (!files.length) { s.mkey = ""; s.pages = 0; bad.push(songName(s)); continue; }
+    const mkey = scoreKey(s, files);
+    if (s.mkey === mkey && +s.pages > 0) continue;
+    onProgress(k, songs.length, s);
+    try {
+      const urls = [];
+      for (const f of files) for (const im of await fileToImages(f.id, "print")) urls.push(im.url);
+      await uploadMedia(deckId, mkey, urls);
+      s.mkey = mkey; s.pages = urls.length;
+    } catch (e) { bad.push(`${songName(s)} (${e.message})`); }
+  }
+  return bad;
+}
+export const songName = (s) => (s.kind === "hymn" ? `${s.no}장` : s.title);
+/** 찬양팀 화면: 올려 둔 악보 그림 읽기 → [[{url,w,h,label}]] */
+export async function scoreGroups(deckId, songs) {
+  const out = [];
+  for (const s of songs) {
+    const pics = [];
+    if (s.mkey && +s.pages > 0) for (let n = 0; n < +s.pages; n++) {
+      const url = await getMedia(mediaPath(deckId, s.mkey, n));
+      if (url) pics.push({ ...(await imgSize(url)), url, label: s.label });
+    }
+    out.push(pics);
+  }
+  return out;
+}
+function imgSize(url) {
+  return new Promise((ok) => { const im = new Image(); im.onload = () => ok({ w: im.naturalWidth || 1, h: im.naturalHeight || 1 }); im.onerror = () => ok({ w: 1414, h: 1000 }); im.src = url; });
+}
 
+/* ---------- 콘티 → 그 예배의 '찬양' 순서 ----------
+ 콘티에 넣은 곡이 예배 준비 순서에 없으면 '찬양' 자리(순서 이름에 찬양·경배가 있는 곳)에 넣음.
+ - 찬양 자리 밖(예: '찬송' 순서)에 이미 있는 곡은 그대로 둠 (두 번 넣지 않음)
+ - 찬양 자리에 있던 곡을 콘티에서 빼면 그 자리에서도 뺌
+ - 이미 있던 곡 순서(쪽 고르기·그림)는 그대로 씀, 사람이 적은 가사·영상 같은 다른 순서는 지우지 않음
+ - 찬양 자리가 없으면 표지 바로 뒤에 '찬양' 순서로 */
+const PRAISE = /찬양|경배|콘티/, CHOIR = /찬양대|성가대|특송|특별\s*찬양|봉헌/;
+const PLACEHOLDER = (it) => it.type === "lyrics" && /^찬양 제목$/.test(String(it.title || "").trim());
+export const itemKey = (it) => (it.type === "hymn" && +it.no > 0 ? "h" + +it.no : (it.type === "gospel" || it.type === "lyrics") && it.title ? "g" + titleCore(it.title) : "");
+export const songKey = (s) => (s.kind === "hymn" ? "h" + +s.no : "g" + titleCore(s.title));
+export function syncSongs(items, songs) {
+  items = (items || []).filter(Boolean);
+  const inBlock = items.map((it) => PLACEHOLDER(it) || (PRAISE.test(it.section || "") && !CHOIR.test(it.section || "") && it.type !== "cover" && it.type !== "logo"));
+  const outside = new Set(items.filter((it, i) => !inBlock[i]).map(itemKey).filter(Boolean));
+  const want = songs.filter((s) => !outside.has(songKey(s)));
+  const first = inBlock.indexOf(true);
+  const block = items.filter((it, i) => inBlock[i]);
+  const sec = (block.find((it) => !PLACEHOLDER(it) && it.section) || {}).section || "찬양";
+  const used = new Set();
+  const next = want.map((s) => {
+    const k = songKey(s), j = block.findIndex((it, i) => !used.has(i) && itemKey(it) === k);
+    if (j >= 0) { used.add(j); return block[j]; }
+    return s.kind === "hymn" ? { section: sec, type: "hymn", no: +s.no } : { section: sec, type: "gospel", title: s.title };
+  });
+  // 곡이 아닌 순서(사람이 쓴 가사·영상·제목)는 남김. 콘티에서 뺀 곡·빈 견본 가사는 뺌
+  block.forEach((it, i) => { if (!used.has(i) && !PLACEHOLDER(it) && (it.type !== "hymn" && it.type !== "gospel")) next.push(it); });
+  const rest = items.filter((it, i) => !inBlock[i]);
+  let at = first >= 0 ? items.slice(0, first).filter((it, i) => !inBlock[i]).length : (rest[0] && rest[0].type === "cover" ? 1 : 0);
+  const out = [...rest.slice(0, at), ...next, ...rest.slice(at)];
+  const changed = out.length !== items.length || out.some((it, i) => it !== items[i]);
+  return { items: out, changed };
+}

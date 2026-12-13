@@ -1,0 +1,120 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<script>/* 새 버전을 받은 직후, 브라우저가 10분 동안 저장해 둔 옛 부품(js)을 섞어 쓰면 화면이 빈 채로 멈춤
+   → 그런 오류가 나면 부품을 새로 받아 한 번만 다시 엶 (어느 교회나 저절로). js 파일을 새로 만들면 아래 목록에도 넣을 것 */
+addEventListener("error", function (e) {
+  if (!/export|import|binding|module/i.test(String((e && e.message) || ""))) return;
+  try { var t = +sessionStorage.getItem("wsl:heal") || 0; if (Date.now() - t < 60000) return; sessionStorage.setItem("wsl:heal", Date.now()); } catch (x) { return; }
+  var u = [location.href, "js/autosave.js","js/bible.js","js/bulletin.js","js/church.js","js/conti.js","js/dateinput.js","js/deck.js","js/drive.js","js/firebase.js","js/fonts.js","js/fresh.js","js/hwp.js","js/live.js","js/media.js","js/order.js","js/player.js","js/pptx.js","js/printkit.js","js/render.js","js/rooms.js","js/sermon.js","js/version.js","js/viewers.js","firebase-config.js","css/studio.css"];
+  try { performance.getEntriesByType("resource").forEach(function (r) { if (r.name.indexOf(location.origin) === 0 && /\.(m?js|css)(\?|$)/.test(r.name)) u.push(r.name); }); } catch (x) {}
+  Promise.all(u.map(function (x) { return fetch(new URL(x, location.href).href, { cache: "reload" }).catch(function () {}); })).then(function () { location.reload(); });
+}, true);
+</script>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>찬양팀 콘티</title>
+<link rel="icon" href="assets/icon.svg">
+<link rel="stylesheet" href="css/studio.css">
+<style>
+  .tm-song { margin: 14px 0 22px; }
+  .tm-song h3 { margin: 0 0 8px; font-size: 17px; }
+  .tm-song img { display: block; width: 100%; max-width: 900px; margin: 0 auto 10px; background: #fff; border: 1px solid var(--line); border-radius: 6px; }
+  .tm-top { position: sticky; top: 0; z-index: 5; background: var(--bg, #f6f7f9); padding: 8px 0; }
+</style>
+</head>
+<body>
+<!-- 찬양팀 화면: 로그인 없이 보기만. 인도자가 콘티 화면에서 고르면 여기 악보가 바뀜 -->
+<main class="page" id="app">
+  <div class="tm-top">
+    <div class="row"><h1 class="grow" id="head" style="margin:0">🎼 찬양팀 콘티</h1></div>
+    <div class="rooms" id="rooms" role="tablist" aria-label="예배"></div>
+    <div class="row">
+      <label class="row grow">날짜 <select id="date" style="width:auto"></select></label>
+      <button class="btn primary" id="pdf" disabled>⬇ PDF 저장</button>
+    </div>
+    <p class="muted" id="msg" style="margin:6px 0 0;font-size:14px"></p>
+  </div>
+  <div id="songs"></div>
+</main>
+<script type="module">
+import { configured, notConfiguredHTML, rtdb, ref, get, onValue } from "./js/firebase.js";
+import { watchRooms, roomOf, deckIdOf, parseDeckId, MAIN_ROOM } from "./js/rooms.js";
+import { watchChurch, getChurch } from "./js/church.js";
+import { esc } from "./js/render.js";
+import { scoreGroups, pdfFromGroups } from "./js/conti.js";
+import { IS_IOS, downloadName } from "./js/printkit.js";
+
+const $ = (id) => document.getElementById(id);
+if (!configured) { $("app").innerHTML = notConfiguredHTML(); throw new Error("설정 안 됨"); }
+const params = new URLSearchParams(location.search);
+let room = /^[a-z0-9]{1,6}$/.test(params.get("room") || "") ? params.get("room") : MAIN_ROOM;
+let want = /^\d{4}-\d{2}-\d{2}$/.test(params.get("date") || "") ? params.get("date") : "";
+let all = {}, groups = [], curId = "", unsub = null;
+const today = () => { const t = new Date(Date.now() + (9 * 60 + new Date().getTimezoneOffset()) * 60000); return t.getFullYear() + "-" + String(t.getMonth() + 1).padStart(2, "0") + "-" + String(t.getDate()).padStart(2, "0"); };
+const songsOf = (c) => (c && c.songs ? (Array.isArray(c.songs) ? c.songs : Object.values(c.songs)).filter(Boolean) : []);
+const nice = (d) => { const x = new Date(d + "T12:00:00Z"); return `${x.getUTCMonth() + 1}월 ${x.getUTCDate()}일 (${"일월화수목금토"[x.getUTCDay()]})`; };
+
+watchChurch(() => { const n = getChurch().name; $("head").textContent = `🎼 ${n ? n + " " : ""}찬양팀 콘티`; document.title = `찬양팀 콘티 · ${n || ""}`; });
+watchRooms((list) => {
+  $("rooms").innerHTML = list.map((r) => `<button type="button" class="room${r.key === room ? " on" : ""}" data-room="${r.key}">${esc(r.name)}</button>`).join("");
+});
+$("rooms").onclick = (e) => { const b = e.target.closest("[data-room]"); if (!b || b.dataset.room === room) return; room = b.dataset.room; want = ""; history.replaceState(null, "", "?room=" + room); [...$("rooms").children].forEach((x) => x.classList.toggle("on", x.dataset.room === room)); pickDates(); };
+
+/** 이 예배의 콘티 날짜들 → 오늘 이후 가장 가까운 날 (없으면 가장 최근) */
+function pickDates() {
+  const ds = Object.keys(all).map(parseDeckId).filter((p) => p && p.room === room && songsOf(all[deckIdOf(p.date, p.room)]).length).map((p) => p.date).sort();
+  if (!ds.length) { $("date").innerHTML = ""; show(""); $("msg").textContent = `${roomOf(room).name} 콘티가 아직 없습니다. 찬양 인도자가 콘티를 짜면 여기에 악보가 나옵니다.`; return; }
+  const t = today(), d = want && ds.includes(want) ? want : ds.find((x) => x >= t) || ds[ds.length - 1];
+  $("date").innerHTML = ds.slice().reverse().map((x) => `<option value="${x}"${x === d ? " selected" : ""}>${nice(x)}</option>`).join("");
+  show(deckIdOf(d, room));
+}
+$("date").onchange = () => { want = $("date").value; history.replaceState(null, "", `?room=${room}&date=${want}`); show(deckIdOf(want, room)); };
+
+let drawN = 0;
+async function draw(id, c) {
+  const n = ++drawN, songs = songsOf(c);
+  $("pdf").disabled = true; groups = [];
+  $("msg").textContent = songs.length ? "악보 불러오는 중…" : "";
+  $("songs").innerHTML = songs.map((s, i) => `<section class="tm-song"><h3>${i + 1}. ${esc(s.label)}</h3><div id="g${i}">${s.mkey && +s.pages ? '<p class="muted">불러오는 중…</p>' : '<p class="muted">⚠ 악보가 아직 올라오지 않았습니다.</p>'}</div></section>`).join("");
+  groups = await scoreGroups(id, songs);
+  if (n !== drawN) return;
+  groups.forEach((g, i) => { const box = $("g" + i); if (box && g.length) box.innerHTML = g.map((p, k) => `<img src="${p.url}" alt="${esc(p.label)} ${k + 1}쪽">`).join(""); });
+  const ok = groups.filter((g) => g.length).length;
+  $("msg").textContent = ok ? `${ok}곡 · 악보를 넘겨 보거나 [⬇ PDF 저장]을 누르세요.` : songs.length ? "악보가 아직 올라오지 않았습니다. 잠시 뒤 다시 열어 주세요." : "";
+  $("pdf").disabled = !ok;
+}
+function show(id) {
+  if (unsub) { unsub(); unsub = null; }
+  curId = id;
+  if (!id) { $("songs").innerHTML = ""; $("pdf").disabled = true; return; }
+  draw(id, all[id]);
+  unsub = onValue(ref(rtdb, "contis/" + id), (s) => { const v = s.val(); if (curId === id && JSON.stringify(v) !== JSON.stringify(all[id])) { all[id] = v; draw(id, v); } }, () => {});
+}
+
+$("pdf").onclick = async () => {
+  const id = curId, { date } = parseDeckId(id) || {};
+  if (!date) return;
+  $("pdf").disabled = true; $("msg").textContent = "PDF 만드는 중…";
+  try {
+    const r = await pdfFromGroups(groups.filter((g) => g.length), date);
+    const name = `${date} ${roomOf(room).name} 콘티.pdf`;
+    const file = new File([r.bytes], name, { type: "application/pdf" });
+    if (IS_IOS && navigator.canShare && navigator.canShare({ files: [file] })) {
+      try { await navigator.share({ files: [file] }); $("msg").textContent = "✔ 저장하거나 보낼 곳을 고르세요."; return; } catch (e) { if (e && e.name === "AbortError") { $("msg").textContent = ""; return; } }
+    }
+    const a = document.createElement("a"); a.href = URL.createObjectURL(file); a.download = downloadName(name);
+    document.body.appendChild(a); a.click(); a.remove();
+    $("msg").textContent = `✔ ${r.pages}쪽 PDF를 내려받았습니다.`;
+  } catch (e) { $("msg").textContent = "⚠ PDF를 만들지 못했습니다: " + e.message; }
+  finally { $("pdf").disabled = false; }
+};
+
+(async () => {
+  try { all = (await get(ref(rtdb, "contis"))).val() || {}; }
+  catch (e) { $("msg").textContent = "아직 찬양팀 화면이 준비되지 않았습니다. (관리자: 🩺 설치 확인 ⑤에서 보안 규칙을 새로 붙여 넣어 주세요)"; return; }
+  pickDates();
+})();
+</script>
+</body>
+</html>
