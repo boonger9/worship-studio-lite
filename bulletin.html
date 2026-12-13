@@ -7,7 +7,7 @@
 addEventListener("error", function (e) {
   if (!/export|import|binding|module/i.test(String((e && e.message) || ""))) return;
   try { var t = +sessionStorage.getItem("wsl:heal") || 0; if (Date.now() - t < 60000) return; sessionStorage.setItem("wsl:heal", Date.now()); } catch (x) { return; }
-  var u = [location.href, "js/autosave.js","js/bible.js","js/bulletin.js","js/church.js","js/conti.js","js/dateinput.js","js/deck.js","js/drive.js","js/firebase.js","js/fonts.js","js/fresh.js","js/hwp.js","js/live.js","js/media.js","js/order.js","js/player.js","js/pptx.js","js/printkit.js","js/render.js","js/rooms.js","js/version.js","js/viewers.js","firebase-config.js","css/studio.css"];
+  var u = [location.href, "js/autosave.js","js/bible.js","js/bulletin.js","js/church.js","js/conti.js","js/dateinput.js","js/deck.js","js/drive.js","js/firebase.js","js/fonts.js","js/fresh.js","js/hwp.js","js/live.js","js/media.js","js/order.js","js/player.js","js/pptx.js","js/printkit.js","js/render.js","js/rooms.js","js/sermon.js","js/version.js","js/viewers.js","firebase-config.js","css/studio.css"];
   try { performance.getEntriesByType("resource").forEach(function (r) { if (r.name.indexOf(location.origin) === 0 && /\.(m?js|css)(\?|$)/.test(r.name)) u.push(r.name); }); } catch (x) {}
   Promise.all(u.map(function (x) { return fetch(new URL(x, location.href).href, { cache: "reload" }).catch(function () {}); })).then(function () { location.reload(); });
 }, true);
@@ -112,6 +112,7 @@ html.setup .page { padding-top: 0; }
     <p class="muted" style="font-size:13px;margin-top:-6px">💾 고친 글은 <b>저절로 저장</b>됩니다 (오른쪽 아래 ‘저장됨 ✓’). 나갔다 들어와도, 다른 PC·폰에서 열어도 그대로 있습니다.</p>
     <div id="hx" hidden>
       <p id="hx-auto" class="muted" style="margin:0 0 6px"></p>
+      <p id="hx-sermon" class="muted" style="margin:0 0 6px" hidden></p>
       <div class="row pv-bar"><span id="hx-state" class="prog"></span><span class="grow"></span><button class="btn" id="hx-zoom" type="button">🔍 크게 보기</button></div>
       <div id="hx-pages" class="hx-pages"></div>
       <div id="hx-pop" class="pop" hidden>
@@ -543,6 +544,7 @@ requireAdmin($("gate"), async () => {
   const hxValues = (st) => [["#base", st.base], ...st.named.map((v) => [String(v[0]).slice(0, 30), String(v[1]).slice(0, 5000)]),
     ...st.pre.map((e) => ["#p", JSON.stringify(pack(e))]), ...st.edits.map((e) => ["#e", JSON.stringify(pack(e))]),
     // 주보 글 (예배 준비가 이 글에서 예배 순서·찬송·본문·설교 제목을 읽어 예배 방마다 화면을 채움). 한 칸 5000자라 나눠 담음
+    ...(HX.sermon && HX.date === HX.sermonDate ? [["#sermon", HX.sermon]] : []),   // 주보에 넣은 설교 원고 (같은 원고는 다시 넣지 않음)
     ...(HX.txt && HX.date === HX.txtDate ? (HX.txt.match(/[\s\S]{1,4800}/g) || []).slice(0, 4).map((t) => ["#txt", t]) : [])];
   /** 지금 주보 글을 HX.txt에 (실패해도 주보 고치기는 그대로) */
   async function hxText() {
@@ -565,6 +567,7 @@ requireAdmin($("gate"), async () => {
     const ED = edOf(tplId), seq = ++HX.seq, H = await ED.lib();
     closeHx(false);
     HX.date = date; HX.chips = hxChips(items);
+    HX.sermon = mine ? V(mine, "#sermon")[0] || "" : ""; HX.sermonDate = date; HX.prevSermon = prev ? V(prev, "#sermon")[0] || "" : ""; $("hx-sermon").hidden = true;
     $("fill-lead").innerHTML = "주보에서 <b>고칠 글을 누르세요.</b> 그 자리에서 바로 고쳐집니다. 고치지 않은 글은 지난주 그대로 갑니다.<br><span class=\"muted\">" + (ED === ED_PPT ? "글이 길어지면 그 줄 글자만 조금씩 작게 해서 원래 자리에 맞춥니다." : "찬송은 번호만 바꿔도 점선(······)이 저절로 맞춰집니다.") + " 다 고치면 맨 아래 <b>[📰 주보 만들기]</b>를 누르세요.</span>";
     // 어디서 시작할지: 이번 주에 고치던 것 > 지난주에 만든 주보 > 지난주에 고치던 것 > 주보틀
     let st;
@@ -593,10 +596,73 @@ requireAdmin($("gate"), async () => {
       $("hx-auto").innerHTML = `📄 <b>${esc(st.from)}</b>에서 시작했습니다.` + (r.auto.length ? ` 저절로 바꾼 곳: ${a.map((x) => `${esc(x.what)} ${esc(x.from)} → <b>${esc(x.to)}</b>`).join(", ")}${dawn.length ? `${a.length ? ", " : ""}새벽기도 날짜 ${dawn.length}곳` : ""}.` : "")
         + (r.missed ? ` <span style="color:var(--danger)">⚠ 고쳐 둔 곳 ${r.missed}군데를 찾지 못했습니다. 주보를 확인해 주세요.</span>` : "");
       hxState(""); hxList();
+      // 설교 원고(드라이브 설교원고 폴더) → 설교 제목·성경봉독
+      let fromSermon = false;
+      try { fromSermon = await hxSermon(seq, date); } catch (e) { console.warn("설교 원고 건너뜀", e); }
+      if (fromSermon && seq === HX.seq) hxSave();
       // 예배 준비가 읽을 주보 글: 저장된 것과 다르면(처음 열었거나 날짜·호수가 저절로 바뀜) 저장
       const had = mine ? V(mine, "#txt").join("") : "";
       if (seq === HX.seq && (await hxText()) && HX.txt !== had && (mine || st.edits.length || r.auto.length || date <= upcomingSunday())) hxSave();   // 이번 주·지난 주는 열기만 해도 (앞으로 올 주는 미리 보기만 하면 남기지 않음: 다음 주 시작점이 묶이지 않게)
     } catch (e) { if (seq === HX.seq) hxState("주보를 열지 못했습니다: " + (e.message || e)); }
+  }
+  /**
+   * 설교 원고 → 주보: 그 주일 원고(파일 이름의 날짜로 고름)에서 설교 제목·본문을 읽어 주일 낮 '설교'·'성경봉독' 자리에 넣음.
+   * 한 번 넣은 원고는 다시 넣지 않음(#sermon). 목사님이 직접 고친 자리는 건드리지 않음. force: [다시 넣기]·원고 고르기
+   * 넣었으면 true
+   */
+  async function hxSermon(seq, date, force, chosen) {
+    if (HX.ed !== ED_HWP || !HX.doc) return false;
+    const box = $("hx-sermon");
+    const S = await import("./js/sermon.js"), D = await import("./js/drive.js"), O = await import("./js/order.js");
+    let idx; try { idx = await D.loadDriveIndex(); } catch (e) { return false; }
+    if (seq !== HX.seq) return false;
+    const list = (idx.sermons || []).filter(S.isSermonFile);
+    const saved = HX.sermon && list.find((f) => f.id === HX.sermon);
+    let pick = chosen ? { file: chosen, how: "pick" } : S.pickSermon(list, date) || (saved ? { file: saved, how: "saved" } : null);
+    if (pick && pick.how === "only" && pick.file.id === HX.prevSermon && pick.file.id !== HX.sermon) pick = null;   // 날짜 없는 원고 하나: 지난주에 이미 쓴 것이면 이번 주 원고가 아님
+    const picker = () => list.length > 1 ? ` <select id="hx-sermon-pick" style="max-width:260px"><option value="">${pick ? "다른 원고 고르기…" : "원고 고르기…"}</option>${list.map((f) => `<option value="${esc(f.id)}">${esc(f.name)}</option>`).join("")}</select>` : "";
+    const wire = () => {
+      box.hidden = !list.length;
+      const sel = $("hx-sermon-pick"); if (sel) sel.onchange = () => { const f = list.find((x) => x.id === sel.value); if (f) hxSermonAgain(f); };
+      const again = $("hx-sermon-again"); if (again) again.onclick = () => hxSermonAgain(pick.file);
+    };
+    if (!pick) {
+      box.innerHTML = list.length ? `📜 설교원고 폴더에 원고 ${list.length}개가 있는데, 파일 이름에 ${esc(date)} 날짜가 없어 어느 것인지 모릅니다.${picker()}` : "";
+      wire(); return false;
+    }
+    if (!force && HX.sermon === pick.file.id) {
+      box.innerHTML = `📜 설교 원고 <b>${esc(pick.file.name)}</b>의 제목·본문이 들어가 있습니다. <button type="button" class="btn" id="hx-sermon-again" style="padding:2px 10px">다시 넣기</button>${picker()}`;
+      wire(); return false;
+    }
+    box.hidden = false; box.textContent = `📜 설교 원고 ${pick.file.name} 읽는 중…`;
+    const info = S.sermonInfo(await S.sermonLines(pick.file, { callGas, hwpLib }));
+    if (seq !== HX.seq) return false;
+    const spots = await S.hwpSpots(HX.doc, HX.L, O), vals = S.sermonValues(spots, info);
+    const st = HX.st, ED = HX.ed, H = HX.L, put = [], kept = [];
+    for (const x of vals) {
+      let e = ED.match(st.edits, x.u);
+      if (e && !String(e.label || "").startsWith("📜") && !force) { kept.push(x.label.slice(3)); continue; }   // 직접 고친 자리
+      if (!e) e = ED.make(H, x.u);
+      e.v = x.v; e.label = x.label;
+      const later = await ED.apply(H, HX.doc, e); if (!later) continue;
+      if (!st.edits.includes(e)) st.edits.push(e);
+      put.push(`${x.label.slice(3)} <b>${esc(x.v)}</b>`);
+    }
+    HX.sermon = pick.file.id; HX.sermonDate = date;
+    const miss = [!info.title && "제목", !info.ref && "본문"].filter(Boolean), nowhere = [info.title && !spots.sermon && "설교", info.ref && !spots.bible && "성경봉독"].filter(Boolean);
+    box.innerHTML = `📜 설교 원고 <b>${esc(pick.file.name)}</b>에서 ` + (put.length ? put.join(", ") + "를 넣었습니다." : "넣은 것이 없습니다.")
+      + (kept.length ? ` (${kept.join("·")}은 직접 고치신 글을 그대로 두었습니다)` : "")
+      + (miss.length ? ` 원고 앞부분에서 ${miss.join("·")}을 찾지 못했습니다.` : "")
+      + (nowhere.length ? ` 주보에서 ${nowhere.join("·")} 줄을 찾지 못했습니다.` : "")
+      + ` <button type="button" class="btn" id="hx-sermon-again" style="padding:2px 10px">다시 넣기</button>${picker()}`;
+    wire();
+    if (put.length) { await hxDraw(); hxList(); }
+    return true;
+  }
+  async function hxSermonAgain(file) {
+    if (!HX.doc) return;
+    await hxFlush(); closeHx(false);
+    try { if (await hxSermon(HX.seq, HX.date, true, file)) hxSave(); } catch (e) { $("hx-sermon").textContent = "설교 원고를 읽지 못했습니다: " + (e.message || e); }
   }
   /** 쪽 그림 다시 그리기 (only: 그 쪽만) */
   async function hxDraw(only) {
