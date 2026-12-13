@@ -13,6 +13,7 @@
 import { rtdb, ref, onValue, set, update } from "./firebase.js";
 import { parseYouTube, ytThumb } from "./deck.js";
 import { esc } from "./render.js";
+import { APP_VERSION } from "./version.js";
 
 export const MAX_LIST = 60;
 const MEDIA = "live/media", PROG = "live/mprog", PL = "playlists";
@@ -204,6 +205,9 @@ export function createEngine(audio, host) {
   let timer = 0, fadeT = 0, dogT = 0, stat = "none", err = "", code = 0, vol = savedVol(), was = false, slideKey = "", volSet = null;
   let iPaused = 0, resumeTry = 0, bufAt = 0, bufTold = false, errRun = 0, rebuilt = false, adTold = false;
   let pend = [];   // 재생기가 준비되기 전에 누른 명령
+  // [📺 송출] ↔ [🔈 소리만] 넘겨주기: 새 쪽이 영상을 불러 준비될 때까지 옛 쪽이 계속 소리를 내다가,
+  // 새 쪽이 "준비됨"을 알리면 그 순간의 시간을 넘겨주고 멈춤 → 새 쪽이 그 시간부터 바로 이어서 (소리 끊김 최소)
+  let handOld = null, other = null;   // other: 같은 PC의 다른 쪽(송출 창 ↔ 발표자 화면)이 지금 트는 상태
   let list = [];
   watchList((l) => list = l);
   const seen = new Set();
@@ -230,6 +234,7 @@ export function createEngine(audio, host) {
 
   /** 새 곡: 지금 소리가 나는 곡이 있으면 짧게 줄인 뒤 바꿈 (뚝 끊기지 않게) */
   function start(c, fadeMs = 0) {
+    if (handOld) { clearTimeout(handOld.t); handOld = null; }
     const p = player, playing = cur && p && ready && (stat === "playing" || stat === "muted");
     clearTimers(); pend = [];
     cur = c; stat = "loading"; err = ""; code = 0;
@@ -246,6 +251,7 @@ export function createEngine(audio, host) {
     load(c);
   }
   async function load(c) {
+    vol = savedVol();   // 다른 쪽에서 바꾼 음량을 늘 새로 읽음
     iPaused = 0; resumeTry = 0; bufAt = 0; bufTold = false; adTold = false;
     host.changed(); report();
     if (player && ready) {
@@ -295,9 +301,20 @@ export function createEngine(audio, host) {
         volSet = cur;
         try { player.setVolume(vol); if (vol > 0 && !player.isMuted()) player.unMute(); if (cur.s > 2 && player.getCurrentTime() < cur.s - 2) player.seekTo(cur.s, true); } catch (x) {}
       }
+      // 넘겨받는 중: 준비됐으니 잠깐 멈추고 옛 쪽에 "지금 몇 초야?"를 물음 (2.5초 안에 대답이 없으면 그냥 틂)
+      if (cur.hand && !cur.handDone) {
+        if (!cur.handAsked) {
+          cur.handAsked = true; try { player.pauseVideo(); } catch (x) {}
+          const c = cur; tell({ handReady: c.go });
+          clearTimeout(timer); timer = setTimeout(() => handGo(c, null), 2500);
+        }
+        return;
+      }
       // 불러오는 중에 [멈춤]을 눌렀으면 시작하자마자 다시 멈춤
       if (stat === "paused" && iPaused && Date.now() - iPaused < 15000) { try { player.pauseVideo(); } catch (x) {} show(true); report(); return; }
       if (stat !== "fading") { stat = player.isMuted() ? "muted" : "playing"; show(true); }
+    } else if (s === 2 && cur.hand && !cur.handDone) {
+      return;   // 넘겨받으려고 우리가 잠깐 멈춘 것
     } else if (s === 2 && stat !== "fading") {
       if (stat === "paused" || Date.now() - iPaused < 4000) stat = "paused";
       else if (resumeTry < 3) {
@@ -377,12 +394,39 @@ export function createEngine(audio, host) {
     } catch (e) {}
     report();
   }
+  function handGo(c, t) {
+    if (cur !== c || c.handDone) return;
+    c.handDone = true; clearTimeout(timer);
+    try { if (t != null) player.seekTo(t + 0.1, true); player.setVolume(vol); if (vol > 0) player.unMute(); player.playVideo(); } catch (x) {}
+    stat = "playing"; show(true); host.changed(); report();
+  }
+  /** 옛 쪽: 새 쪽이 준비되면 지금 시간을 알려 주고 멈춤 (6초 안에 소식이 없으면 그냥 멈춤) */
+  function finishHand(sendTo) {
+    if (!handOld) return;
+    const h = handOld; handOld = null; clearTimeout(h.t); was = false;   // 새 쪽이 곧 알리므로 '없음'을 알리지 않음 (발표자 화면 깜빡임 방지)
+    let t = null; try { t = player.getCurrentTime(); } catch (x) {}
+    stop(); slideKey = ""; host.changed(); report();
+    if (sendTo) tell({ handGo: sendTo, t });
+  }
+  const tell = (o) => { if (bc) bc.postMessage(o); local("wsl-media", o); };
   function onMedia(m) {
     if (m && m.__cmd) { if (cur && m.go === cur.go) runCmd(m.__cmd); return; }
     const mine = m && m.v && !!m.audio === audio;
     if (!mine) {
       first = false;
-      if (go) { go = ""; if (cur && !cur.slide) { stop(); slideKey = ""; host.changed(); report(); } }
+      if (handOld && (!m || m.go !== handOld.go)) finishHand(null);   // 넘겨주는 중에 다른 곡·끄기가 오면 바로 멈춤
+      if (go) {
+        go = "";
+        if (cur && !cur.slide) {
+          // 같은 곡을 다른 방식으로 바꿈 → 새 쪽이 준비될 때까지 소리는 계속 (송출 창 화면은 바로 슬라이드로)
+          if (m && m.v === cur.v && player && ready && (stat === "playing" || stat === "muted")) {
+            handOld = { go: m.go, t: setTimeout(() => finishHand(null), 6000) };
+            if (!audio) show(false);
+            host.changed(); return;
+          }
+          stop(); slideKey = ""; host.changed(); report();
+        }
+      }
       return;
     }
     if (m.cmd && (first || m.go !== go)) seen.add(m.cmd.n);   // 창을 새로 열기 전에 보낸 옛 명령은 무시
@@ -391,15 +435,28 @@ export function createEngine(audio, host) {
     if (m.go !== go) {
       if (m.go === dead) return;   // 이미 끝낸 것 (넘겨서 멈춘 영상 · 천천히 끈 곡)
       go = m.go; errRun = 0; rebuilt = false;
-      start({ v: m.v, t: m.t || "", s: m.s || 0, i: m.i ?? -1, audio, go: m.go }, 700);
+      // 같은 PC의 다른 쪽이 이 곡을 지금 틀고 있으면 넘겨받기
+      const hand = !!other && other.v === m.v && Date.now() - other.at < 3000 && (other.st === "playing" || other.st === "muted");
+      start({ v: m.v, t: m.t || "", s: m.s || 0, i: m.i ?? -1, audio, go: m.go, hand }, 700);
     }
     if (m.cmd && cur && cur.go === m.go) runCmd(m.cmd);
   }
   onValue(ref(rtdb, MEDIA), (snap) => onMedia(snap.val()), () => {});
-  const fromMsg = (d) => { if (d.ask) { if (cur) report(); return; } if ("media" in d) onMedia(d.media); else if (d.cmd) onMedia({ __cmd: d.cmd, go: d.go }); };
-  if (bc) bc.addEventListener("message", (e) => fromMsg(e.data || {}));
+  const fromMsg = (d) => {
+    if (d.ask) { if (cur) report(); return; }
+    if (d.verAsk) { if (!audio) tell({ dispVer: APP_VERSION }); return; }   // 송출 창: 내 판 번호 알려 주기
+    if (d.handReady) { if (handOld && handOld.go === d.handReady) finishHand(d.handReady); return; }
+    if (d.handGo) { if (cur && cur.go === d.handGo) handGo(cur, d.t); return; }
+    if ("media" in d) onMedia(d.media); else if (d.cmd) onMedia({ __cmd: d.cmd, go: d.go });
+  };
+  if (bc) bc.addEventListener("message", (e) => {
+    const d = e.data || {};
+    if ("prog" in d) { const p = d.prog; other = p && !!p.audio !== audio ? { v: p.v, st: p.st, at: Date.now() } : p ? other : null; return; }
+    fromMsg(d);
+  });
   window.addEventListener("wsl-media", (e) => fromMsg(e.detail || {}));
   function report() {
+    if (handOld) return;   // 넘겨주는 중에는 새 쪽이 알림
     if (!cur) { if (was) { was = false; reportProg(null); } return; }
     was = true;
     let c = 0, dur = 0, v = vol, muted = false, ad = false;
@@ -420,7 +477,7 @@ export function createEngine(audio, host) {
   document.addEventListener("click", () => { try { if (player && player.isMuted() && stat === "muted") { player.unMute(); player.setVolume(vol || 100); stat = "playing"; } } catch (e) {} }, true);
   const api = {
     /** 지금 큰 화면을 차지하고 있나 (소리를 줄이는 중이거나 오류면 이미 슬라이드로 돌아간 것) */
-    get active() { return !!cur && stat !== "fading" && stat !== "error"; },
+    get active() { return !!cur && !handOld && stat !== "fading" && stat !== "error"; },
     /** 송출 창: 슬라이드가 바뀌면 영상은 바로 내리고 소리는 줄이며 멈춤 */
     slideMoved(ms = 1500) {
       if (!cur || stat === "fading") return;
@@ -497,6 +554,7 @@ export function mountMediaUI(root, ctl, { full = true } = {}) {
         <button class="btn sm" data-c="stop" title="바로 끝냄">■ 끄기</button>
       </div>
     </div>
+    <p class="md-old" data-k="old" hidden>⚠ 송출 창이 옛 판입니다. 이대로 두면 유튜브가 이상하게 나올 수 있습니다. <button class="btn sm" data-k="reopen">↻ 송출 창 새로 고침</button><span class="cap">(새로 고친 뒤 송출 창을 한 번 클릭하면 다시 전체 화면이 됩니다)</span></p>
     <p class="cap md-why" data-k="why" hidden></p>
     <button class="btn md-open" data-k="open">▶ 유튜브 <span class="muted" data-k="openTxt">목록 펼치기 ▾</span></button>
     <div class="md-pop" data-k="pop" hidden>
@@ -582,6 +640,13 @@ export function mountMediaUI(root, ctl, { full = true } = {}) {
       try { await saveList([...list, { v: pick.v, s: pick.s, t: pick.t || "영상" }]); urlIn.value = ""; pick = null; k("prev").innerHTML = ""; k("add").disabled = true; msg("목록에 넣었습니다. [📺 송출] 또는 [🔈 소리만]을 누르면 바로 나갑니다."); }
       catch (err) { msg("⚠ " + err.message); }
     };
+  }
+  // 같은 PC의 송출 창이 옛 판이면(새 판을 받은 뒤 송출 창만 새로 고치지 않은 경우) 알려 주고 한 번에 새로 고침
+  if (full && bc) {
+    bc.addEventListener("message", (e) => { const d = e.data || {}; if (d.dispVer) k("old").hidden = d.dispVer === APP_VERSION; });
+    const askVer = () => bc.postMessage({ verAsk: 1 });
+    askVer(); setInterval(askVer, 15000);
+    k("reopen").onclick = () => { k("old").hidden = true; window.open("display.html", "wsl-display", "popup,width=1280,height=720"); };
   }
   const reBad = () => { bad = blockedSet(); paintList(); };
   window.addEventListener("wsl-blocked", reBad);
