@@ -26,9 +26,15 @@ html.setup .wk-only, html:not(.setup) .su-only { display: none !important; }
 .wkf.hl { background: #fff8e1; }
 .pick-pages label { display: inline-flex; gap: 4px; align-items: center; margin-right: 12px; }
 .how { display: grid; gap: 8px; }
-.how a, .how button { text-align: left; }
-.how .btn { display: block; padding: 10px 12px; line-height: 1.5; white-space: normal; }
-.how .btn small { display: block; color: var(--muted, #666); font-weight: 400; }
+.how-card { display: grid; gap: 4px; text-align: left; width: 100%; padding: 12px 14px; border: 1px solid #d0d5dd; border-radius: 14px; background: #fff; color: #1c1c1e; font: inherit; line-height: 1.55; text-decoration: none; cursor: pointer; }
+.how-card:hover, .how-card:focus-visible { border-color: #0a84ff; outline: none; box-shadow: 0 0 0 3px rgba(10,132,255,.18); }
+.how-card.rec { border: 2px solid #0a84ff; }
+.how-t { font-weight: 700; font-size: 17px; color: #1c1c1e; }
+.how-t em { font-style: normal; font-size: 12px; background: #0a84ff; color: #fff; border-radius: 9px; padding: 1px 8px; margin-left: 6px; vertical-align: 2px; }
+.how-d, .how-p, .how-m { font-size: 14px; color: #3a3a3c; }
+.how-p b { color: #1b7f3b; } .how-m b { color: #b54708; }
+.how .btn { display: block; text-align: left; white-space: normal; padding: 10px 12px; line-height: 1.5; background: #fff; color: #1c1c1e; border: 1px solid #d0d5dd; }
+.how .btn small { display: block; color: #3a3a3c; font-weight: 400; }
 </style>
 </head>
 <body>
@@ -43,12 +49,32 @@ html.setup .wk-only, html:not(.setup) .su-only { display: none !important; }
   <!-- ===== 처음 한 번: 주보 등록 ===== -->
   <section class="card su-only" id="su-how">
     <h2>주보 방법 고르기</h2>
-    <p class="muted">교회에 맞는 방법 하나를 고르세요. 나중에 언제든 바꿀 수 있고, 예전 방법도 그대로 남아 있습니다.</p>
+    <p class="muted">교회에 맞는 방법 하나를 고르세요. 나중에 언제든 다른 방법으로 바꿀 수 있습니다.</p>
     <div class="how">
-      <button class="btn primary" type="button" data-how="bg"><b>📄 PDF 배경 방식 (추천)</b><small>평소 주보 PDF와, 매주 바뀌는 곳만 비운 공란 주보 PDF를 올립니다. 주보 모양은 원본 그대로이고 바뀌는 글만 얹습니다. 핸드폰만으로 됩니다.</small></button>
-      <button class="btn" type="button" data-how="sample"><b>✨ 추천 양식으로 시작</b><small>교회 주보 파일이 없거나 새로 만들고 싶을 때. 1면·2면·4면(반 접이)·6면(3단 접이) 견본 중 하나를 골라 바로 씁니다.</small></button>
-      <a class="btn" href="bulletin.html?setup=1&amp;how=file"><b>📝 원래 주보 파일 그대로 고치기</b><small>한글(.hwp·.hwpx)·파워포인트(.pptx)·워드 주보 파일을 그대로 열어, 주보 그림의 글을 눌러 고칩니다. (지금까지 쓰던 방법)</small></a>
-      <a class="btn" href="bulletin.html?setup=1&amp;how=file"><b>🟦 구글 슬라이드·문서로 바꿔 그리기</b><small>파워포인트·워드 주보를 구글로 바꿔 그립니다. 위 방법에서 [🔍 원본과 같은지 점검]이 더 같은 쪽을 저절로 고릅니다.</small></a>
+      <button class="how-card rec" type="button" data-how="bg">
+        <span class="how-t">📄 PDF 배경 방식 <em>추천</em></span>
+        <span class="how-d">교회 주보를 PDF로 바탕에 그대로 깔고, 매주 바뀌는 글(날짜·찬송·기도자·설교 제목·소식…)만 그 위에 얹습니다. 처음에 평소 주보 PDF와, 바뀌는 글만 지운 공란 주보 PDF를 올리면 바뀌는 자리를 앱이 찾아 줍니다.</span>
+        <span class="how-p"><b>좋은 점</b> 주보 모양이 원본과 똑같습니다. 한글·파워포인트 등 어떤 프로그램으로 만든 주보든 PDF만 있으면 되고, 핸드폰만으로 빠르게 만듭니다.</span>
+        <span class="how-m"><b>아쉬운 점</b> 처음에 공란 주보 PDF를 한 번 만들어야 합니다. 표어·교회 정보처럼 바탕에 있는 글을 바꾸려면 PDF를 다시 올려야 합니다. 글이 칸보다 길면 글자가 조금 작아집니다.</span>
+      </button>
+      <button class="how-card" type="button" data-how="sample">
+        <span class="how-t">✨ 추천 양식으로 시작</span>
+        <span class="how-d">예배 스튜디오가 준비한 주보 양식(1면·앞뒤 2면·반 접기 4면·3단 접기 6면) 중 하나를 골라, 칸에 내용만 채웁니다.</span>
+        <span class="how-p"><b>좋은 점</b> 주보 파일이 없어도 바로 시작합니다. 칸이 가지런히 정리되어 있고, 어느 기기에서나 같은 모양으로 나옵니다.</span>
+        <span class="how-m"><b>아쉬운 점</b> 우리 교회만의 디자인이 아닙니다. 배치·색 같은 양식 모양은 바꿀 수 없습니다.</span>
+      </button>
+      <a class="how-card" href="bulletin.html?setup=1&amp;how=file">
+        <span class="how-t">📝 원래 주보 파일 그대로 고치기</span>
+        <span class="how-d">한글(.hwp·.hwpx)·파워포인트(.pptx) 주보 파일을 앱이 직접 열어 주보 그림으로 보여 줍니다. 고칠 글을 누르면 그 자리에서 고치고, PDF와 고친 원래 파일을 함께 저장합니다.</span>
+        <span class="how-p"><b>좋은 점</b> 주보에 있는 글은 무엇이든(고정된 글까지) 고칠 수 있습니다. 고친 한글·파워포인트 파일도 함께 남습니다.</span>
+        <span class="how-m"><b>아쉬운 점</b> 핸드폰에 주보에 쓴 글꼴이 없으면 비슷한 글꼴로 그려서 글자 모양이나 줄 바뀌는 자리가 조금 다를 수 있습니다. 한글 파일은 처음 열 때 30초~1분쯤 걸립니다.</span>
+      </a>
+      <a class="how-card" href="bulletin.html?setup=1&amp;how=file">
+        <span class="how-t">🟦 구글 슬라이드·문서로 바꿔 그리기</span>
+        <span class="how-d">파워포인트·워드 주보를 교회 구글 드라이브에서 구글 슬라이드·문서로 바꿔 그립니다. 바뀐 구글 파일은 핸드폰 구글 앱에서도 직접 고칠 수 있습니다.</span>
+        <span class="how-p"><b>좋은 점</b> 워드 주보에 잘 맞습니다. 구글 앱에서 고친 모양이 매주 그대로 이어집니다.</span>
+        <span class="how-m"><b>아쉬운 점</b> 구글에 없는 글꼴은 비슷한 구글 글꼴로 바뀌고, 글상자·표가 조금 어긋날 수 있습니다. 한글 파일은 쓸 수 없습니다.</span>
+      </a>
     </div>
     <p id="su-cur" class="muted" style="margin:8px 0 0"></p>
   </section>
