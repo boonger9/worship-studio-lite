@@ -41,20 +41,6 @@ addEventListener("error", function (e) {
       <div class="pr-list" id="list"></div>
     </aside>
     <div class="pr-center"><div class="cap">지금 (예배당 화면)</div><div class="pr-cur" id="cur"></div><div class="pr-now" id="now"></div>
-      <div class="pr-video" id="vbar" hidden>
-        <span id="vstat">영상 준비 중…</span>
-        <button class="btn" id="v-toggle">⏯ 멈춤 / 재생</button>
-        <button class="btn" id="v-restart">⏮ 처음부터</button>
-        <button class="btn" id="v-unmute" hidden>🔊 소리 켜기</button>
-        <div class="ybar" id="ybar-slide">
-          <button class="btn sm" data-yb="back" title="10초 뒤로">⏪ 10초</button>
-          <input type="range" class="yb-seek" data-yb="seek" min="0" max="1000" value="0" step="1" title="끌어서 원하는 곳으로">
-          <button class="btn sm" data-yb="fwd" title="10초 앞으로">10초 ⏩</button>
-          <span class="yb-time" data-yb="time">0:00 / 0:00</span>
-          <button class="btn sm" data-yb="mute" title="소리 끄기/켜기">🔊</button>
-          <input type="range" class="yb-vol" data-yb="vol" min="0" max="100" value="100" title="소리 크기">
-        </div>
-      </div>
       <section class="pr-colors">
         <button class="btn" id="bg-btn"><span class="bg-dot" id="bg-dot"></span>🎨 바탕 바꾸기 · <b id="bg-name"></b></button> <span class="cap" id="col-msg"></span>
         <div class="pr-bgpop" id="bg-pop" hidden>
@@ -65,7 +51,7 @@ addEventListener("error", function (e) {
     </div>
     <div class="pr-right"><div class="cap">다음</div><div class="pr-next" id="next"></div>
       <section id="md-root"></section>
-      <p class="cap" style="margin-top:10px;line-height:1.7">→ · 스페이스 · PageDown: 다음 · ← · PageUp: 이전<br>B: 검은 화면 · L: 로고 · 무선 클리커도 그대로 됩니다.</p></div>
+      <p class="cap" style="margin-top:10px;line-height:1.7">→ · 스페이스 · PageDown: 다음 · ← · PageUp: 이전<br>유튜브가 나오는 동안 스페이스 = 멈춤/재생 · B: 검은 화면 · L: 로고 · 무선 클리커도 그대로 됩니다.</p></div>
   </div>
   <div class="pr-pad">
     <button class="btn" id="m-black">검은 화면 (B)</button>
@@ -95,7 +81,7 @@ import { watchChurch, SLIDE_THEMES, slideLayers, saveSlideColor, getChurch } fro
 import { watchDeck, expandItems, upcomingSunday, validDeckId, cleanDeck, uiType, seqOf, itemsFromSeq, restoreBase } from "./js/deck.js";
 import { createLive, clamp, keepAwake, watchDisplayPresence } from "./js/live.js";
 import { mountViewerButton } from "./js/viewers.js";
-import { createMediaCtl, mountMediaUI, createEngine } from "./js/player.js";
+import { createMediaCtl, mountMediaUI, createEngine, testEmbed } from "./js/player.js";   // testEmbed: 새 부품인지 확인용
 import { localFileToImages } from "./js/drive.js";
 import { uploadMedia, pptKey } from "./js/media.js";
 
@@ -135,18 +121,15 @@ requireAdmin($("gate"), () => {
     ytLive = mctl.screenNow();
     drawCur(ytLive ? { type: "video", vid: ytLive.vid, title: ytLive.title || "유튜브" } : s.mode === "black" ? { type: "black" } : s.mode === "logo" ? { type: "logo" } : slides[i]);
     drawNext(slides[i + 1] || { type: "black" });
-    $("now").textContent = ytLive ? "📺 유튜브를 큰 화면에 송출 중 · [■ 끄기] 또는 [다음 ▶]을 누르면 슬라이드로 돌아갑니다"
+    $("now").textContent = ytLive ? "📺 유튜브를 큰 화면에 송출 중 · 스페이스 = 멈춤/재생 · [■ 끄기] 또는 [다음 ▶]을 누르면 슬라이드로 돌아갑니다"
       : !slides.length ? "이 날짜에 준비된 예배가 없습니다. [📝 고치기]에서 만들거나 왼쪽 [＋ PPT]로 시작하세요."
-      : s.mode === "black" ? "검은 화면 송출 중" : s.mode === "logo" ? "교회 로고 송출 중" : `${i + 1} / ${slides.length} · ${slideLabel(slides[i])}`;
+      : s.mode === "black" ? "검은 화면 송출 중" : s.mode === "logo" ? "교회 로고 송출 중" : `${i + 1} / ${slides.length} · ${slideLabel(slides[i])}${slides[i] && slides[i].type === "video" ? " · 큰 화면에서 저절로 재생 · 조절은 오른쪽 유튜브 칸 (스페이스 = 멈춤/재생)" : ""}`;
     $("m-black").classList.toggle("on", s.mode === "black");
     $("m-logo").classList.toggle("on", s.mode === "logo");
     document.querySelectorAll("#list .th").forEach((b) => b.classList.toggle("cur", +b.dataset.i === i));
     const curItem = slides[i] ? slides[i].itemIndex : -1;
     document.querySelectorAll("#list .tg").forEach((g) => g.classList.toggle("cur", +g.dataset.item === curItem));
     const c = document.querySelector("#list .th.cur"); if (c && !drag) scrollInside($("list"), c);
-    const isVideo = !ytLive && s.mode === "slide" && slides[i] && slides[i].type === "video";
-    $("vbar").hidden = !isVideo;
-    if (isVideo) askVideo();
     preloadSlides(slides.slice(i, i + 4));
   }
 
@@ -401,54 +384,11 @@ requireAdmin($("gate"), () => {
     $("ins").close();
   };
 
-  /* ---------- 유튜브 (같은 PC의 송출 창과 직접 주고받음) ---------- */
-  const vbc = "BroadcastChannel" in window ? new BroadcastChannel("wsl-video") : null;
-  let vHeard = 0;
-  const VSTAT = { loading: "⏳ 영상 불러오는 중…", playing: "▶ 큰 화면에서 재생 중", paused: "⏸ 멈춤", ended: "■ 영상이 끝났습니다 (큰 화면은 검게)",
-    muted: "🔇 소리 없이 재생 중: 송출 창(프로젝터 화면)을 마우스로 한 번 클릭하면 소리가 납니다", none: "" };
-  // 유튜브: 목록 하나. [📺 송출]은 송출 창에서, [🔈 소리만]은 이 화면(이 PC)에서 영상·소리가 남
+  /* ---------- 유튜브: 목록 하나. [📺 송출]은 송출 창에서, [🔈 소리만]은 이 화면(이 PC)에서 영상·소리가 남 ----------
+     예배 순서에 넣은 '유튜브 장'도 송출 창이 같은 재생기로 틀고, 오른쪽 같은 칸에서 조절 */
   const mui = mountMediaUI($("md-root"), mctl, { full: true });
-  createEngine(true, { box: () => mui.ownBox(), drop: () => mui.clearOwn(), changed: () => {} });
+  createEngine(true, { box: () => mui.ownBox(), show: (on) => mui.showOwn(on), changed: () => {} });
   mctl.on(() => render());
-
-  function askVideo() {
-    if (!vbc) { $("vstat").textContent = "이 브라우저에서는 영상 조절을 할 수 없습니다."; return; }
-    const t = Date.now(); vbc.postMessage({ ask: true });
-    setTimeout(() => { if (vHeard < t && !$("vbar").hidden) $("vstat").textContent = "영상은 송출 창에서 저절로 재생됩니다. (조절 단추는 송출 창을 연 이 PC에서만 됩니다)"; }, 1500);
-  }
-  /* 재생 막대 (진짜 유튜브처럼): 끌어서 원하는 곳으로 · 앞뒤 10초 · 소리 크기. 송출 창이 0.5초마다 시간을 알려 줌 */
-  const fmt = (t) => { t = Math.max(0, Math.floor(t || 0)); const h = Math.floor(t / 3600), m = Math.floor(t / 60) % 60, s2 = String(t % 60).padStart(2, "0"); return h ? `${h}:${String(m).padStart(2, "0")}:${s2}` : `${m}:${s2}`; };
-  let prog = { cur: 0, dur: 0, vol: 100, muted: false };
-  const bars = ["ybar-slide"].map((id) => $(id)).filter(Boolean).map((root) => {
-    const el = (k) => root.querySelector(`[data-yb="${k}"]`);
-    const b = { root, seeking: false, voling: false };
-    el("back").onclick = () => vbc && vbc.postMessage({ cmd: "skip", d: -10 });
-    el("fwd").onclick = () => vbc && vbc.postMessage({ cmd: "skip", d: 10 });
-    el("mute").onclick = () => vbc && vbc.postMessage({ cmd: "mute" });
-    const seek = el("seek");
-    seek.addEventListener("pointerdown", () => b.seeking = true);
-    seek.addEventListener("input", () => { b.seeking = true; el("time").textContent = `${fmt(seek.value / 1000 * prog.dur)} / ${fmt(prog.dur)}`; });
-    seek.addEventListener("change", () => { if (vbc && prog.dur) vbc.postMessage({ cmd: "seek", t: seek.value / 1000 * prog.dur }); setTimeout(() => b.seeking = false, 700); });
-    const vol = el("vol");
-    vol.addEventListener("input", () => { b.voling = true; vbc && vbc.postMessage({ cmd: "vol", v: +vol.value }); });
-    vol.addEventListener("change", () => setTimeout(() => b.voling = false, 700));
-    b.paint = () => {
-      if (!b.seeking) { seek.value = prog.dur ? Math.round(prog.cur / prog.dur * 1000) : 0; el("time").textContent = `${fmt(prog.cur)} / ${fmt(prog.dur)}`; }
-      if (!b.voling) vol.value = prog.muted ? 0 : prog.vol;
-      el("mute").textContent = prog.muted || !prog.vol ? "🔇" : "🔊";
-    };
-    return b;
-  });
-  if (vbc) vbc.onmessage = (e) => {
-    const d = e.data || {}; if (d.from !== "display") return;
-    vHeard = Date.now();
-    if (d.prog) { prog = d.prog; bars.forEach((b) => b.paint()); return; }
-    const txt = d.status === "error" ? "⚠ " + d.msg : (VSTAT[d.status] ?? "");
-    $("vstat").textContent = txt; $("v-unmute").hidden = d.status !== "muted";
-  };
-  $("v-toggle").onclick = () => vbc && vbc.postMessage({ cmd: "toggle" });
-  $("v-restart").onclick = () => vbc && vbc.postMessage({ cmd: "restart" });
-  $("v-unmute").onclick = () => vbc && vbc.postMessage({ cmd: "unmute" });
 
   async function go(patch) {
     mctl.slideMoved();   // 슬라이드를 움직이면 송출 중인 유튜브는 소리를 줄이며 멈춤 ('소리만'은 계속)
@@ -477,10 +417,12 @@ requireAdmin($("gate"), () => {
   };
 
   // 키보드 · 무선 클리커 (이 창 또는 같은 PC의 송출 창에서 누른 키)
-  const KEYMAP = { ArrowRight: "next", PageDown: "next", " ": "next", Enter: "next", ArrowDown: "next",
+  const KEYMAP = { ArrowRight: "next", PageDown: "next", " ": "space", Enter: "next", ArrowDown: "next",
     ArrowLeft: "prev", PageUp: "prev", Backspace: "prev", ArrowUp: "prev" };
   const CODEMAP = { KeyB: "black", Period: "black", KeyL: "logo" };   // 한글 입력 상태에서도 동작
-  const run = (c) => ({ next: () => step(1), prev: () => step(-1), black: () => toggle("black"), logo: () => toggle("logo") }[c] || (() => {}))();
+  // 스페이스: 유튜브가 큰 화면에 나오는 동안에는 멈춤/재생 (유튜브에서 하던 그대로), 아니면 다음 장
+  const space = () => (mctl.busy() ? mctl.toggle() : step(1));
+  const run = (c) => ({ next: () => step(1), prev: () => step(-1), space, black: () => toggle("black"), logo: () => toggle("logo") }[c] || (() => {}))();
   document.addEventListener("keydown", (e) => {
     if (e.target.closest("input, textarea, select, dialog")) return;
     const c = KEYMAP[e.key] || CODEMAP[e.code];
