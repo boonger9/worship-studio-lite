@@ -71,7 +71,7 @@ function fitAll(stage) {
 /**
  * container 안에 슬라이드를 그림. 반환값: draw(slide) 함수
  */
-export function mountStage(container) {
+export function mountStage(container, opts = {}) {
   container.classList.add("stage-wrap");
   const stage = document.createElement("div");
   stage.className = "stage";
@@ -80,8 +80,17 @@ export function mountStage(container) {
   container.innerHTML = "";
   container.appendChild(stage);
 
+  // opts.fill (성도 폰): 무대를 칸 모양 그대로 꽉 채움(좌우·위아래 검은 띠 없음). opts.width() = 무대 가로 폭(작을수록 글자가 큼)
+  let lastWH = "";
   const scale = () => {
     const r = container.getBoundingClientRect();
+    if (opts.fill && r.width > 0 && r.height > 0) {
+      const w = Math.max(600, Math.round((opts.width && opts.width()) || W)), h = Math.round(w * r.height / r.width);
+      stage.style.width = w + "px"; stage.style.height = h + "px";
+      stage.style.transform = `translate(-50%, -50%) scale(${r.width / w})`;
+      if (lastWH !== w + "x" + h) { lastWH = w + "x" + h; fitAll(stage); }
+      return;
+    }
     const k = Math.min(r.width / W, r.height / H) || 0.1;
     stage.style.transform = `translate(-50%, -50%) scale(${k})`;
   };
@@ -98,6 +107,7 @@ export function mountStage(container) {
     if (document.fonts && document.fonts.status !== "loaded") document.fonts.ready.then(() => fitAll(stage));
   };
   draw.redraw = () => draw(last);   // 교회 이름·로고가 바뀌었을 때
+  draw.rescale = () => { lastWH = ""; scale(); };   // 성도 폰: 글자 크기를 바꿨을 때
   return draw;
 }
 
