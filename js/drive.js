@@ -139,13 +139,30 @@ export function buildIndex(files) {
   };
 }
 
-/** 곡 목록에서 제목이 가장 잘 맞는 곡 (완전 일치 > 앞부분 일치) */
-function findTitle(list, title) {
-  const k = titleKey(title); if (!k || !list) return null;
-  return list.find((g) => g.key === k)
-    || list.find((g) => g.key.length >= 3 && (g.key.startsWith(k) || k.startsWith(g.key))) || null;
+/** 제목의 뼈대: 앞 번호("023.", "1-"), 괄호 속(조성·부른 이·영어 제목), 끝의 조성 표시(" E", "-D키")를 뺌
+   예) "원하고 바라고 기도합니다 (E)" · "023 원하고바라고기도합니다" · "[찬양] 원하고 바라고 기도합니다-E" → 같은 뼈대 */
+export const titleCore = (s) => titleKey(bare(s).replace(PAGE_END, "")
+  .replace(/[(（\[【{<「][^)）\]】}>」]*[)）\]】}>」]/g, " ")
+  .replace(/^[\s\d.,_\-]+(?=[가-힣a-zA-Z])/, "")
+  .replace(/[\s_\-]+[A-G](?:#|b|♭|♯)?m?(?:\s*(?:키|key))?\s*$/i, "")
+  .replace(/\s*(?:ppt|pptx|악보|가사)\s*$/i, ""));
+/** 곡 목록에서 제목이 가장 잘 맞는 곡. 단계: 0 완전 일치, 1 뼈대 일치, 2 앞부분 일치, 3 한쪽이 다른 쪽을 품음 (짧은 쪽 4자 이상) */
+function findTitle(list, title, upto = 3) {
+  const k = titleKey(title), c = titleCore(title) || k; if (!k || !list) return null;
+  const tiers = [
+    (g) => g.key === k,
+    (g) => { const gc = titleCore(g.title) || g.key; return gc === c; },
+    (g) => { const gc = titleCore(g.title) || g.key; return Math.min(gc.length, c.length) >= 3 && (gc.startsWith(c) || c.startsWith(gc)); },
+    (g) => { const gc = titleCore(g.title) || g.key; return Math.min(gc.length, c.length) >= 4 && (gc.includes(c) || c.includes(gc)); },
+  ];
+  for (let t = 0; t <= upto; t++) {
+    const hit = list.filter(tiers[t]);
+    if (hit.length) return hit.sort((a, b) => Math.abs(a.key.length - k.length) - Math.abs(b.key.length - k.length))[0];
+  }
+  return null;
 }
-/** 복음송가 제목 → 곡. prefer "ppt"(예배 화면: PPT 먼저) | "score"(콘티: 악보 먼저) */
+/** 복음송가 제목 → 곡. prefer "ppt"(예배 화면: PPT 먼저) | "score"(콘티: 악보 먼저)
+   먼저 고르는 쪽에 비슷한 이름이라도 있으면 그것을 씀 (악보 이름과 PPT 이름이 조금 달라도 PPT가 잡히게) */
 export function findGospel(index, title, prefer = "ppt") {
   const [a, b] = prefer === "score" ? [index.gospel, index.gospelPpt] : [index.gospelPpt, index.gospel];
   return findTitle(a, title) || findTitle(b, title);
