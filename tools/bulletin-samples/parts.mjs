@@ -7,6 +7,7 @@ export const FONTS = {
   "고딕-700": "GothicA1-Bold", "고딕-800": "GothicA1-ExtraBold",
   "명조-400": "NanumMyeongjo-Regular", "명조-700": "NanumMyeongjo-Bold", "명조-800": "NanumMyeongjo-ExtraBold",
   "고운바탕-400": "GowunBatang-Regular", "고운바탕-700": "GowunBatang-Bold",
+  "고운돋움": "GowunDodum-Regular", "도현": "DoHyeon-Regular", "주아": "Jua-Regular", "펜": "NanumPenScript-Regular", "검은고딕": "BlackHanSans-Regular",
 };
 const esc = (s) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 
@@ -24,7 +25,7 @@ export function f(key, label, sample, o = {}) {
     lines > 1 ? "white-space:pre-wrap" : "white-space:nowrap",
     o.w ? `width:${o.w}` : "flex:1 1 0", "min-width:0", o.style || "",
   ].join(";");
-  return `<div class="f" data-key="${key}" data-label="${esc(label)}" data-group="${esc(o.group || GROUP)}" data-font="${font}" data-size="${size}" data-lines="${lines}" data-lh="${lh}" data-align="${align}" data-ls="${ls}" data-color="${color}" data-often="${o.often || "weekly"}" data-min="${o.min || Math.max(6.5, +(size * 0.75).toFixed(1))}" data-sample="${esc(sample)}" style="${st}${align === "distribute" ? ";display:flex;justify-content:space-between" : ""}">${align === "distribute" ? [...sample.replace(/\s+/g, "")].map((c) => `<span>${esc(c)}</span>`).join("") : esc(sample)}</div>`;
+  return `<div class="f" data-key="${key}" data-label="${esc(label)}" data-group="${esc(o.group || GROUP)}" data-font="${font}" data-size="${size}" data-lines="${lines}" data-lh="${lh}" data-align="${align}" data-ls="${ls}" data-color="${color}" data-often="${o.often || "weekly"}" data-min="${o.min || Math.max(6.5, +(size * 0.75).toFixed(1))}" data-sample="${esc(sample)}"${o.knock ? ` data-knock="${o.knock}"` : ""}${o.fill ? ` data-fill="1"` : ""}${o.same ? ` data-same="${o.same}"` : ""} style="${st}${align === "distribute" ? ";display:flex;justify-content:space-between" : ""}">${align === "distribute" ? [...sample.replace(/\s+/g, "")].map((c) => `<span>${esc(c)}</span>`).join("") : esc(sample)}</div>`;
 }
 
 /** 예배 순서 줄들: rows = [[순서, 내용, 담당], ...] */
@@ -70,6 +71,18 @@ body.blank .f{visibility:hidden}
 .lab{font-family:'고딕-500';color:#555}
 .box{border:0.6pt solid #c8ccd2;border-radius:2mm;padding:3mm}
 .nl{border-bottom:0.5pt solid #cfd4da}
+.panel{display:flex;flex-direction:column;overflow:hidden;position:relative}
+.col{display:flex;flex-direction:column;min-height:0}
+.fillbox{flex:1 1 0;min-height:0;overflow:hidden}
+.notes{flex:1 1 0;min-height:0;overflow:hidden}
+.notes>div{border-bottom:0.6pt dotted var(--nl)}
+.lrow{display:flex;align-items:center;position:relative}
+.lrow::before{content:"";position:absolute;left:var(--lead);right:0;top:50%;border-top:1.1pt dotted var(--ldot)}
+.lrow .f{position:relative;z-index:1}
+.t2{width:100%;border-collapse:collapse;table-layout:fixed;flex:none}
+.t2 td{padding:1.05mm 1mm;border-bottom:0.5pt solid var(--line);vertical-align:middle}
+.t2 tr.th td{font-family:'고딕-700';font-size:0.92em;border-bottom:1pt solid currentColor}
+img{display:block}
 `;
 }
 

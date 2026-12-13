@@ -320,7 +320,8 @@ export function drawPage(ctx, fields, values, k, opt = {}) {
   const st = {};
   ctx.save(); ctx.scale(k, k); ctx.textBaseline = "alphabetic";
   for (const f of fields) {
-    const v = values[f.id] != null ? values[f.id] : opt.sample ? f.sample : "";
+    // same: 다른 칸과 늘 같은 값 (예: 추천 양식의 '말씀 칸 제목' = 설교제목)
+    const v = f.same && values[f.same] != null ? values[f.same] : values[f.id] != null ? values[f.id] : opt.sample ? f.sample : "";
     if (f.cover) { ctx.fillStyle = f.cover.c || "#fff"; ctx.fillRect(f.cover.x, f.cover.y, f.cover.w, f.cover.h); }
     const L = layout(ctx, f, v); st[f.id] = { over: L.over, shrunk: L.shrunk };
     ctx.fillStyle = f.color || "#000"; ctx.font = `${boldOf(f)} ${L.fs}px ${famOf(f)}`;
@@ -335,6 +336,10 @@ export function drawPage(ctx, fields, values, k, opt = {}) {
     } else L.rows.forEach((r, i) => {
       const w = r.w * L.sx, x = f.align === "center" ? f.x + (f.w - w) / 2 : f.align === "right" ? f.x + f.w - w : f.x;
       const y = base0 + i * (L.lh || f.lh);
+      if (f.knock && r.t) {   // 글 뒤 바탕(배경의 점선 가리기): 글 폭 + 좌우 1.5pt, 칸 밖으로는 안 나감
+        const fc = ctx.fillStyle; ctx.save(); ctx.beginPath(); ctx.rect(f.x, f.y, f.w, f.h); ctx.clip(); ctx.fillStyle = f.knock;
+        ctx.fillRect(x - 1.5, y - L.fs * 0.86, w + 3, L.fs * 1.12); ctx.restore(); ctx.fillStyle = fc;
+      }
       if (L.sx !== 1) { ctx.save(); ctx.translate(x, y); ctx.scale(L.sx, 1); ctx.fillText(r.t, 0, 0); ctx.restore(); } else ctx.fillText(r.t, x, y);
     });
     ctx.globalAlpha = 1; if ("letterSpacing" in ctx) ctx.letterSpacing = "0px";
@@ -425,7 +430,8 @@ export function fromSample(t) {
     const base = top + (lh - (m.asc + m.desc) * fs) / 2 + m.asc * fs;
     return { id: "s_" + String(s.key || Math.random().toString(36).slice(2)).replace(/[^a-zA-Z0-9_]/g, "_"), name: String(s.label || s.key || "칸").slice(0, 30), page: +s.page || 0,
       x: +s.x, y: +s.y, w: +s.w, h, base, fs, lh, lines, align: s.align || "left", src: "", font: s.font || "", color: s.color || "#222222",
-      sample: String(s.sample || ""), min: s.minSize ? +s.minSize / fs : 0.7, ls: +s.ls || 0, rare: s.often && s.often !== "weekly" ? s.often : "", orig: null };
+      sample: String(s.sample || ""), min: s.minSize ? +s.minSize / fs : 0.7, ls: +s.ls || 0, rare: s.often && s.often !== "weekly" ? s.often : "", orig: null,
+      ...(s.knock ? { knock: s.knock } : {}), ...(s.same ? { same: "s_" + String(s.same).replace(/[^a-zA-Z0-9_]/g, "_") } : {}) };
   });
   return { name: t.name || "추천 양식", pages: t.pages || [], fields };
 }
