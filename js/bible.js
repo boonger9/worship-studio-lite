@@ -33,8 +33,9 @@ const bookNo = (s) => NAME.get(String(s || "").replace(/\s+/g, "").toLowerCase()
 
 /** "고린도후서 4:7-10", "고후 4:7~10", "요 3장 16절", "시편 23편", "롬 8:28-9:2", "요한복음 3:16, 18" → {book, ch, v, ch2, v2, more:[[ch,v,v2]…]} 또는 null */
 export function parseRef(text) {
-  let t = String(text || "").replace(/[()（）\[\]]/g, " ").replace(/[～〜~–—]/g, "-").replace(/\s+/g, " ").trim();
-  t = t.replace(/(\d+)\s*(?:장|편)\s*(\d+)\s*절/g, "$1:$2").replace(/(\d+)\s*절/g, "$1").replace(/(\d+)\s*(?:장|편)/g, "$1");
+  let t = String(text || "").replace(/[()（）\[\]]/g, " ").replace(/[～〜~∼‐‑‒–—―－]/g, "-").replace(/[：∶︰꞉;]/g, ":").replace(/\s+/g, " ").trim();
+  t = t.replace(/(\d+)\s*(?:장|편)\s*(\d+)\s*(?:절)?\s*-\s*(\d+)\s*절/g, "$1:$2-$3")   // "7장 1-12절", "7장 1절-12절"
+    .replace(/(\d+)\s*(?:장|편)\s*(\d+)\s*절/g, "$1:$2").replace(/(\d+)\s*절/g, "$1").replace(/(\d+)\s*(?:장|편)/g, "$1");
   // 앞에서부터 '책 이름 + 숫자'를 찾되, 책 이름이 아닌 것("성경봉독", 괄호 속 "신290p"의 '신' 앞에 진짜 장절이 있으면 그것)은 건너뜀
   const RE = /([1-3]?\s?[가-힣A-Za-z]+)\s*\.?\s*(\d{1,3})(?:\s*:\s*(\d{1,3}))?(?:\s*-\s*(\d{1,3})(?:\s*:\s*(\d{1,3}))?)?((?:\s*,\s*\d{1,3}(?:\s*-\s*\d{1,3})?)*)/g;
   let m = null, book = 0;
