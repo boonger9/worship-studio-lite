@@ -32,6 +32,8 @@ addEventListener("error", function (e) {
     <button class="btn" id="keep" hidden title="발표자 화면에서 바꾼 지금 순서를 앞으로의 기본 순서로">✔ 지금 순서를 기본으로</button>
     <button class="btn primary" id="from-bul" title="이번 주 주보에 적힌 이 예배의 순서·찬송·본문·설교 제목·기도자로 채웁니다">📰 주보에서 채우기</button>
     <button class="btn" id="starter">기본 순서 넣기</button>
+    <button class="btn" id="from-sermon" title="드라이브 설교원고 폴더의 이 날짜 원고에서 인용한 성경 구절, 같은 날짜 이름의 설교 PPT를 설교 순서 뒤에 넣습니다">📜 설교 원고에서 성경·PPT</button>
+    <label class="btn" title="이 컴퓨터의 PowerPoint·PDF·그림 파일을 고른 순서 바로 뒤에 넣습니다">＋ 내 PPT 넣기<input type="file" id="add-ppt" accept=".pptx,.ppt,.odp,.pdf,image/*,application/pdf" hidden></label>
   </div>
   <!-- 예배 방: 방마다 순서·화면을 따로 -->
   <div class="rooms" id="rooms" role="tablist" aria-label="예배 방"></div>
@@ -77,7 +79,7 @@ import { bibleVersions, lookup, parseRef, refLabel, DEFAULT_BIBLE } from "./js/b
 import { splitServices, usableServices, itemsFromLines, newsOf } from "./js/order.js";
 import { loadBulletin } from "./js/bulletin.js";
 import { ITEM_TYPES, expandItems, loadDeck, saveDeck, upcomingSunday, starterItems, tidyBible, uiType, parseYouTube, ytThumb, restoreBase, cleanDeck } from "./js/deck.js";
-import { loadBackend, loadDriveIndex, filesForItem, fileToImages, localFileToImages } from "./js/drive.js";
+import { loadBackend, loadDriveIndex, filesForItem, fileToImages, localFileToImages, callGas } from "./js/drive.js";
 import { mediaKeyFor, uploadMedia, cleanOldMedia, pptKey } from "./js/media.js";
 
 const $ = (id) => document.getElementById(id);
@@ -223,7 +225,67 @@ requireAdmin($("gate"), () => {
     $("status").textContent = `📰 ${r.sun} 주보에서 순서를 가져왔습니다 (${got.notes.length}곳 알아봄). 확인하고 필요한 곳만 고치세요.` + (auto ? " (이 예배가 비어 있어 저절로 채웠습니다)" : "");
     // 성경 본문은 성경 폴더에서, 찬송·교독·복음송가 그림은 잠시 뒤 저절로
     for (let i = 0; i < items.length; i++) if (items[i].type === "text" && parseRef(items[i].title) && !items[i].body) await fillBible(i, false);
+    try { await fromSermon(true); } catch (e) { console.warn("설교 원고 건너뜀", e); }
   }
+
+  /**
+   * 설교 원고 → 예배 순서: 드라이브 설교원고 폴더에서
+   *  ① 이 날짜 원고(한글·워드·구글 문서)에 인용한 성경 구절 → 설교 뒤에 '설교 중 성경' 본문 화면 (성경 폴더에서 본문)
+   *  ② 이름에 이 날짜가 있는 PPT·PDF(설교자가 만든 설교 PPT) → 설교 바로 뒤에 PPT 화면
+   * 다시 누르면 전에 넣은 것을 새로 바꿈. 주일 오후·저녁 예배는 원고 이름에 '오후·저녁'이 있을 때만
+   */
+  const SERMON_SEC = ["설교 PPT", "설교 중 성경"];
+  async function fromSermon(auto) {
+    const date = $("date").value, S = await import("./js/sermon.js");
+    if (!driveIndex) { try { driveIndex = await loadDriveIndex(); } catch (e) { if (!auto) $("status").textContent = "드라이브 목록을 읽지 못했습니다: " + e.message; return; } }
+    const all = driveIndex.sermons || [];
+    const mine = (f) => { const n = (f.dir || "") + " " + f.name, pmName = /오후|저녁/.test(n), other = /수요|금요/.test(n);
+      return room === "pm" ? pmName : room === "am" ? !pmName && !other : true; };
+    const dated = (f) => S.dateScore(f.name, date) || S.dateScore(f.dir || "", date);
+    const docs = all.filter(S.isSermonFile).filter(mine), pick = S.pickSermon(docs, date);
+    const ppts = all.filter((f) => /\.(pptx?|odp|pdf)$/i.test(f.name) || /presentation|powerpoint|pdf/.test(f.mime || "")).filter(mine).filter(dated);
+    if (!pick && !ppts.length) { if (!auto) $("status").textContent = `📜 설교원고 폴더에 ${date} 원고나 설교 PPT가 없습니다. (파일 이름에 날짜를 넣어 주세요. 예: ${date.slice(5, 7)}${date.slice(8)} 설교)`; return; }
+    $("status").innerHTML = `<span class="prog">📜 설교 원고 읽는 중…</span>`;
+    let refs = [];
+    if (pick) { const lines = await S.sermonLines(pick.file, { callGas, hwpLib: () => import("./js/hwp.js") }); refs = S.quotedRefs(lines, S.sermonInfo(lines).ref); }
+    // 전에 넣은 것은 빼고, 설교 순서 뒤(없으면 예배 후 로고 앞)에
+    items = items.filter((it) => !SERMON_SEC.includes(it.section));
+    let at = items.findIndex((it) => /설\s*교|말\s*씀/.test(it.section || "") && it.type === "title");
+    at = at >= 0 ? at + 1 : (items.length && items[items.length - 1].type === "logo" ? items.length - 1 : items.length);
+    const add = [];
+    for (const f of ppts) add.push({ section: "설교 PPT", type: "ppt", title: f.name.replace(/\.[^.]+$/, "").slice(0, 60), mkey: "", pages: 0, _file: f });
+    for (const r of refs) add.push({ section: "설교 중 성경", type: "text", title: refLabel(r), body: "" });
+    items.splice(at, 0, ...add); mark(); paint();
+    const bad = [];
+    for (const it of add) {
+      const i = items.indexOf(it);
+      if (it._file) {
+        try {
+          $("status").innerHTML = `<span class="prog">📜 설교 PPT 그림으로 바꾸는 중 · ${esc(it._file.name)} (장마다 몇 초)</span>`;
+          const urls = (await fileToImages(it._file.id, "screen")).map((im) => im.url), mkey = pptKey();
+          await uploadMedia(idNow(), mkey, urls); Object.assign(it, { mkey, pages: urls.length });
+        } catch (e) { bad.push(`${it._file.name}: ${e.message}`); }
+        delete it._file;
+      } else if (i >= 0) await fillBible(i, false);
+    }
+    mark(); paint();
+    $("status").textContent = `📜 ${pick ? `설교 원고 ${pick.file.name}에서 인용 성경 ${refs.length}곳` : ""}${pick && ppts.length ? ", " : ""}${ppts.length ? `설교 PPT ${ppts.length}개` : ""}를 설교 뒤에 넣었습니다.` + (bad.length ? " ⚠ " + bad.join(" / ") : "") + " 필요 없는 것은 ✕로 빼세요.";
+  }
+  $("from-sermon").onclick = () => fromSermon(false).catch((e) => { $("status").textContent = "설교 원고를 읽지 못했습니다: " + e.message; });
+  // 내 컴퓨터의 PPT: 고른 순서 바로 뒤에 PPT 화면으로
+  $("add-ppt").onchange = async (e) => {
+    const f = e.target.files[0]; e.target.value = ""; if (!f) return;
+    try {
+      const ims = await localFileToImages(f, (t) => { $("status").innerHTML = `<span class="prog">${esc(t)}</span>`; });
+      if (!ims.length || ims.length > 200) throw new Error(ims.length ? "200장이 넘습니다. 나눠서 넣어 주세요." : "파일에 화면이 없습니다.");
+      const mkey = pptKey(); $("status").innerHTML = `<span class="prog">올리는 중… (${ims.length}장)</span>`;
+      await uploadMedia(idNow(), mkey, ims.map((x) => x.url));
+      const name = f.name.replace(/\.[^.]+$/, "").slice(0, 60), at = items.length ? Math.min(sel + 1, items.length) : 0;
+      items.splice(at, 0, { section: name, type: "ppt", title: name, mkey, pages: ims.length });
+      sel = at; page = 0; mark(); paint();
+      $("status").textContent = `＋ ${f.name} (${ims.length}장)을 ${at}번 순서 뒤에 넣었습니다. 위아래 화살표로 자리를 옮길 수 있습니다.`;
+    } catch (err) { $("status").textContent = "⚠ PPT를 넣지 못했습니다: " + err.message; }
+  };
 
   const needsBody = (t) => t === "text" || t === "lyrics" || t === "image";
   const needsTitle = (t) => !["logo", "black", "hymn", "responsive", "gospel"].includes(t);
