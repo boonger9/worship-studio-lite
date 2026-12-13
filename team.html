@@ -76,12 +76,15 @@ async function draw(id, c) {
   const n = ++drawN, songs = songsOf(c);
   $("pdf").disabled = true; groups = [];
   $("msg").textContent = songs.length ? "악보 불러오는 중…" : "";
-  $("songs").innerHTML = songs.map((s, i) => `<section class="tm-song"><h3>${i + 1}. ${esc(s.label)}</h3><div id="g${i}">${s.mkey && +s.pages ? '<p class="muted">불러오는 중…</p>' : '<p class="muted">⚠ 악보가 아직 올라오지 않았습니다.</p>'}</div></section>`).join("");
+  // 인도자 콘티 화면이 악보를 올리는 중이면(방금 저장됨) 기다리라고 알림 → 한 곡씩 저절로 나타남
+  const busy = songs.some((s) => !(s.mkey && +s.pages)) && Date.now() - (+(c && c.at) || 0) < 20 * 60000;
+  const wait = busy ? '<p class="muted">⏳ 악보를 올리는 중입니다. 다 되면 저절로 나타납니다.</p>' : '<p class="muted">⚠ 악보가 아직 올라오지 않았습니다. 인도자가 콘티 화면을 열면 저절로 올라옵니다.</p>';
+  $("songs").innerHTML = songs.map((s, i) => `<section class="tm-song"><h3>${i + 1}. ${esc(s.label)}</h3><div id="g${i}">${s.mkey && +s.pages ? '<p class="muted">불러오는 중…</p>' : wait}</div></section>`).join("");
   groups = await scoreGroups(id, songs);
   if (n !== drawN) return;
   groups.forEach((g, i) => { const box = $("g" + i); if (box && g.length) box.innerHTML = g.map((p, k) => `<img src="${p.url}" alt="${esc(p.label)} ${k + 1}쪽">`).join(""); });
   const ok = groups.filter((g) => g.length).length;
-  $("msg").textContent = ok ? `${ok}곡 · 악보를 넘겨 보거나 [⬇ PDF 저장]을 누르세요.` : songs.length ? "악보가 아직 올라오지 않았습니다. 잠시 뒤 다시 열어 주세요." : "";
+  $("msg").textContent = (ok ? `${ok}곡 · 악보를 넘겨 보거나 [⬇ PDF 저장]을 누르세요.` : "") + (busy ? ` ⏳ 나머지 ${songs.length - ok}곡은 올리는 중입니다. 이 화면을 켜 두면 저절로 나타납니다.` : !ok && songs.length ? "악보가 아직 올라오지 않았습니다. 인도자가 콘티 화면을 열면 저절로 올라옵니다." : "");
   $("pdf").disabled = !ok;
 }
 function show(id) {

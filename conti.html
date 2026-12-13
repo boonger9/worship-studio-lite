@@ -78,7 +78,7 @@ import { watchRooms, getRooms, roomOf, deckIdOf, parseDeckId, nextDay, starterFo
 import { splitServices, usableServices, itemsFromLines, newsOf } from "./js/order.js";
 import { loadBulletin } from "./js/bulletin.js";
 import { qrSvg } from "./js/viewers.js";
-import { songsFromItems, contiFiles, buildContiPdf, prepareScores, needsScore, songKey, syncSongs, songName } from "./js/conti.js";
+import { songsFromItems, contiFiles, buildContiPdf, prepareScores, needsScore, readyMedia, songKey, syncSongs, songName } from "./js/conti.js";
 
 const $ = (id) => document.getElementById(id);
 // 폰: [📄 PDF 보기]는 새 탭 대신 이 화면 위에 쪽 그림으로 (아이폰에서 빈 화면이 되는 일을 막음)
@@ -234,12 +234,13 @@ requireAdmin($("gate"), async () => {
     try {
       if (!index) index = await loadDriveIndex();
       paint();
-      if (!songs.some((s) => needsScore(index, s))) { paintShare(); return; }
+      const ready = readyMedia(listOf(await loadDeck(id).catch(() => null)));   // 예배 준비가 이미 올린 그림은 그대로
+      if (!songs.some((s) => needsScore(index, s, ready))) { paintShare(); return; }
       const list = songs;
-      const bad = await prepareScores(id, list, index, (k, n, s) => { $("sh-state").innerHTML = `<span class="prog">🎼 찬양팀 악보 올리는 중 ${k}/${n} · ${esc(s.label)}</span>`; });
+      const save = async () => { if (id !== curId || list !== songs) return; if (edited) writeDraft("conti:" + id, { songs: clean(songs), edited: true }); saver.touch(); await saver.flush(); };
+      const bad = await prepareScores(id, list, index, (k, n, s) => { $("sh-state").innerHTML = `<span class="prog">🎼 찬양팀 악보 올리는 중 ${k}/${n} · ${esc(s.label)} (PPT는 한 곡에 30초쯤 걸립니다. 이 화면을 닫지 말아 주세요)</span>`; }, { ready, onSong: save });
       if (id !== curId || list !== songs) return;
-      if (edited) writeDraft("conti:" + id, { songs: clean(songs), edited: true });
-      saver.touch(); await saver.flush();
+      await save();
       cleanOldMedia(id.slice(0, 10));
       paintShare(bad);
     } catch (e) { $("sh-state").textContent = "⚠ 악보를 올리지 못했습니다: " + e.message; }
