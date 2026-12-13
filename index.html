@@ -180,6 +180,7 @@ addEventListener("error", function (e) {
 
 <script type="module">
 import { checkFresh } from "./js/fresh.js";
+import { APP_VERSION } from "./js/version.js";
 import { upcomingSunday } from "./js/deck.js";
 import { configured, auth, rtdb, ref, onValue, get, set, remove, onAuthStateChanged,
   login, logout, checkAdmin, isUnclaimed, claimAdmin, emailKey } from "./js/firebase.js";
@@ -345,7 +346,7 @@ else {
 (function () {
   var d = document.getElementById("bulletin-setup"), f = document.getElementById("bs-frame");
   if (!d || !f) return;
-  function open() { if (!f.src) f.src = "bgbulletin.html?setup=1"; }   // 주보 방법 고르기(배경 PDF·추천 양식·원래 파일·구글) → 원래 파일은 bulletin.html?setup=1
+  function open() { if (!f.src) f.src = "bgbulletin.html?setup=1&v=" + encodeURIComponent(APP_VERSION); }   // v: 업데이트 직후 옛 화면이 섞이지 않게. 주보 방법 고르기(배경 PDF·추천 양식·원래 파일·구글) → 원래 파일은 bulletin.html?setup=1
   d.addEventListener("toggle", function () { if (d.open) open(); });
   function fit() { try { var h = f.contentDocument && f.contentDocument.documentElement.scrollHeight; if (h) f.style.height = Math.max(320, h + 8) + "px"; } catch (e) {} }
   setInterval(function () { if (d.open && f.src) fit(); }, 700);
