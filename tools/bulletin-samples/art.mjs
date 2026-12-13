@@ -4,13 +4,13 @@
 
 /** 테마마다 사진에서 중심이 될 곳(가로 x, 세로 y, 0~1)과 덮는 막 */
 export const PHOTO = {
-  sky: { pos: [0.3, 0.5], wide: [0.15, 0.3], zoom: 1.5, shade: "linear-gradient(180deg, rgba(8,28,48,.45) 0%, rgba(8,28,48,.15) 40%, rgba(8,28,48,0) 62%, rgba(8,28,48,.25) 100%)", tint: "rgba(47,127,190,.18)" },
+  sky: { pos: [0.3, 0.5], narrow: [0.6, 0.5], wide: [0.15, 0.3], zoom: 1.5, shade: "linear-gradient(180deg, rgba(8,28,48,.45) 0%, rgba(8,28,48,.15) 40%, rgba(8,28,48,0) 62%, rgba(8,28,48,.25) 100%)", tint: "rgba(47,127,190,.18)" },
   beige: { pos: [0.30, 0.40], wide: [0.3, 0.42], shade: "linear-gradient(180deg, rgba(40,22,10,.58) 0%, rgba(40,22,10,.22) 40%, rgba(40,22,10,.08) 65%, rgba(40,22,10,.40) 100%)" },
   teal: { pos: [0.5, 0.42], wide: [1, 0.35], zoom: 1.4, filter: "brightness(1.35) contrast(.92)", shade: "linear-gradient(180deg, rgba(6,30,38,.45) 0%, rgba(6,30,38,.12) 40%, rgba(6,30,38,0) 65%, rgba(6,30,38,.25) 100%)", tint: "rgba(46,125,149,.25)" },
   green: { pos: [0.5, 0.62], wide: [0.5, 0.55], shade: "linear-gradient(180deg, rgba(10,28,20,.66) 0%, rgba(10,28,20,.30) 38%, rgba(10,28,20,.06) 62%, rgba(10,28,20,.30) 100%)" },
 };
 export function photo(theme, w, h, url) {
-  const P = PHOTO[theme], wd = w / h > 2, [x, y] = wd ? P.wide : P.pos;
+  const P = PHOTO[theme], wd = w / h > 2, [x, y] = wd ? P.wide : w / h < 0.8 && P.narrow ? P.narrow : P.pos;   // narrow: 3단 접기처럼 좁고 긴 표지
   const size = wd && P.zoom ? `${P.zoom * 100}% auto` : "cover"; // 가로로 긴 머리 그림: 사진을 키워 중심(십자가)을 옆으로
   return `<div style="position:relative;width:${w}px;height:${h}px;overflow:hidden;background:#222">
     <div style="position:absolute;inset:0;background:url(${url}) ${x * 100}% ${y * 100}%/${size} no-repeat${P.filter ? `;filter:${P.filter}` : ""}"></div>
