@@ -42,7 +42,7 @@ addEventListener("error", function (e) {
     <p class="muted" id="fb-sum" style="margin:6px 0;line-height:1.7"></p>
     <div class="row"><button class="btn primary" id="fb-ok">이 순서로 채우기</button><button class="btn" id="fb-no">닫기</button></div>
   </div>
-  <p class="muted" style="margin:0;font-size:13px">💾 고치면 <b>저절로 저장</b>됩니다 (오른쪽 아래 ‘저장됨 ✓’). 나갔다 들어와도, 다른 PC·폰에서 열어도 그대로 있습니다.</p>
+  <p class="muted" style="margin:0;font-size:13px">빈칸만 채우면 됩니다. 순서를 누르면 자세한 칸(본문·종류·순서 옮기기)이 펼쳐집니다. 💾 고치면 저절로 저장됩니다.</p>
   <p class="muted" id="status"></p>
 
   <div class="ed">
@@ -57,11 +57,11 @@ addEventListener("error", function (e) {
         <label class="row" style="gap:8px">📖 성경 번역 <select id="bible-ver" style="width:auto;flex:1" disabled><option>드라이브 확인 중…</option></select></label>
         <p class="muted" id="bible-msg" style="font-size:13px;margin:6px 0 0;line-height:1.6"></p>
       </div>
-      <p class="muted" style="font-size:13px;line-height:1.6">
+      <details class="muted" style="font-size:13px;line-height:1.6"><summary>💡 도움말 (성경·가사·찬송가)</summary>
         💡 <b>성경 본문</b>은 [본문] 순서의 제목에 <b>장절</b>(예: 고린도후서 4:7-10, 요 3:16)만 적으면 교회 드라이브 <b>성경</b> 폴더의 성경에서 저절로 들어갑니다. 성경 앱에서 복사해 붙여 넣어도 됩니다. 원하는 자리에서 나누려면 그 줄에 <code>---</code>만 적으세요.<br>
         💡 <b>찬양 가사</b>는 빈 줄을 넣은 곳에서 다음 화면으로 넘어갑니다.<br>
         💡 <b>찬송가·성시교독·복음송가</b>는 교회 구글 드라이브 <b>예배스튜디오</b> 폴더에서 가져옵니다. 번호를 넣고 잠시 두면 저절로 그림으로 바뀌어 화면에 나옵니다.
-      </p>
+      </details>
     </aside>
   </div>
 </main>
@@ -240,7 +240,8 @@ requireAdmin($("gate"), () => {
     paintBible();
     paint();
   })();
-  function driveHint(it) {
+  function driveHint(it) { return `<span data-hint>${driveHint0(it)}</span>`; }
+  function driveHint0(it) {
     if (!driveIndex) return `<span class="ed-hint${driveErr ? " bad" : ""}">${esc(driveErr || "드라이브 목록 읽는 중…")}</span>`;
     const files = filesForItem(driveIndex, it);
     if (!files.length) return `<span class="ed-hint bad">⚠ 드라이브에서 찾지 못했습니다 (${it.type === "gospel" ? "복음송가 폴더의 파일 이름 = 곡 제목" : "파일 이름 속 숫자 = 번호. 예) 001.jpg, hymn_001.jpg, 교독문137.pptx"})</span>`;
@@ -248,35 +249,70 @@ requireAdmin($("gate"), () => {
     return `<span class="ed-hint">✔ ${files.map((f) => esc(f.name)).join(", ")}${scoreOnly ? " (복음송가PPT 폴더에 이 곡 PPT가 없어 악보를 씁니다)" : ""}${it.pages ? ` · 준비된 그림 ${it.pages}장` : " · 잠시 뒤 저절로 그림으로 바뀝니다"}</span>`;
   }
 
+  /* 순서 하나 = 한 줄 (순서 이름 + 꼭 채울 칸 하나). 종류·↑↓✕·본문 같은 자세한 칸은 누른 순서만 아래로 펼침 */
+  const TYPE_SHORT = { cover: "표지", title: "제목", text: "본문", hymn: "찬송가", responsive: "성시교독", gospel: "복음송가", lyrics: "가사", image: "그림", ppt: "PPT", video: "유튜브", logo: "교회 로고", black: "검은 화면" };
+  function driveMark(it) {
+    if (!driveIndex) return driveErr ? `<span class="ed-mark bad" title="${esc(driveErr)}">⚠</span>` : `<span class="ed-mark">…</span>`;
+    const files = filesForItem(driveIndex, it);
+    if (!files.length) return `<span class="ed-mark bad" title="드라이브에서 찾지 못했습니다">⚠ 없음</span>`;
+    return `<span class="ed-mark ok" title="${esc(files.map((f) => f.name).join(", "))}">✔${it.pages ? ` ${it.pages}장` : ""}</span>`;
+  }
+  const inp = (k, v, ph, extra = "") => `<input type="text" data-k="${k}" value="${esc(v)}" placeholder="${ph}" ${extra}>`;
+  // 사람 이름이 따라붙지 않는 순서 (묵도·축도·주기도문 등): 작은 글씨 칸은 펼친 곳에만
+  const noName = (it) => !String(it.subtitle || "").trim() && !/기도|설교|말씀|특송|특별|찬양대|봉독|간증|인도|헌금|봉헌|광고|인사|환영|축하/.test(it.section || "") || /주기도|축도|묵도/.test(it.section || "");
+  function rowMain(it) {
+    const t = it.type;
+    if (t === "hymn" || t === "responsive") return `<span class="ed-no"><input type="number" min="1" max="999" data-k="no" value="${esc(it.no)}" class="num" inputmode="numeric" aria-label="번호">${t === "hymn" ? "장" : "번"}</span>${driveMark(it)}`;
+    if (t === "gospel") return inp("title", it.title, "곡 제목 (드라이브 파일 이름)", 'list="gospel-list" class="grow"') + driveMark(it);
+    if (t === "text") return inp("title", it.title, "장절 (예: 요한복음 3:16) 또는 제목", 'class="grow"');
+    if (t === "title" || t === "cover") {
+      const same = String(it.title || "").trim() === String(it.section || "").trim();   // '대표기도/대표기도/홍길동 장로' → 기도자 칸만
+      if (same && noName(it)) return `<span class="ed-hint grow">화면에 ‘${esc(it.title)}’</span>`;   // 묵도·축도처럼 채울 것이 없는 순서
+      return (same ? "" : inp("title", it.title, "큰 글씨 제목", 'class="grow"')) + inp("subtitle", it.subtitle, same ? "이름 (예: 홍길동 장로)" : "작은 글씨 (선택)", 'class="grow sub"');
+    }
+    if (t === "lyrics" || t === "image") return inp("title", it.title, t === "lyrics" ? "곡 제목" : "이름", 'class="grow"');
+    if (t === "ppt") return `<label class="btn ed-file">📂 파일 고르기<input type="file" data-f="ppt" accept=".pptx,.ppt,.odp,.pdf,image/*,application/pdf" hidden></label><span class="ed-hint grow${it.pages ? "" : " bad"}" data-ppt-msg>${it.pages ? `✔ ${it.pages}장 준비됨` : "PowerPoint·PDF·그림 파일"}</span>`;
+    if (t === "video") { const y = parseYouTube(it.body); return inp("body", it.body, "유튜브 주소 붙여 넣기", 'class="grow" inputmode="url"') + `<span class="ed-mark ${y ? "ok" : "bad"}">${y ? "✔" : "⚠"}</span>`; }
+    return `<span class="ed-hint grow">${TYPE_SHORT[t] || ""}</span>`;
+  }
+  function rowMore(it) {
+    const t = it.type, same = String(it.title || "").trim() === String(it.section || "").trim();
+    const parts = [];
+    if (isDrive(t)) parts.push(`<div class="row">${t !== "gospel" ? inp("title", it.title, "제목 (선택)", 'class="grow" style="flex:1"') : ""}
+      <label class="row">보일 쪽 <input type="text" data-k="pick" value="${esc(it.pick)}" placeholder="전부" style="width:90px" title="예) 1-2 또는 1,3 (비우면 전부)"></label></div>${driveHint(it)}`);
+    if ((t === "title" || t === "cover") && same) parts.push(`<label class="row">큰 글씨 ${inp("title", it.title, "큰 글씨 제목", 'class="grow" style="flex:1"')}</label>`
+      + (noName(it) ? `<label class="row">작은 글씨 ${inp("subtitle", it.subtitle, "없으면 비워 두세요", 'class="grow" style="flex:1"')}</label>` : ""));
+    if (t === "ppt") parts.push(inp("title", it.title, "이름 (예: 선교 영상, 광고)"));
+    if (t === "video") { const y = parseYouTube(it.body); parts.push(inp("title", it.title, "이름 (예: 선교 영상)") + `<span class="ed-hint${y ? "" : " bad"}">${y ? `✔ 큰 화면에서 이 장에 오면 저절로 재생됩니다${y.start ? ` (${Math.floor(y.start / 60)}분 ${y.start % 60}초부터)` : ""}` : "유튜브 [공유] → [복사]한 주소를 붙여 넣어 주세요"}</span>`); }
+    if (needsBody(t)) parts.push(`<textarea data-k="body" placeholder="${t === "image" ? "그림 주소(https://…)를 한 줄에 하나씩" : t === "lyrics" ? "가사 (빈 줄 = 다음 화면)" : "본문 (장절을 적으면 성경에서 저절로 들어옵니다)"}">${esc(it.body)}</textarea>
+      ${t === "text" ? `<div class="row"><button class="btn" data-a="bible" title="장절로 성경 본문을 다시 넣습니다 (지금 본문은 바뀝니다)"${parseRef(it.title) ? "" : " hidden"}>📖 ${esc(refLabel(parseRef(it.title)))} 넣기</button><button class="btn" data-a="tidy">절마다 줄 바꾸기</button><span class="ed-hint" data-bible-msg></span></div>` : ""}`);
+    parts.push(`<div class="row ed-opts">
+      <label class="row">순서 이름 <input type="text" data-k="section" value="${esc(it.section)}" placeholder="예: 찬송" style="width:140px"></label>
+      <label class="row">화면 종류 <select data-k="type" style="width:auto">${Object.entries(ITEM_TYPES).filter(([k]) => k !== "video" || t === "video").map(([k, v]) => `<option value="${k}"${t === k ? " selected" : ""}>${v}</option>`).join("")}</select></label>
+      <span class="grow"></span>
+      <button class="btn" data-a="up" title="위로">↑</button><button class="btn" data-a="down" title="아래로">↓</button><button class="btn danger" data-a="del" title="이 순서 지우기">✕</button></div>`);
+    return parts.join("");
+  }
+  /** 목록을 다시 그리지 않고 드라이브 ✔/⚠ 표시만 새로 (쓰는 칸·누르던 줄이 흩어지지 않게) */
+  function refreshMarks() {
+    document.querySelectorAll(".ed-item").forEach((box) => {
+      const it = items[+box.dataset.i]; if (!it || !isDrive(it.type)) return;
+      const m = box.querySelector(".ed-mark"), h = box.querySelector("[data-hint]");
+      if (m) m.outerHTML = driveMark(it);
+      if (h) h.innerHTML = driveHint0(it);
+    });
+  }
   function paint() {
     $("list").innerHTML = items.map((it, i) => `
       <div class="ed-item${i === sel ? " sel" : ""}" data-i="${i}">
-        <div class="hd">
+        <div class="ed-row">
           <span class="no">${i + 1}</span>
-          <input type="text" data-k="section" value="${esc(it.section)}" placeholder="순서 이름 (예: 찬송)">
-          <select data-k="type">${Object.entries(ITEM_TYPES).filter(([k]) => k !== "video" || it.type === "video").map(([k, v]) => `<option value="${k}"${it.type === k ? " selected" : ""}>${v}</option>`).join("")}</select>
-          <span class="tools">
-            <button class="btn" data-a="up" title="위로">↑</button><button class="btn" data-a="down" title="아래로">↓</button>
-            <button class="btn danger" data-a="del" title="지우기">✕</button>
-          </span>
+          <span class="ed-sec" title="순서 이름 (눌러서 펼치면 고칠 수 있습니다)">${esc(it.section || TYPE_SHORT[it.type] || "")}</span>
+          <span class="ed-main">${rowMain(it)}</span>
+          <span class="ed-open" aria-hidden="true">▾</span>
         </div>
-        ${needsTitle(it.type) ? `<div class="two">
-          <input type="text" data-k="title" value="${esc(it.title)}" placeholder="${it.type === "text" ? "제목 (예: 요한복음 3:16)" : it.type === "ppt" || it.type === "video" ? "이름 (예: 선교 영상, 광고)" : "큰 글씨 제목"}">
-          ${it.type === "title" || it.type === "cover" ? `<input type="text" data-k="subtitle" value="${esc(it.subtitle)}" placeholder="작은 글씨 (예: 홍길동 장로)">` : "<span></span>"}
-        </div>` : ""}
-        ${isDrive(it.type) ? `<div class="row">
-          ${it.type === "gospel" ? `<input type="text" data-k="title" value="${esc(it.title)}" list="gospel-list" placeholder="곡 제목 (드라이브 파일 이름)" class="grow" style="flex:1">`
-            : `<label class="row">${it.type === "hymn" ? "장" : "번"} <input type="number" min="1" max="999" data-k="no" value="${esc(it.no)}" class="num" style="width:90px" inputmode="numeric"></label>
-               <input type="text" data-k="title" value="${esc(it.title)}" placeholder="제목 (선택)" class="grow" style="flex:1">`}
-          <label class="row">보일 쪽 <input type="text" data-k="pick" value="${esc(it.pick)}" placeholder="전부" style="width:90px" title="예) 1-2 또는 1,3 (비우면 전부)"></label>
-        </div>${driveHint(it)}` : ""}
-        ${it.type === "ppt" ? `<div class="row"><input type="file" data-f="ppt" accept=".pptx,.ppt,.odp,.pdf,image/*,application/pdf">
-          <span class="ed-hint${it.pages ? "" : " bad"}" data-ppt-msg>${it.pages ? `✔ 준비된 화면 ${it.pages}장 (다른 파일로 바꾸려면 다시 고르세요)` : "PowerPoint(.pptx)·PDF·그림 파일을 고르면 바로 화면으로 바꿔 올립니다"}</span></div>` : ""}
-        ${it.type === "video" ? (() => { const y = parseYouTube(it.body); return `<div class="row"><input type="url" data-k="body" value="${esc(it.body)}" placeholder="유튜브 주소 (유튜브 [공유] → [복사])" class="grow" style="flex:1" inputmode="url"></div>
-          <span class="ed-hint${y ? "" : " bad"}">${y ? `✔ 큰 화면에서 이 장에 오면 저절로 재생됩니다${y.start ? ` (${Math.floor(y.start / 60)}분 ${y.start % 60}초부터)` : ""}` : "유튜브 주소를 붙여 넣어 주세요"}</span>`; })() : ""}
-        ${needsBody(it.type) ? `<textarea data-k="body" placeholder="${it.type === "image" ? "그림 주소(https://…)를 한 줄에 하나씩" : it.type === "lyrics" ? "가사 (빈 줄 = 다음 화면)" : "본문을 붙여 넣으세요"}">${esc(it.body)}</textarea>
-          ${it.type === "text" ? `<div class="row"><button class="btn" data-a="bible" title="제목의 장절로 성경 본문을 넣습니다 (지금 본문은 바뀝니다)"${parseRef(it.title) ? "" : " hidden"}>📖 ${esc(refLabel(parseRef(it.title)))} 넣기</button><button class="btn" data-a="tidy">성경 절마다 줄 바꾸기</button><span class="ed-hint" data-bible-msg></span></div>` : ""}` : ""}
-      </div>`).join("") || `<p class="muted">아직 순서가 없습니다.</p>`;
+        <div class="ed-more">${rowMore(it)}</div>
+      </div>`).join("") || `<p class="muted">아직 순서가 없습니다. 위의 [📰 주보에서 채우기]나 [기본 순서 넣기]를 눌러 시작하세요.</p>`;
     preview();
   }
 
@@ -323,7 +359,7 @@ requireAdmin($("gate"), () => {
     try {
       const problems = await prepareMedia(date);
       if (date !== curDate) return;
-      writeDraft("deck:" + date, snapshot()); saver.touch(); paint();
+      writeDraft("deck:" + date, snapshot()); saver.touch(); refreshMarks(); preview();
       $("status").innerHTML = problems.length ? `⚠ 그림을 준비하지 못한 곡이 있습니다:<br>${problems.map(esc).join("<br>")}`
         : `✔ 화면 ${expandItems(items, date).length}장 준비됨. 발표자 화면에서 이 날짜를 고르면 바로 띄울 수 있습니다.`;
     } catch (e) { $("status").textContent = "그림을 준비하지 못했습니다: " + e.message; }
@@ -333,6 +369,7 @@ requireAdmin($("gate"), () => {
   $("list").addEventListener("input", (e) => {
     const box = e.target.closest(".ed-item"); const k = e.target.dataset.k; if (!box || !k) return;
     const i = +box.dataset.i; items[i][k] = e.target.value; sel = i; mark();
+    if (k === "section") box.querySelector(".ed-sec").textContent = e.target.value || TYPE_SHORT[items[i].type] || "";
     if (k === "no" || k === "title" && items[i].type === "gospel") { items[i].mkey = ""; items[i].pages = 0; }
     if (k === "type") { items[i].mkey = ""; items[i].pages = 0; paint(); } else preview();
     // [본문] 순서의 제목에 장절을 적으면, 본문이 비었거나 전에 저절로 넣은 것이면 1초 뒤 성경에서 넣음
@@ -411,13 +448,19 @@ requireAdmin($("gate"), () => {
     } catch (err) { msg.textContent = "⚠ " + err.message; msg.classList.add("bad"); }
   });
   // 번호·제목을 다 고치고 나가면 드라이브 확인 표시를 새로 그림
-  $("list").addEventListener("change", (e) => { const k = e.target.dataset.k; if (k === "body" && items[+e.target.closest(".ed-item").dataset.i].type === "video") { paint(); return; } if (k === "no" || k === "title" || k === "pick") { const box = e.target.closest(".ed-item"); if (box && (isDrive(items[+box.dataset.i].type))) paint(); } });
+  $("list").addEventListener("change", (e) => { const k = e.target.dataset.k; if (k === "body" && items[+e.target.closest(".ed-item").dataset.i].type === "video") { paint(); return; } if (k === "no" || k === "title" || k === "pick") refreshMarks(); });
   $("list").addEventListener("focusin", (e) => {
     const box = e.target.closest(".ed-item"); if (!box) return;
     const i = +box.dataset.i; if (i !== sel) { sel = i; page = 0;
       document.querySelectorAll(".ed-item").forEach((el) => el.classList.toggle("sel", +el.dataset.i === sel)); preview(); }
   });
   $("list").addEventListener("click", (e) => {
+    const row = e.target.closest(".ed-row");
+    if (row && !e.target.closest("input,select,textarea,label,button")) {   // 줄을 누르면 그 순서를 펼침 (펼친 것을 다시 누르면 접음)
+      const box = row.closest(".ed-item"), i = +box.dataset.i;
+      if (i === sel) box.classList.toggle("sel"); else pickItem(i, 0);
+      return;
+    }
     const b = e.target.closest("button[data-a]"); if (!b) return;
     const i = +b.closest(".ed-item").dataset.i, a = b.dataset.a;
     if (a === "up" && i > 0) { [items[i - 1], items[i]] = [items[i], items[i - 1]]; sel = i - 1; }
