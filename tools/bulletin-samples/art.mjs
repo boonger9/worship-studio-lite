@@ -1,5 +1,22 @@
-// 표지 그림: 사진 대신 직접 그린 그림(SVG → JPEG). 저작권 걱정 없음(이 저장소와 같은 MIT).
-// art(theme, wmm, hmm) → SVG 문자열 (단위 mm, 아무 비율에도 맞게)
+// 표지 그림: 실제 사진(CC0, 출처는 bulletin-samples/PHOTOS.md) + 글이 잘 보이게 어둡게 덮는 막.
+// photo(theme, wpx, hpx, dataUrl) → HTML (gen.mjs가 JPEG로 찍음). 사진 파일: tools/bulletin-samples/photos/<테마>.jpg
+// art(theme, wmm, hmm) → 예전 직접 그린 그림(SVG). 사진이 없을 때만 씀.
+
+/** 테마마다 사진에서 중심이 될 곳(가로 x, 세로 y, 0~1)과 덮는 막 */
+export const PHOTO = {
+  sky: { pos: [0.3, 0.5], wide: [0.15, 0.3], zoom: 1.5, shade: "linear-gradient(180deg, rgba(8,28,48,.45) 0%, rgba(8,28,48,.15) 40%, rgba(8,28,48,0) 62%, rgba(8,28,48,.25) 100%)", tint: "rgba(47,127,190,.18)" },
+  beige: { pos: [0.30, 0.40], wide: [0.3, 0.42], shade: "linear-gradient(180deg, rgba(40,22,10,.58) 0%, rgba(40,22,10,.22) 40%, rgba(40,22,10,.08) 65%, rgba(40,22,10,.40) 100%)" },
+  teal: { pos: [0.5, 0.42], wide: [1, 0.35], zoom: 1.4, filter: "brightness(1.35) contrast(.92)", shade: "linear-gradient(180deg, rgba(6,30,38,.45) 0%, rgba(6,30,38,.12) 40%, rgba(6,30,38,0) 65%, rgba(6,30,38,.25) 100%)", tint: "rgba(46,125,149,.25)" },
+  green: { pos: [0.5, 0.62], wide: [0.5, 0.55], shade: "linear-gradient(180deg, rgba(10,28,20,.66) 0%, rgba(10,28,20,.30) 38%, rgba(10,28,20,.06) 62%, rgba(10,28,20,.30) 100%)" },
+};
+export function photo(theme, w, h, url) {
+  const P = PHOTO[theme], wd = w / h > 2, [x, y] = wd ? P.wide : P.pos;
+  const size = wd && P.zoom ? `${P.zoom * 100}% auto` : "cover"; // 가로로 긴 머리 그림: 사진을 키워 중심(십자가)을 옆으로
+  return `<div style="position:relative;width:${w}px;height:${h}px;overflow:hidden;background:#222">
+    <div style="position:absolute;inset:0;background:url(${url}) ${x * 100}% ${y * 100}%/${size} no-repeat${P.filter ? `;filter:${P.filter}` : ""}"></div>
+    ${P.tint ? `<div style="position:absolute;inset:0;background:${P.tint};mix-blend-mode:color"></div>` : ""}
+    <div style="position:absolute;inset:0;background:${P.shade}"></div></div>`;
+}
 
 const grain = (id, op = 0.06) => `<filter id="${id}" x="0" y="0" width="100%" height="100%"><feTurbulence type="fractalNoise" baseFrequency="0.9" numOctaves="2" seed="3" result="n"/><feColorMatrix type="saturate" values="0"/><feComponentTransfer><feFuncA type="table" tableValues="0 ${op}"/></feComponentTransfer></filter>`;
 

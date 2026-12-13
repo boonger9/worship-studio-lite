@@ -3,10 +3,10 @@
 //   node tools/bulletin-samples/gen.mjs [크기id] [테마id]   → bulletin-samples/ 다시 만듦 (playwright 필요)
 // 크기·테마마다 blank.pdf(공란 배경), fields.json(칸 자리), preview.jpg(고르기 그림). 첫 테마는 filled.pdf(견본 글)도.
 import { createRequire } from "node:module"; const { chromium } = createRequire(import.meta.url)("playwright");
-import { mkdirSync, writeFileSync, rmSync } from "node:fs";
+import { mkdirSync, writeFileSync, rmSync, existsSync, readFileSync } from "node:fs";
 import { css } from "./parts.mjs";
 import { LAYOUTS, THEMES } from "./templates.mjs";
-import { art } from "./art.mjs";
+import { art, photo } from "./art.mjs";
 
 const REPO = process.env.REPO || new URL("../..", import.meta.url).pathname.replace(/\/$/, "");
 const OUT = process.env.OUT || REPO + "/bulletin-samples";
@@ -15,15 +15,19 @@ const PX2PT = 0.75, MM = 96 / 25.4;
 const browser = await chromium.launch();
 let bad = 0;
 
-// 표지 그림 → JPEG(200dpi) data URL (같은 그림은 한 번만)
+// 표지 그림 → JPEG(200dpi) data URL (같은 그림은 한 번만). 사진(photos/<테마>.jpg)이 있으면 사진, 없으면 직접 그린 그림
+const PHOTOS = new URL("./photos/", import.meta.url).pathname;
 const artCache = new Map();
 async function artJpeg(theme, w, h) {
   const key = `${theme}:${w}:${h}`;
   if (artCache.has(key)) return artCache.get(key);
   const vw = Math.round(w * MM), vh = Math.round(h * MM);
   const p = await browser.newPage({ viewport: { width: vw, height: vh }, deviceScaleFactor: 200 / 96 });
-  await p.setContent(`<body style="margin:0">${art(theme, w, h).replace(/width="[\d.]+mm" height="[\d.]+mm"/, `width="${vw}" height="${vh}"`)}</body>`);
-  const buf = await p.screenshot({ type: "jpeg", quality: 84, clip: { x: 0, y: 0, width: vw, height: vh } });
+  const ph = PHOTOS + theme + ".jpg";
+  await p.setContent(`<body style="margin:0">${existsSync(ph) ? photo(theme, vw, vh, "data:image/jpeg;base64," + readFileSync(ph).toString("base64"))
+    : art(theme, w, h).replace(/width="[\d.]+mm" height="[\d.]+mm"/, `width="${vw}" height="${vh}"`)}</body>`);
+  await p.evaluate(() => Promise.all([...document.querySelectorAll("div")].map((d) => { const m = getComputedStyle(d).backgroundImage.match(/url\("(.+)"\)/); if (!m) return; const i = new Image(); i.src = m[1]; return i.decode(); })));
+  const buf = await p.screenshot({ type: "jpeg", quality: 80, clip: { x: 0, y: 0, width: vw, height: vh } });
   await p.close();
   const url = "data:image/jpeg;base64," + buf.toString("base64");
   artCache.set(key, url); return url;
@@ -136,7 +140,16 @@ for (const L of LAYOUTS) {
     // 고르기 그림: 첫 쪽을 작게
     const vw = Math.round(w * MM), vh = Math.round(h * MM);
     await page.setViewportSize({ width: vw, height: vh });
-    writeFileSync(`${dir}/preview.jpg`, await page.screenshot({ type: "jpeg", quality: 80, scale: "css", clip: { x: 0, y: 0, width: vw, height: vh } }));
+    const shot = await page.screenshot({ type: "jpeg", quality: 92, scale: "css", clip: { x: 0, y: 0, width: vw, height: vh } });
+    // 고르기 그림은 작게(긴 쪽 900점) — 폰에서 빨리 뜨도록
+    const small = await page.evaluate(async (src) => {
+      const im = new Image(); im.src = src; await im.decode();
+      const r = Math.min(1, 900 / Math.max(im.width, im.height)), c = document.createElement("canvas");
+      c.width = Math.round(im.width * r); c.height = Math.round(im.height * r);
+      const x = c.getContext("2d"); x.imageSmoothingQuality = "high"; x.drawImage(im, 0, 0, c.width, c.height);
+      return c.toDataURL("image/jpeg", 0.8).split(",")[1];
+    }, "data:image/jpeg;base64," + shot.toString("base64"));
+    writeFileSync(`${dir}/preview.jpg`, Buffer.from(small, "base64"));
     await page.close();
     entry.themes.push(T.id);
     console.log(`${t.id}/${T.id} 칸 ${res.out.length}`);

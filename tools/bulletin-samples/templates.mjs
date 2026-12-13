@@ -1,12 +1,12 @@
-// 추천 주보 견본 (2판): 크기 6가지 × 색 테마 4가지. 표지 그림은 art.mjs가 직접 그린 그림.
+// 추천 주보 견본 (3판): 크기 6가지 × 색 테마 4가지. 표지는 실제 사진(photos/, 출처 bulletin-samples/PHOTOS.md).
 import { f, group } from "./parts.mjs";
 import { icon } from "./art.mjs";
 
 export const THEMES = [
   { id: "sky", name: "하늘", ac: "#2f7fbe", dark: "#1d4f78", soft: "#eef5fb", line: "#9cc3e3", head: "line", hfont: "동글-700", hk: 1.75, tfont: "동글-700", tk: 2.1, title: "예배 주보" },
   { id: "beige", name: "베이지", ac: "#8a6a52", dark: "#5a4334", soft: "#f6f1ea", line: "#d8c8b3", head: "band", band: "#c9b596", hfont: "프리텐다드-700", hk: 1, tfont: "동해독도", tk: 1.9, title: "예배가\n살아나는\n교회", lines: 3 },
-  { id: "teal", name: "청록", ac: "#2e7d95", dark: "#1f5566", soft: "#eef5f6", line: "#a9cdd5", head: "band", band: "#7db4c1", hfont: "프리텐다드-700", hk: 1, tfont: "프리텐다드-800", tk: 1.05, title: "주일 예배" },
-  { id: "green", name: "초록", ac: "#2f5d46", dark: "#24483a", soft: "#f1f4f0", line: "#b7c9bc", head: "pill", hfont: "프리텐다드-700", hk: 1, tfont: "검은고딕", tk: 1.25, title: "주일\n예배", lines: 2 },
+  { id: "teal", name: "청록", ac: "#2e7d95", dark: "#1f5566", soft: "#eef5f6", line: "#a9cdd5", head: "band", band: "#7db4c1", hfont: "프리텐다드-700", hk: 1, tfont: "프리텐다드-800", tk: 1.3, title: "주일 예배" },
+  { id: "green", name: "초록", ac: "#2f5d46", dark: "#24483a", soft: "#f1f4f0", line: "#b7c9bc", head: "pill", hfont: "프리텐다드-700", hk: 1, tfont: "검은고딕", tk: 1.5, title: "주일\n예배", lines: 2 },
 ];
 
 // ── 견본 글 ──
@@ -116,7 +116,7 @@ function wordBox(T, k) {
 /** 표지 (그림 + 교회 정보) */
 function cover(T, w, h, k, o = {}) {
   const artH = +(h * (o.artRatio || 0.74)).toFixed(2), g = T.id === "green";
-  const onArt = g ? T.dark : "#ffffff";
+  const onArt = "#ffffff"; // 사진 위 글은 모두 흰색 (사진 위쪽을 어둡게 덮음)
   return `<div style="flex:none;width:${w}mm;height:${h}mm;position:relative;overflow:hidden">
     <img src="ART:${T.id}:${w}:${artH}" style="position:absolute;left:0;top:0;width:${w}mm;height:${artH}mm">
     <div style="position:absolute;left:0;top:0;width:${w}mm;height:${artH}mm;padding:${8 * k}mm ${8 * k}mm;display:flex;flex-direction:column">
@@ -124,7 +124,7 @@ function cover(T, w, h, k, o = {}) {
       <div style="height:${8 * k}mm"></div>
       ${f("motto", "표어", "말씀으로 세워지고 사랑으로 하나 되는 교회", { size: 9.5 * k, w: g ? "62%" : "100%", lines: g ? 2 : 1, lh: 1.4, align: g ? "left" : "center", color: onArt, font: "프리텐다드-500", often: "yearly" })}
       <div style="height:${2.5 * k}mm"></div>
-      ${f("cover_title", "표지 제목", w / h > 1.2 ? T.title.replace(/\n/g, " ") : T.title, { size: 30 * T.tk * k * (w / h > 1.2 && T.lines > 1 ? 0.8 : 1), lines: w / h > 1.2 ? 1 : T.lines || 1, lh: T.tfont === "동글-700" ? 1.45 : T.tfont === "동해독도" ? 1.05 : 1.25, w: g ? "70%" : "100%", align: g ? "left" : "center", color: g ? T.ac : "#ffffff", font: T.tfont, often: "yearly" })}
+      ${f("cover_title", "표지 제목", w / h > 1.2 ? T.title.replace(/\n/g, " ") : T.title, { size: 30 * T.tk * k * (w / h > 1.2 && T.lines > 1 ? 0.8 : 1), lines: w / h > 1.2 ? 1 : T.lines || 1, lh: T.tfont === "동글-700" ? 1.45 : T.tfont === "동해독도" ? 1.05 : 1.25, w: g ? "70%" : "100%", align: g ? "left" : "center", color: "#ffffff", font: T.tfont, often: "yearly" })}
     </div>
     <div style="position:absolute;left:0;top:${artH}mm;width:${w}mm;height:${(h - artH).toFixed(2)}mm;background:${o.foot || "#ffffff"};padding:${4 * k}mm ${8 * k}mm;display:flex;flex-direction:column;align-items:center;justify-content:center">
       <div class="row" style="gap:${2.5 * k}mm;justify-content:center;width:100%">${icon("church", 10 * k * 3.78, T.ac)}${f("church_name", "교회 이름", "○○교회", { size: 20 * k, font: "프리텐다드-800", color: T.dark, w: "55%", often: "yearly" })}</div>
@@ -181,11 +181,11 @@ function fold4(T, id, name, paper, F, k) {
 export const LAYOUTS = [
   {
     id: "a4-1", make(T) {
-      const k = 1, g = T.id === "green", on = g ? T.dark : "#ffffff";
+      const k = 1, g = T.id === "green", on = "#ffffff";
       const head = `<div style="flex:none;position:relative;height:52mm;margin:-10mm -12mm 6mm;overflow:hidden"><img src="ART:${T.id}:210:52" style="position:absolute;left:0;top:0;width:210mm;height:52mm">
         <div style="position:absolute;left:0;top:0;width:210mm;height:52mm;padding:8mm 12mm;display:flex;flex-direction:column;justify-content:space-between">
           <div class="row" style="justify-content:space-between">${f("motto", "표어", "말씀으로 세워지고 사랑으로 하나 되는 교회", { size: 9, w: "62%", color: on, font: "프리텐다드-500", often: "yearly" })}${f("issue", "호수", "제 51호", { size: 8.5, w: "25%", align: "right", color: on })}</div>
-          <div class="row" style="align-items:flex-end;justify-content:space-between">${f("church_name", "교회 이름", "○○교회", { size: 26, lh: 1.45, font: T.tfont, w: "58%", color: g ? T.ac : "#ffffff", often: "yearly" })}${f("date", "날짜", "2026년 12월 20일", { size: 11, font: "프리텐다드-700", w: "38%", align: "right", color: on })}</div>
+          <div class="row" style="align-items:flex-end;justify-content:space-between">${f("church_name", "교회 이름", "○○교회", { size: 26, lh: 1.45, font: T.tfont, w: "58%", color: "#ffffff", often: "yearly" })}${f("date", "날짜", "2026년 12월 20일", { size: 11, font: "프리텐다드-700", w: "38%", align: "right", color: on })}</div>
         </div></div>`;
       const body = `<div class="page" style="width:210mm;height:297mm">${panel(210, 297, `${group("머리")}${head}
         <div style="display:flex;gap:8mm;flex:1 1 0;min-height:0">
