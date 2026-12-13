@@ -234,7 +234,8 @@ requireAdmin($("gate"), () => {
   (async () => {
     const cfg = await loadBackend();
     if (!cfg.gasUrl) { driveErr = "드라이브가 아직 연결되지 않았습니다 (홈 → 드라이브 연결)"; paint(); return; }
-    try { driveIndex = await loadDriveIndex(); $("gospel-list").innerHTML = driveIndex.gospelTitles.map((t) => `<option value="${esc(t)}">`).join(""); }
+    try { driveIndex = await loadDriveIndex(); $("gospel-list").innerHTML = driveIndex.gospelTitles.map((t) => `<option value="${esc(t)}">`).join("");
+      if (items.some(needsMedia)) { clearTimeout(mediaT); mediaT = setTimeout(mediaPass, 1500); } }   // 고를 파일이 바뀐 순서(악보→PPT)는 저절로 다시 준비
     catch (e) { driveErr = e.message; }
     paintBible();
     paint();
@@ -243,7 +244,8 @@ requireAdmin($("gate"), () => {
     if (!driveIndex) return `<span class="ed-hint${driveErr ? " bad" : ""}">${esc(driveErr || "드라이브 목록 읽는 중…")}</span>`;
     const files = filesForItem(driveIndex, it);
     if (!files.length) return `<span class="ed-hint bad">⚠ 드라이브에서 찾지 못했습니다 (${it.type === "gospel" ? "복음송가 폴더의 파일 이름 = 곡 제목" : "파일 이름 속 숫자 = 번호. 예) 001.jpg, hymn_001.jpg, 교독문137.pptx"})</span>`;
-    return `<span class="ed-hint">✔ ${files.map((f) => esc(f.name)).join(", ")}${it.pages ? ` · 준비된 그림 ${it.pages}장` : " · 잠시 뒤 저절로 그림으로 바뀝니다"}</span>`;
+    const scoreOnly = it.type === "gospel" && !/\.pptx?$/i.test(files[0].name) && !driveIndex.gospelPpt.some((g) => g.files.includes(files[0]));
+    return `<span class="ed-hint">✔ ${files.map((f) => esc(f.name)).join(", ")}${scoreOnly ? " (복음송가PPT 폴더에 이 곡 PPT가 없어 악보를 씁니다)" : ""}${it.pages ? ` · 준비된 그림 ${it.pages}장` : " · 잠시 뒤 저절로 그림으로 바뀝니다"}</span>`;
   }
 
   function paint() {
@@ -305,7 +307,13 @@ requireAdmin($("gate"), () => {
     writeDraft("deck:" + curDate, snapshot()); saver.touch();
     clearTimeout(mediaT); mediaT = setTimeout(mediaPass, 2500);
   };
-  const needsMedia = (it) => isDrive(it.type) && !(it.mkey && +it.pages > 0);
+  const needsMedia = (it) => {
+    if (!isDrive(it.type)) return false;
+    if (!(it.mkey && +it.pages > 0)) return true;
+    if (!driveIndex) return false;
+    const f = filesForItem(driveIndex, it);   // 드라이브에 더 맞는 파일(예: 악보 대신 PPT)이 생기면 다시 준비
+    return f.length > 0 && mediaKeyFor(it, f) !== it.mkey;
+  };
   let mediaBusy = false, mediaAgain = false;
   /** 찬송·교독·복음송가 그림 준비 (예전 [저장] 때 하던 일)를 저절로. 끝나면 그림 열쇠까지 저장 */
   async function mediaPass() {
