@@ -22,7 +22,7 @@ addEventListener("error", function (e) {
 <div class="gate" id="gate" hidden></div>
 <div class="pr" id="app" hidden>
   <div class="pr-top">
-    <a class="btn" href="index.html">← 홈</a>
+    <a class="nb-back" href="index.html" aria-label="홈"><i class="i i-chev-l"></i>홈</a>
     <label class="row">예배 <input type="date" id="date"></label>
     <select id="room" title="예배 방 (주일 낮·오후·수요·금요·특별예배)" style="width:auto"></select>
     <a class="btn" id="edit" href="edit.html">📝 고치기</a>
@@ -58,7 +58,7 @@ addEventListener("error", function (e) {
     </div>
     <div class="pr-right"><div class="cap">다음</div><div class="pr-next" id="next"></div>
       <section id="md-root"></section>
-      <p class="cap" style="margin-top:10px;line-height:1.7">→ · 스페이스 · PageDown: 다음 · ← · PageUp: 이전<br>유튜브가 나오는 동안 스페이스 = 멈춤/재생 · B: 검은 화면 · L: 로고 · 무선 클리커도 그대로 됩니다.</p></div>
+      <details class="pr-keys"><summary class="cap">키보드로 넘기기</summary><p class="cap" style="margin:6px 0 0;line-height:1.7">→ · 스페이스 · PageDown: 다음 · ← · PageUp: 이전<br>유튜브가 나오는 동안 스페이스 = 멈춤/재생 · B: 검은 화면 · L: 로고 · 무선 클리커도 그대로 됩니다.</p></details></div>
   </div>
   <div class="pr-pad">
     <button class="btn" id="m-black">검은 화면 (B)</button>
