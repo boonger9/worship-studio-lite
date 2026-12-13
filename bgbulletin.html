@@ -266,15 +266,22 @@ requireAdmin($("gate"), async () => {
       el.innerHTML = `<p class="prog">견본 목록 읽는 중…</p>`;
       try {
         const S = await import("./js/samples.js");
-        const list = await S.listSamples();
-        el.innerHTML = list.map((s) => `<button class="btn" type="button" data-sample="${esc(s.id)}">${s.preview ? `<img src="${esc(s.preview)}" alt="" style="max-width:160px;float:right;margin-left:8px;border:1px solid var(--line)">` : ""}<b>${esc(s.name)}</b><small>${esc(s.desc || "")}${s.fold ? ` · ${esc(s.fold)}` : ""}</small></button>`).join("") || `<p class="muted">아직 견본이 없습니다.</p>`;
-        el.querySelectorAll("[data-sample]").forEach((b) => b.onclick = async () => {
-          try {
-            const r = await S.loadSample(b.dataset.sample), t = BG.fromSample(r.tpl), bytes = new Uint8Array(r.pdf), K = await BG.openPdf(bytes);
-            $("su-up").hidden = false;
-            await editor({ name: t.name, mode: "sample", filled: null, blank: { name: t.name + ".pdf", bytes }, F: null, K, fields: t.fields });
-          } catch (e) { err(e); }
-        });
+        const { themes, samples } = await S.listSamples();
+        let theme = (themes[0] || {}).id;
+        const paint = () => {
+          el.innerHTML = (themes.length > 1 ? `<div class="row" style="gap:8px;flex-wrap:wrap;margin:4px 0 10px"><b style="align-self:center">색</b>${themes.map((t) => `<button class="btn" type="button" data-theme="${esc(t.id)}" style="flex:none;padding:6px 12px;${t.id === theme ? "outline:3px solid " + esc(t.color) + ";" : ""}"><span style="display:inline-block;width:14px;height:14px;border-radius:50%;background:${esc(t.color)};vertical-align:-2px;margin-right:6px"></span>${esc(t.name)}</button>`).join("")}</div>` : "")
+            + samples.map((s) => `<button class="btn" type="button" data-sample="${esc(s.id)}"><img src="${esc(s.preview(s.themes.includes(theme) ? theme : s.themes[0]))}" alt="" loading="lazy" style="max-width:180px;float:right;margin-left:8px;border:1px solid var(--line)"><b>${esc(s.name)}</b><small>${esc(s.desc || "")}${s.fold ? ` · ${esc(s.fold)}` : ""}</small></button>`).join("") || `<p class="muted">아직 견본이 없습니다.</p>`;
+          el.querySelectorAll("[data-theme]").forEach((b) => b.onclick = () => { theme = b.dataset.theme; paint(); });
+          el.querySelectorAll("[data-sample]").forEach((b) => b.onclick = async () => {
+            try {
+              const s = samples.find((x) => x.id === b.dataset.sample);
+              const r = await S.loadSample(s.id, { theme: s.themes.includes(theme) ? theme : s.themes[0] }), t = BG.fromSample(r.tpl), bytes = new Uint8Array(r.pdf), K = await BG.openPdf(bytes);
+              $("su-up").hidden = false;
+              await editor({ name: t.name, mode: "sample", filled: null, blank: { name: t.name + ".pdf", bytes }, F: null, K, fields: t.fields });
+            } catch (e) { err(e); }
+          });
+        };
+        paint();
       } catch (e) { el.innerHTML = `<p class="muted">추천 견본 양식은 곧 들어옵니다. 지금은 위 [📄 PDF 배경 방식]이나 원래 주보 파일 방법을 써 주세요.</p>`; }
     }
   }
@@ -449,7 +456,7 @@ requireAdmin($("gate"), async () => {
         return `<div class="wkf" id="wkf-${f.id}"><label for="in-${f.id}">${esc(f.name)}${T.pages.length > 1 ? ` <span class="muted" style="font-weight:400">(${f.page + 1}쪽)</span>` : ""}</label>
           ${long ? `<textarea id="in-${f.id}" data-id="${f.id}" rows="${Math.min(12, Math.max(2, (f.lines || 1) + 1))}">${esc(v)}</textarea>` : `<input type="text" id="in-${f.id}" data-id="${f.id}" value="${esc(v)}" enterkeyhint="next">`}
           <span data-w="${f.id}"></span></div>`; };
-      const all = ordered();
+      const all = ordered().filter((f) => !f.same);   // 다른 칸과 같은 값을 쓰는 칸은 따로 묻지 않음
       $("wk-fields").innerHTML = all.filter((f) => !f.rare).map(row).join("");
       const rare = all.filter((f) => f.rare);
       $("wk-rare").hidden = !rare.length; $("wk-rare-sum").textContent = `가끔 바뀌는 칸 ${rare.length}개 (표어 등)`; $("wk-rare-fields").innerHTML = rare.map(row).join("");

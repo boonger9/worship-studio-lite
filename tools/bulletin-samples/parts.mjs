@@ -7,6 +7,9 @@ export const FONTS = {
   "고딕-700": "GothicA1-Bold", "고딕-800": "GothicA1-ExtraBold",
   "명조-400": "NanumMyeongjo-Regular", "명조-700": "NanumMyeongjo-Bold", "명조-800": "NanumMyeongjo-ExtraBold",
   "고운바탕-400": "GowunBatang-Regular", "고운바탕-700": "GowunBatang-Bold",
+  "프리텐다드-400": "Pretendard-Regular", "프리텐다드-500": "Pretendard-Medium", "프리텐다드-600": "Pretendard-SemiBold", "프리텐다드-700": "Pretendard-Bold", "프리텐다드-800": "Pretendard-ExtraBold", "프리텐다드-900": "Pretendard-Black",
+  "동글-400": "Dongle-Regular", "동글-700": "Dongle-Bold", "동해독도": "EastSeaDokdo-Regular",
+  "고운돋움": "GowunDodum-Regular", "도현": "DoHyeon-Regular", "주아": "Jua-Regular", "펜": "NanumPenScript-Regular", "검은고딕": "BlackHanSans-Regular",
 };
 const esc = (s) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 
@@ -15,7 +18,7 @@ export const group = (g) => { GROUP = g; return ""; };
 
 /** 칸: key, 이름, 견본 글, 모양 */
 export function f(key, label, sample, o = {}) {
-  const font = o.font || "고딕-400", size = o.size || 9.5, lines = o.lines || 1, lh = o.lh || (lines > 1 ? 1.5 : 1.3);
+  const font = o.font || "프리텐다드-400", size = o.size || 9.5, lines = o.lines || 1, lh = o.lh || (lines > 1 ? 1.5 : 1.3);
   const align = o.align || "left", ls = o.ls || 0, color = o.color || "#222222";
   const h = +(lines * lh * size).toFixed(3);
   const st = [
@@ -24,7 +27,7 @@ export function f(key, label, sample, o = {}) {
     lines > 1 ? "white-space:pre-wrap" : "white-space:nowrap",
     o.w ? `width:${o.w}` : "flex:1 1 0", "min-width:0", o.style || "",
   ].join(";");
-  return `<div class="f" data-key="${key}" data-label="${esc(label)}" data-group="${esc(o.group || GROUP)}" data-font="${font}" data-size="${size}" data-lines="${lines}" data-lh="${lh}" data-align="${align}" data-ls="${ls}" data-color="${color}" data-often="${o.often || "weekly"}" data-min="${o.min || Math.max(6.5, +(size * 0.75).toFixed(1))}" data-sample="${esc(sample)}" style="${st}${align === "distribute" ? ";display:flex;justify-content:space-between" : ""}">${align === "distribute" ? [...sample.replace(/\s+/g, "")].map((c) => `<span>${esc(c)}</span>`).join("") : esc(sample)}</div>`;
+  return `<div class="f" data-key="${key}" data-label="${esc(label)}" data-group="${esc(o.group || GROUP)}" data-font="${font}" data-size="${size}" data-lines="${lines}" data-lh="${lh}" data-align="${align}" data-ls="${ls}" data-color="${color}" data-often="${o.often || "weekly"}" data-min="${o.min || Math.max(6.5, +(size * 0.75).toFixed(1))}" data-sample="${esc(sample)}"${o.knock ? ` data-knock="${o.knock}"` : ""}${o.fill ? ` data-fill="1"` : ""}${o.same ? ` data-same="${o.same}"` : ""} style="${st}${align === "distribute" ? ";display:flex;justify-content:space-between" : ""}">${align === "distribute" ? [...sample.replace(/\s+/g, "")].map((c) => `<span>${esc(c)}</span>`).join("") : esc(sample)}</div>`;
 }
 
 /** 예배 순서 줄들: rows = [[순서, 내용, 담당], ...] */
@@ -53,7 +56,7 @@ export function css() {
   return `${faces}
 *{box-sizing:border-box;margin:0;padding:0}
 html,body{background:#fff}
-body{font-family:'고딕-400';color:#222;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+body{font-family:'프리텐다드-400';color:#222;-webkit-print-color-adjust:exact;print-color-adjust:exact}
 .page{position:relative;overflow:hidden;page-break-after:always;break-after:page}
 .page:last-child{page-break-after:auto;break-after:auto}
 .f{display:block;overflow:hidden;word-break:keep-all;overflow-wrap:anywhere}
@@ -70,6 +73,19 @@ body.blank .f{visibility:hidden}
 .lab{font-family:'고딕-500';color:#555}
 .box{border:0.6pt solid #c8ccd2;border-radius:2mm;padding:3mm}
 .nl{border-bottom:0.5pt solid #cfd4da}
+.panel{display:flex;flex-direction:column;overflow:hidden;position:relative}
+.col{display:flex;flex-direction:column;min-height:0}
+.fillbox{flex:1 1 0;min-height:0;overflow:hidden}
+.notes{flex:1 1 0;min-height:0;overflow:hidden}
+.notes>div{border-bottom:0.6pt dotted var(--nl)}
+.lrow{display:flex;align-items:center;position:relative}
+.lrow::before{content:"";position:absolute;left:var(--lead);right:0;top:50%;border-top:1.1pt dotted var(--ldot)}
+.lrow .f{position:relative;z-index:1}
+.t2{width:100%;border-collapse:collapse;table-layout:fixed;flex:none}
+.t2 td{padding:1.05mm 1mm;border-bottom:0.5pt solid var(--line);vertical-align:middle}
+.t2 tr.th td{font-family:'프리텐다드-700';font-size:0.92em;border-bottom:1pt solid currentColor}
+img{display:block}
+.panel>.f,.col>.f{flex-shrink:0}
 `;
 }
 

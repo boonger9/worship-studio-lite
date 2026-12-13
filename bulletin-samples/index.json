@@ -1,45 +1,117 @@
 {
- "v": 1,
+ "v": 2,
+ "themes": [
+  {
+   "id": "sky",
+   "name": "하늘",
+   "color": "#2f7fbe"
+  },
+  {
+   "id": "beige",
+   "name": "베이지",
+   "color": "#8a6a52"
+  },
+  {
+   "id": "teal",
+   "name": "청록",
+   "color": "#2e7d95"
+  },
+  {
+   "id": "green",
+   "name": "초록",
+   "color": "#2f5d46"
+  }
+ ],
  "samples": [
   {
    "id": "a4-1",
+   "themes": [
+    "sky",
+    "beige",
+    "teal",
+    "green"
+   ],
    "name": "A4 한 장 (1면)",
    "desc": "A4 세로 한 면에 예배 순서·소식·섬김을 모두 담은 가장 간단한 주보",
    "fold": "접지 않음",
-   "faces": 1,
-   "sheets": 1,
    "paper": "A4",
-   "fields": 97
+   "faces": 1,
+   "sheets": 1
   },
   {
    "id": "a4-2",
+   "themes": [
+    "sky",
+    "beige",
+    "teal",
+    "green"
+   ],
    "name": "A4 앞뒤 (2면)",
-   "desc": "A4 한 장 앞면은 예배 순서, 뒷면은 소식·섬김·헌금. 양면 인쇄",
+   "desc": "A4 한 장 앞면은 표지 그림과 예배 순서, 뒷면은 소식·말씀 노트·섬김",
    "fold": "접지 않음 (양면 인쇄: 긴 쪽으로 넘김)",
-   "faces": 2,
-   "sheets": 2,
    "paper": "A4",
-   "fields": 115
+   "faces": 2,
+   "sheets": 2
+  },
+  {
+   "id": "a3-fold4",
+   "themes": [
+    "sky",
+    "beige",
+    "teal",
+    "green"
+   ],
+   "name": "A3 반 접기 (A4 4면)",
+   "desc": "A3 가로 한 장을 반으로 접어 A4 4면",
+   "fold": "양면 인쇄(짧은 쪽으로 넘김) 후 가운데를 반으로 접기. 오른쪽이 표지",
+   "paper": "A3",
+   "faces": 4,
+   "sheets": 2
+  },
+  {
+   "id": "b4-fold4",
+   "themes": [
+    "sky",
+    "beige",
+    "teal",
+    "green"
+   ],
+   "name": "B4 반 접기 (B5 4면)",
+   "desc": "B4 가로 한 장을 반으로 접어 B5 4면",
+   "fold": "양면 인쇄(짧은 쪽으로 넘김) 후 가운데를 반으로 접기. 오른쪽이 표지",
+   "paper": "B4",
+   "faces": 4,
+   "sheets": 2
   },
   {
    "id": "a4-fold4",
-   "name": "A4 반 접기 (4면)",
-   "desc": "A4 가로 한 장을 반으로 접는 가장 흔한 주보. 1면 표지, 2·3면 예배와 소식, 4면 안내",
-   "fold": "양면 인쇄(짧은 쪽으로 넘김) 후 가운데를 반으로 접기",
-   "faces": 4,
-   "sheets": 2,
+   "themes": [
+    "sky",
+    "beige",
+    "teal",
+    "green"
+   ],
+   "name": "A4 반 접기 (A5 4면)",
+   "desc": "A4 가로 한 장을 반으로 접어 A5 4면",
+   "fold": "양면 인쇄(짧은 쪽으로 넘김) 후 가운데를 반으로 접기. 오른쪽이 표지",
    "paper": "A4",
-   "fields": 100
+   "faces": 4,
+   "sheets": 2
   },
   {
    "id": "a4-fold6",
+   "themes": [
+    "sky",
+    "beige",
+    "teal",
+    "green"
+   ],
    "name": "A4 3단 접기 (6면)",
-   "desc": "A4 가로 한 장을 세 번 접는 리플릿 주보. 펼치면 예배 순서 세 면이 한눈에",
+   "desc": "A4 가로 한 장을 세 번 접는 리플릿 주보. 펼치면 예배 순서·소식이 한눈에",
    "fold": "양면 인쇄(짧은 쪽으로 넘김) 후 오른쪽 표지가 앞에 오도록 3단(편지) 접기. 좁은 날개 면이 안으로 들어감",
-   "faces": 6,
-   "sheets": 2,
    "paper": "A4",
-   "fields": 116
+   "faces": 6,
+   "sheets": 2
   }
  ]
 }
