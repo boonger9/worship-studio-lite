@@ -159,15 +159,14 @@ function backPanel(T, w, h, k) {
     ${big ? `${sp(4 * k)}${group("교회 비전")}${H(T, "비전과 핵심 가치", k)}${vision(T, k)}` : ""}`, { px: 10 * k, pt: 10 * k });
 }
 function orderPanel(T, w, h, k) {
-  return panel(w, h, `${group("주일 낮 예배")}${H(T, "주일 낮 예배", k, timeHead(T, k))}${order(T, "main", MAIN, k, { pad: 1.45 })}${gap(5 * k)}
-    ${group("주일 오후 예배")}${H(T, "주일 오후 예배", k, timeHead(T, k, "pm_time", "주일 오후 예배 시간", "오후 2시"))}${order(T, "pm", PM, k, { pad: 1.05, lp: "오후예배 ", size: 9 })}${gap(5 * k)}
-    ${group("기도 제목")}${H(T, "예배를 위해 기도해 주세요", k)}${grow(fillF("prayer", "기도제목", PRAYER, 8.6 * k, 1.6, { color: "#444444" }))}`, { px: 10 * k, pt: 10 * k });
+  return panel(w, h, `${group("주일 낮 예배")}${H(T, "주일 낮 예배", k, timeHead(T, k))}${order(T, "main", MAIN, k, { pad: 1.6, size: 13, iw: 28, ww: 24, spread: true })}${gap(6 * k)}
+    ${group("주일 오후 예배")}${H(T, "주일 오후 예배", k, timeHead(T, k, "pm_time", "주일 오후 예배 시간", "오후 2시"))}${order(T, "pm", PM, k, { pad: 1.5, lp: "오후예배 ", size: 11.5, iw: 26, ww: 24 })}`, { px: 10 * k, pt: 10 * k });
 }
 function newsPanel(T, w, h, k) {
   return panel(w, h, `${group("교회 소식")}${H(T, "교회 소식", k)}
-    ${grow(fillF("news", "교회소식", h > 230 ? NEWS : NEWS_M, 9.6 * k, 1.6), 1.25)}${gap(4 * k)}
-    ${group("오늘의 말씀")}${H(T, "오늘의 말씀", k)}${wordBox(T, k)}
-    ${grow(notes(T, k))}`, { px: 10 * k, pt: 10 * k });
+    ${grow(fillF("news", "교회소식", h > 270 ? NEWS : NEWS_M, 10.4 * k, 1.6), 1.6)}${gap(4 * k)}
+    ${group("오늘의 말씀")}${H(T, "오늘의 말씀", k)}${wordBox(T, k)}${gap(2 * k)}
+    ${group("기도 제목")}${H(T, "예배를 위해 기도해 주세요", k)}${grow(fillF("prayer", "기도제목", PRAYER, 9.8 * k, 1.6, { color: "#444444" }))}`, { px: 10 * k, pt: 10 * k });
 }
 
 // ── 크기 ──
@@ -189,7 +188,7 @@ export const LAYOUTS = [
         </div></div>`;
       const body = `<div class="page" style="width:210mm;height:297mm">${panel(210, 297, `${group("머리")}${head}
         <div style="display:flex;gap:8mm;flex:1 1 0;min-height:0">
-          <div class="col" style="width:98mm;--px:0mm">${group("주일 낮 예배")}${H(T, "주일 낮 예배", k, timeHead(T, k))}${order(T, "main", MAIN, k, { pad: 1.15, size: 9.3 })}${gap(4.5)}
+          <div class="col" style="width:98mm;--px:0mm">${group("주일 낮 예배")}${H(T, "주일 낮 예배", k, timeHead(T, k))}${order(T, "main", MAIN, k, { pad: 1.25, size: 10.4, iw: 25, ww: 21 })}${gap(4.5)}
             ${group("주일 오후 예배")}${H(T, "주일 오후 예배", k)}${order(T, "pm", PM, k, { pad: 0.85, lp: "오후예배 ", size: 9 })}${gap(4.5)}
             ${group("새벽 기도회")}${H(T, "새벽 기도회 말씀", k)}${dawn(T, k)}</div>
           <div class="col" style="flex:1;min-width:0;--px:0mm">${group("교회 소식")}${H(T, "교회 소식", k)}${grow(fillF("news", "교회소식", NEWS_S, 8.5, 1.55))}${gap(4)}
@@ -204,7 +203,7 @@ export const LAYOUTS = [
     id: "a4-2", make(T) {
       const k = 1.05;
       const p1 = `<div class="page" style="width:210mm;height:297mm;display:flex;flex-direction:column">${group("표지")}${cover(T, 210, 124, 1.05, { artRatio: 0.66, foot: T.soft })}
-        ${panel(210, 173, `${group("주일 낮 예배")}${H(T, "주일 낮 예배", k, timeHead(T, k))}${order(T, "main", MAIN, k, { pad: 1.4, size: 9.8, iw: 26, ww: 26, spread: true })}`, { px: 16, pt: 9 })}</div>`;
+        ${panel(210, 173, `${group("주일 낮 예배")}${H(T, "주일 낮 예배", k, timeHead(T, k))}${order(T, "main", MAIN, k, { pad: 1.6, size: 12.4, iw: 30, ww: 30, spread: true })}`, { px: 16, pt: 9 })}</div>`;
       const p2 = `<div class="page" style="width:210mm;height:297mm">${panel(210, 297, `
         <div style="display:flex;gap:9mm;flex:1 1 0;min-height:0">
           <div class="col" style="flex:1;min-width:0;--px:0mm">${group("교회 소식")}${H(T, "교회 소식", k)}${grow(fillF("news", "교회소식", NEWS, 8.9, 1.6))}${gap(5)}${group("헌금")}${H(T, "헌금 드린 분", k)}${f("offering", "헌금", OFFER, { size: 8.4, lines: 4, lh: 1.55, w: "100%" })}</div>
@@ -227,9 +226,9 @@ export const LAYOUTS = [
         ${panel(A, H_, `${group("예배 안내")}${H(T, "예배 안내", k)}${times(T, k)}${gap(5)}${group("섬김")}${H(T, "섬기는 분들", k)}${serve(T, k)}${gap(5)}${group("헌금")}${H(T, "헌금 드린 분", k)}${f("offering", "헌금", OFFER, { size: 7.6, lines: 4, lh: 1.5, w: "100%" })}${gap(5)}${welcome(T, k)}`, { px: 8, pt: 10 })}
         ${group("표지")}${cover(T, A, H_, 0.85)}</div>`;
       const inn = `<div class="page" style="width:297mm;height:${H_}mm;display:flex">
-        ${panel(A, H_, `${group("주일 낮 예배")}${H(T, "주일 낮 예배", k, timeHead(T, k))}${order(T, "main", MAIN, k, { pad: 1.35, size: 9.6, iw: 23, ww: 19 })}${gap(4)}${group("기도 제목")}${H(T, "예배를 위해 기도해 주세요", k)}${grow(fillF("prayer", "기도제목", PRAYER, 8.2, 1.55, { color: "#444444" }))}`, { px: 8, pt: 10 })}
-        ${panel(A, H_, `${group("주일 오후 예배")}${H(T, "주일 오후 예배", k)}${order(T, "pm", PM, k, { pad: 1.1, lp: "오후예배 ", size: 9.6, iw: 23, ww: 19 })}${gap(4)}${group("수요 기도회")}${H(T, "수요 기도회", k)}${order(T, "wed", WED, k, { pad: 1.1, lp: "수요예배 ", size: 9.6, iw: 23, ww: 19 })}${gap(4)}${group("새벽 기도회")}${H(T, "새벽 기도회 말씀", k)}${dawn(T, k)}`, { px: 8, pt: 10 })}
-        ${panel(B, H_, `${group("교회 소식")}${H(T, "교회 소식", k)}${grow(fillF("news", "교회소식", NEWS, 8.1, 1.58))}`, { px: 8, pt: 10 })}</div>`;
+        ${panel(A, H_, `${group("주일 낮 예배")}${H(T, "주일 낮 예배", k, timeHead(T, k))}${order(T, "main", MAIN, k, { pad: 1.6, size: 13.4, iw: 26, ww: 22, spread: true })}`, { px: 8, pt: 10 })}
+        ${panel(A, H_, `${group("주일 오후 예배")}${H(T, "주일 오후 예배", k)}${order(T, "pm", PM, k, { pad: 1.5, lp: "오후예배 ", size: 12, iw: 25, ww: 22 })}${gap(4)}${group("수요 기도회")}${H(T, "수요 기도회", k)}${order(T, "wed", WED, k, { pad: 1.5, lp: "수요예배 ", size: 12, iw: 25, ww: 22 })}${gap(4)}${group("새벽 기도회")}${H(T, "새벽 기도회 말씀", k)}${dawn(T, k)}`, { px: 8, pt: 10 })}
+        ${panel(B, H_, `${group("교회 소식")}${H(T, "교회 소식", k)}${grow(fillF("news", "교회소식", NEWS, 9.2, 1.58), 2.2)}${gap(4)}${group("기도 제목")}${H(T, "기도해 주세요", k)}${grow(fillF("prayer", "기도제목", PRAYER, 8.8, 1.55, { color: "#444444" }))}`, { px: 8, pt: 10 })}</div>`;
       return { id: "a4-fold6", name: "A4 3단 접기 (6면)", paper: "A4", faces: 6, desc: "A4 가로 한 장을 세 번 접는 리플릿 주보. 펼치면 예배 순서·소식이 한눈에", pages: [[297, H_], [297, H_]], fold: "양면 인쇄(짧은 쪽으로 넘김) 후 오른쪽 표지가 앞에 오도록 3단(편지) 접기. 좁은 날개 면이 안으로 들어감", html: out + inn };
     },
   },
