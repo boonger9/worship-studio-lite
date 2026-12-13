@@ -275,7 +275,13 @@ const boldOf = (f) => (f.bold != null ? f.bold : /bold|black|heavy|extrab|semib|
 export function layout(ctx, f, text) {
   const t = String(text == null ? "" : text);
   const multi = f.lines > 1 || t.includes("\n");
-  const font = (fs) => `${boldOf(f)} ${fs}px ${famOf(f)}`;
+  const font = (fs) => { if ("letterSpacing" in ctx) ctx.letterSpacing = f.ls ? f.ls * fs + "px" : "0px"; return `${boldOf(f)} ${fs}px ${famOf(f)}`; };
+  if (!multi && f.align === "distribute") {   // 글자를 칸 폭에 고르게 (예배 순서 이름: 찬   송)
+    const cs = [...t.replace(/\s+/g, "")]; let fs = f.fs; ctx.font = font(fs);
+    let sum = cs.reduce((a, c) => a + ctx.measureText(c).width, 0);
+    while (sum > f.w && fs > f.fs * (f.min || 0.7) + 0.01) { fs = Math.max(f.fs * (f.min || 0.7), fs * 0.95); ctx.font = font(fs); sum = cs.reduce((a, c) => a + ctx.measureText(c).width, 0); }
+    return { fs, sx: 1, rows: [{ t, w: f.w, cs }], dist: true, over: sum > f.w + 0.5, shrunk: fs < f.fs - 0.01 };
+  }
   if (!multi) {
     let fs = f.fs; ctx.font = font(fs); let tw = ctx.measureText(t).width;
     const mn = f.min || 0.7;
@@ -322,12 +328,16 @@ export function drawPage(ctx, fields, values, k, opt = {}) {
     const multi = L.rows.length > 1 || f.lines > 1;
     // 첫 줄의 글자 밑선: 원래 글의 밑선(base) 그대로 (글자를 줄이면 아래 끝을 맞춤)
     const base0 = multi ? f.base - f.fs + L.fs : f.base;
-    L.rows.forEach((r, i) => {
+    if (L.dist) {
+      const cs = L.rows[0].cs, ws = cs.map((c) => ctx.measureText(c).width), sum = ws.reduce((a, b) => a + b, 0);
+      if (cs.length === 1) ctx.fillText(cs[0], f.x + (f.w - ws[0]) / 2, f.base);
+      else { const gap = (f.w - sum) / (cs.length - 1); let x = f.x; cs.forEach((c, j) => { ctx.fillText(c, x, f.base); x += ws[j] + gap; }); }
+    } else L.rows.forEach((r, i) => {
       const w = r.w * L.sx, x = f.align === "center" ? f.x + (f.w - w) / 2 : f.align === "right" ? f.x + f.w - w : f.x;
       const y = base0 + i * (L.lh || f.lh);
       if (L.sx !== 1) { ctx.save(); ctx.translate(x, y); ctx.scale(L.sx, 1); ctx.fillText(r.t, 0, 0); ctx.restore(); } else ctx.fillText(r.t, x, y);
     });
-    ctx.globalAlpha = 1;
+    ctx.globalAlpha = 1; if ("letterSpacing" in ctx) ctx.letterSpacing = "0px";
     if (opt.boxes) {
       const sel = opt.sel === f.id, bad = L.over;
       ctx.lineWidth = (sel ? 2 : 1) / k * (opt.px || 1.5); ctx.setLineDash(sel ? [] : [3 / k, 2 / k]);
@@ -408,10 +418,13 @@ export function packTemplate(t) {
 /** 견본 fields.json { pages, fields:[{ key, label, page, x, y, w, h, font, size, color, align, valign, lines, lh(배수), minSize, sample }] } */
 export function fromSample(t) {
   const fields = (t.fields || []).map((s) => {
-    const fs = +s.size || 11, lines = +s.lines || 1, lh = fs * (+s.lh || 1.4), h = +s.h || fs * 1.3;
-    const top = s.valign === "middle" && lines === 1 ? +s.y + (h - fs * 1.15) / 2 : +s.y;
+    const fs = +s.size || 11, lines = +s.lines || 1, lhx = +s.lh || 1.4, lh = fs * lhx, h = +s.h || fs * 1.3;
+    // 글자 밑선: 견본을 만든 계산 그대로 (줄 위 + (줄 높이 − 글자 높이)/2 + 위 높이), 한 줄 칸은 줄을 칸 가운데에
+    const m = (t.metrics && t.metrics[s.font]) || { asc: 0.88, desc: 0.24 };
+    const top = s.valign === "middle" && lines === 1 ? +s.y + (h - lh) / 2 : +s.y;
+    const base = top + (lh - (m.asc + m.desc) * fs) / 2 + m.asc * fs;
     return { id: "s_" + String(s.key || Math.random().toString(36).slice(2)).replace(/[^a-zA-Z0-9_]/g, "_"), name: String(s.label || s.key || "칸").slice(0, 30), page: +s.page || 0,
-      x: +s.x, y: +s.y, w: +s.w, h, base: top + fs * 0.88, fs, lh, lines, align: s.align || "left", src: "", font: s.font || "", color: s.color || "#222222",
+      x: +s.x, y: +s.y, w: +s.w, h, base, fs, lh, lines, align: s.align || "left", src: "", font: s.font || "", color: s.color || "#222222",
       sample: String(s.sample || ""), min: s.minSize ? +s.minSize / fs : 0.7, ls: +s.ls || 0, rare: s.often && s.often !== "weekly" ? s.often : "", orig: null };
   });
   return { name: t.name || "추천 양식", pages: t.pages || [], fields };

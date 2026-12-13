@@ -91,7 +91,7 @@ html.setup .wk-only, html:not(.setup) .su-only { display: none !important; }
       <p class="muted" id="fp-sample" style="margin:0;font-size:13px"></p>
       <div class="row"><span>크기</span><button class="btn" data-fs="-0.5" type="button">−</button><input type="number" id="fp-fs" step="0.5" min="4" max="80"><button class="btn" data-fs="0.5" type="button">＋</button>
         <span>줄</span><input type="number" id="fp-lines" min="1" max="40" step="1"></div>
-      <div class="row seg"><span>정렬</span><button class="btn" data-al="left" type="button">왼쪽</button><button class="btn" data-al="center" type="button">가운데</button><button class="btn" data-al="right" type="button">오른쪽</button>
+      <div class="row seg"><span>정렬</span><button class="btn" data-al="left" type="button">왼쪽</button><button class="btn" data-al="center" type="button">가운데</button><button class="btn" data-al="right" type="button">오른쪽</button><button class="btn" data-al="distribute" type="button">고르게</button>
         <label class="row" style="font-size:14px"><input type="checkbox" id="fp-bold"> 굵게</label><input type="color" id="fp-color" title="글자 색"></div>
       <div class="row"><span>글꼴</span><select id="fp-font" style="flex:1;min-width:160px"></select></div>
       <div class="row"><label class="row" style="font-size:14px"><input type="checkbox" id="fp-rare"> 가끔 바뀜(표어처럼)</label><span class="grow"></span><button class="btn" id="fp-del" type="button">🗑 이 칸 지우기</button></div>
@@ -241,7 +241,7 @@ requireAdmin($("gate"), async () => {
       try {
         const S = await import("./js/samples.js");
         const list = await S.listSamples();
-        el.innerHTML = list.map((s) => `<button class="btn" type="button" data-sample="${esc(s.id)}">${s.preview ? `<img src="${esc(s.preview)}" alt="" style="max-width:160px;float:right;margin-left:8px;border:1px solid var(--line)">` : ""}<b>${esc(s.name)}</b><small>${esc(s.desc || "")}${s.pages ? ` · ${esc(String(s.pages))}면` : ""}</small></button>`).join("") || `<p class="muted">아직 견본이 없습니다.</p>`;
+        el.innerHTML = list.map((s) => `<button class="btn" type="button" data-sample="${esc(s.id)}">${s.preview ? `<img src="${esc(s.preview)}" alt="" style="max-width:160px;float:right;margin-left:8px;border:1px solid var(--line)">` : ""}<b>${esc(s.name)}</b><small>${esc(s.desc || "")}${s.fold ? ` · ${esc(s.fold)}` : ""}</small></button>`).join("") || `<p class="muted">아직 견본이 없습니다.</p>`;
         el.querySelectorAll("[data-sample]").forEach((b) => b.onclick = async () => {
           try {
             const r = await S.loadSample(b.dataset.sample), t = BG.fromSample(r.tpl), bytes = new Uint8Array(r.pdf), K = await BG.openPdf(bytes);
