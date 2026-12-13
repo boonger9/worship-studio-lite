@@ -103,7 +103,7 @@ export async function pdfFromGroups(groups, date) {
     const head = headImage(`${d}  |  ${[...new Set(pg.map((x) => x.pic.label))].join("  ·  ")}`);
     const hk = Math.min(1, AREA_W / head.w);
     page.drawImage(await pdf.embedJpg(head.url), { x: pt(M), y: y(M - 1, HEAD * hk), width: pt(head.w * hk), height: pt(HEAD * hk) });
-    for (const x of pg) page.drawImage(/^data:image\/png/.test(x.pic.url) ? await pdf.embedPng(x.pic.url) : await pdf.embedJpg(x.pic.url), { x: pt(x.x), y: y(x.y, x.h), width: pt(x.w), height: pt(x.h) });
+    for (const x of pg) { const u = await asJpgOrPng(x.pic.url); page.drawImage(/^data:image\/png/.test(u) ? await pdf.embedPng(u) : await pdf.embedJpg(u), { x: pt(x.x), y: y(x.y, x.h), width: pt(x.w), height: pt(x.h) }); }
   }
   const bytes = await pdf.save();
   let bin = ""; for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
@@ -114,23 +114,42 @@ export async function pdfFromGroups(groups, date) {
 const songItem = (s) => (s.kind === "hymn" ? { type: "hymn", no: +s.no } : { type: "gospel", title: s.title });
 /** 콘티 곡의 악보 그림 열쇠 (예배 화면 그림과 겹치지 않게 앞에 s) */
 export const scoreKey = (s, files) => "s" + mediaKeyFor(songItem(s), files);
+/** 예배 화면 그림 열쇠 (예배 준비가 이미 올려 둔 그림) — 콘티 파일이 예배 화면 파일과 같으면(악보 대신 PPT뿐일 때 등) 그대로 씀 */
+const slideKey = (s, files) => mediaKeyFor(songItem(s), files);
+/** 예배 순서에서 이미 준비된 그림 { 열쇠 → 장 수 } */
+export function readyMedia(items) {
+  const m = new Map();
+  for (const it of items || []) if (it && it.mkey && +it.pages > 0) m.set(it.mkey, +it.pages);
+  return m;
+}
+const reuseKey = (s, files, ready) => { const k = slideKey(s, files); return ready && ready.has(k) ? k : ""; };
 /** 악보 그림이 아직 없거나 드라이브 파일이 바뀐 곡 */
-export const needsScore = (index, s) => { const f = contiFiles(index, s); return f.length > 0 && (!s.pages || s.mkey !== scoreKey(s, f)); };
-/** 콘티 곡들의 악보 그림 준비 (바뀐 것만). 곡마다 s.mkey, s.pages 를 채움. 돌려줌: 못 한 곡 이름 */
-export async function prepareScores(deckId, songs, index, onProgress = () => {}) {
+export const needsScore = (index, s, ready) => {
+  const f = contiFiles(index, s); if (!f.length || !(+s.pages > 0)) return f.length > 0;
+  return s.mkey !== scoreKey(s, f) && s.mkey !== reuseKey(s, f, ready);
+};
+/**
+ * 콘티 곡들의 악보 그림 준비 (바뀐 것만). 곡마다 s.mkey, s.pages 를 채움. 돌려줌: 못 한 곡 이름
+ * ready: 예배 준비가 이미 올린 그림 (같은 파일이면 다시 바꾸지 않아 몇 초 만에 끝남)
+ * onSong(): 한 곡 끝날 때마다 (찬양팀 화면에 바로 보이게 저장)
+ */
+export async function prepareScores(deckId, songs, index, onProgress = () => {}, { ready = null, onSong = async () => {} } = {}) {
   const bad = []; let k = 0;
   for (const s of songs) {
     k++;
     const files = contiFiles(index, s);
     if (!files.length) { s.mkey = ""; s.pages = 0; bad.push(songName(s)); continue; }
+    if (!needsScore(index, s, ready)) continue;
+    const re = reuseKey(s, files, ready);
+    if (re) { s.mkey = re; s.pages = ready.get(re); await onSong(); continue; }
     const mkey = scoreKey(s, files);
-    if (s.mkey === mkey && +s.pages > 0) continue;
     onProgress(k, songs.length, s);
     try {
       const urls = [];
       for (const f of files) for (const im of await fileToImages(f.id, "print")) urls.push(im.url);
       await uploadMedia(deckId, mkey, urls);
       s.mkey = mkey; s.pages = urls.length;
+      await onSong();
     } catch (e) { bad.push(`${songName(s)} (${e.message})`); }
   }
   return bad;
@@ -148,6 +167,16 @@ export async function scoreGroups(deckId, songs) {
     out.push(pics);
   }
   return out;
+}
+/** PDF에는 jpeg·png만 들어감 → 예배 화면 그림(webp)은 jpeg로 바꿈 */
+function asJpgOrPng(url) {
+  if (/^data:image\/(jpe?g|png)/.test(url)) return Promise.resolve(url);
+  return new Promise((ok, bad) => {
+    const im = new Image();
+    im.onload = () => { const c = document.createElement("canvas"); c.width = im.naturalWidth; c.height = im.naturalHeight; const g = c.getContext("2d"); g.fillStyle = "#fff"; g.fillRect(0, 0, c.width, c.height); g.drawImage(im, 0, 0); ok(c.toDataURL("image/jpeg", 0.9)); };
+    im.onerror = () => bad(new Error("그림을 읽지 못했습니다"));
+    im.src = url;
+  });
 }
 function imgSize(url) {
   return new Promise((ok) => { const im = new Image(); im.onload = () => ok({ w: im.naturalWidth || 1, h: im.naturalHeight || 1 }); im.onerror = () => ok({ w: 1414, h: 1000 }); im.src = url; });
