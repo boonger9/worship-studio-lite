@@ -595,7 +595,7 @@ requireAdmin($("gate"), async () => {
       hxState(""); hxList();
       // 예배 준비가 읽을 주보 글: 저장된 것과 다르면(처음 열었거나 날짜·호수가 저절로 바뀜) 저장
       const had = mine ? V(mine, "#txt").join("") : "";
-      if (seq === HX.seq && (await hxText()) && HX.txt !== had && (mine || st.edits.length || r.auto.length)) hxSave();
+      if (seq === HX.seq && (await hxText()) && HX.txt !== had && (mine || st.edits.length || r.auto.length || date <= upcomingSunday())) hxSave();   // 이번 주·지난 주는 열기만 해도 (앞으로 올 주는 미리 보기만 하면 남기지 않음: 다음 주 시작점이 묶이지 않게)
     } catch (e) { if (seq === HX.seq) hxState("주보를 열지 못했습니다: " + (e.message || e)); }
   }
   /** 쪽 그림 다시 그리기 (only: 그 쪽만) */
