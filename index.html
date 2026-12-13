@@ -345,7 +345,7 @@ else {
 (function () {
   var d = document.getElementById("bulletin-setup"), f = document.getElementById("bs-frame");
   if (!d || !f) return;
-  function open() { if (!f.src) f.src = "bulletin.html?setup=1"; }
+  function open() { if (!f.src) f.src = "bgbulletin.html?setup=1"; }   // 주보 방법 고르기(배경 PDF·추천 양식·원래 파일·구글) → 원래 파일은 bulletin.html?setup=1
   d.addEventListener("toggle", function () { if (d.open) open(); });
   function fit() { try { var h = f.contentDocument && f.contentDocument.documentElement.scrollHeight; if (h) f.style.height = Math.max(320, h + 8) + "px"; } catch (e) {} }
   setInterval(function () { if (d.open && f.src) fit(); }, 700);

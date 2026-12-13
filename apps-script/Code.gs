@@ -16,7 +16,7 @@
  *   ※ 비밀값은 예배 스튜디오가 처음 연결할 때 저절로 정해 이 스크립트에 저장합니다.
  *      다시 연결하려면 Apps Script → 프로젝트 설정 → 스크립트 속성에서 STUDIO_SECRET을 지우세요.
  */
-const VERSION = '2026-12-13a';
+const VERSION = '2026-12-14a';
 const ROOT_NAME = '예배스튜디오';
 const LIBRARY = ['찬송가악보', '찬송가PPT', '복음송가악보', '복음송가PPT', '성시교독', '설교원고', '성경'];
 // 설교원고: 설교자가 원고(한글·워드)를 올리면 제목·본문을 읽어 주보에 채움. 성경: 교회가 가진 성경 본문 파일(장절로 찾아 슬라이드에 넣음)
@@ -44,7 +44,7 @@ function doPost(e) {
     const handlers = { health: health_, setup: setup_, list: list_, file: file_, saveConti: saveConti_,
       bulletinFiles: bulletinFiles_, bulletinFields: bulletinFields_, docParagraphs: docParagraphs_, markTemplate: markTemplate_, makeBulletin: makeBulletin_, pdf: pdf_,
       saveHwpTemplate: saveHwpTemplate_, saveBulletinFiles: saveBulletinFiles_, convertPpt: convertPpt_,
-      gConvert: gConvert_, gEdit: gEdit_, gMake: gMake_, fonts: fonts_, saveFont: saveFont_, prefs: prefs_ };
+      gConvert: gConvert_, gEdit: gEdit_, gMake: gMake_, fonts: fonts_, saveFont: saveFont_, prefs: prefs_, bgPut: bgPut_ };
     const h = handlers[req.action];
     if (!h) return json_({ ok: false, error: '알 수 없는 요청: ' + req.action });
     return json_(h(req));
@@ -339,6 +339,7 @@ function bulletinFiles_() {
   const it = folder.getFiles();
   while (it.hasNext()) {
     const f = it.next();
+    if (BG_TPL.test(f.getName())) { out.push({ id: f.getId(), name: f.getName().replace(BG_TPL, ''), mime: 'application/json', kind: 'bg', updated: f.getLastUpdated().getTime(), url: f.getUrl() }); continue; }
     const hwp = isHwp_(f), pptx = !hwp && isPptx_(f);
     if (hwp || pptx || isDocLike_(f.getMimeType())) out.push({ id: f.getId(), name: f.getName(), mime: f.getMimeType(), kind: hwp ? 'hwp' : pptx ? 'pptx' : 'doc', updated: f.getLastUpdated().getTime(), url: f.getUrl() });
   }
@@ -642,6 +643,25 @@ function saveFont_(req) {
   while (old.hasNext()) old.next().setTrashed(true);
   const f = folder.createFile(Utilities.newBlob(bytes, 'application/octet-stream', name));
   return { ok: true, id: f.getId(), name: name };
+}
+
+/* ---------- 배경 방식 주보: 공란 주보 PDF를 그대로 깔고 바뀌는 글만 얹음 ----------
+ * 기입본·공란본 PDF는 '주보틀/배경' 폴더에, 틀(항목 자리·글꼴 등)은 '주보틀/이름.주보배경.json'에 (주보 목록에 'bg'로 보임) */
+const BG_TPL = /\.주보배경\.json$/;
+function bgPut_(req) {
+  const tpl = req.kind === 'tpl';
+  const name = String(req.name || '').replace(/[\\/:*?"<>|]/g, '').slice(0, 100);
+  if (!name) throw new Error('이름이 없습니다');
+  const bytes = Utilities.base64Decode(String(req.base64 || ''));
+  if (!bytes.length) throw new Error('파일 내용이 비어 있습니다');
+  if (bytes.length > MAX_BYTES) throw new Error('파일이 30MB를 넘습니다');
+  const folder = tpl ? bulletinFolder_(true) : sub_(bulletinFolder_(true), '배경', true);
+  const full = tpl ? name + '.주보배경.json' : (/\.pdf$/i.test(name) ? name : name + '.pdf');
+  const blob = Utilities.newBlob(bytes, tpl ? 'application/json' : MimeType.PDF, full);
+  const old = folder.getFilesByName(full);
+  while (old.hasNext()) old.next().setTrashed(true);
+  const f = folder.createFile(blob);
+  return { ok: true, id: f.getId(), name: full };
 }
 
 /* ---------- 주보 설정 기억 (어느 방법으로 그릴지, 점검 결과). 데이터베이스 규칙을 바꾸지 않으려고 스크립트 속성에 ---------- */
