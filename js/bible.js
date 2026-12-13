@@ -29,6 +29,7 @@ BOOKS.forEach(([n, full, ...abbr]) => {
 });
 NAME.set("나훔", 34); NAME.set("시편", 19); NAME.set("요한계시록", 66); NAME.set("계시록", 66); NAME.set("애가", 25);
 export const bookName = (n) => (BOOKS[n - 1] || [])[1] || "";
+export const bookAbbr = (n) => (BOOKS[n - 1] || [])[2] || "";   // 개역개정 약칭 (고후)
 const bookNo = (s) => NAME.get(String(s || "").replace(/\s+/g, "").toLowerCase()) || 0;
 
 /** "고린도후서 4:7-10", "고후 4:7~10", "요 3장 16절", "시편 23편", "롬 8:28-9:2", "요한복음 3:16, 18" → {book, ch, v, ch2, v2, more:[[ch,v,v2]…]} 또는 null */

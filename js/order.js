@@ -11,7 +11,9 @@ const DOTS = /[·…‥]{2,}|\.{3,}|(?:[·.]\s){3,}/g;
  * 글자들 [{ch,x,y,w,hh,fs}] → 줄 글들. 쪽을 왼쪽·오른쪽 반으로 나눠(접는 주보) 반쪽마다 위에서 아래로.
  * 같은 높이의 글자를 한 줄로 모으고, 크게 떨어진 곳은 " | "로 나눔
  */
-export function linesOf(chars, pageW) {
+export function linesOf(chars, pageW) { return rowsOf(chars, pageW).map((r) => r.text); }
+/** linesOf와 같은 줄 나눔, 줄마다 글자들도 함께: [{ text, cs }] (설교 원고를 주보 자리에 넣을 때 그 줄을 찾음) */
+export function rowsOf(chars, pageW) {
   const cs = chars.filter((c) => c.ch && c.ch.trim() || c.ch === " ");
   if (!cs.length) return [];
   const W = pageW || Math.max(...cs.map((c) => c.x + c.w));
@@ -33,7 +35,7 @@ export function linesOf(chars, pageW) {
         t += c.ch; prev = c;
       }
       t = t.replace(DOTS, " ··· ").replace(/\s+/g, " ").trim();
-      if (t) out.push(t);
+      if (t) out.push({ text: t, cs: line });
     }
   }
   return out;
@@ -199,11 +201,20 @@ function numberedSongs(line) {
  * 예배 덩어리 줄들 → 예배 준비 항목들. room: 방 이름(표지), date
  * 모르는 줄은 건너뜀. 돌려줌 { items, notes:[알아본 줄 요약] }
  */
-export function itemsFromLines(lines, { title = "", date = "", news = "" } = {}) {
+const tidyRef = (s) => String(s).replace(/[(（][^)）]*[)）]/g, "").replace(/\s+/g, " ").trim();
+/** 절이 빠진 장절(예: 줄이 접혀 ":1~12"가 다음 줄로 감)을 다음 줄이나 주보 전체에서 같은 책·장으로 찾아 채움 */
+function fullerRef(r, rest, next, all) {
+  if (!r || r.v) return r;
+  const same = (x) => x && x.book === r.book && x.ch === r.ch && x.v;
+  const joined = parseRef(rest + (next || "")); if (same(joined)) return joined;
+  for (const l of all || []) { const x = parseRef(l); if (same(x)) return x; }
+  return r;
+}
+export function itemsFromLines(lines, { title = "", date = "", news = "", all = null } = {}) {
   const items = [{ section: "예배 전", type: "cover", title, subtitle: date }], notes = [];
   let lastSermonRef = null, preacher = "";
   const songs = (lines || []).flatMap((l) => numberedSongs(l) || []).sort((a, b) => a[0] - b[0]);
-  for (const line of lines || []) {
+  for (const [li, line] of (lines || []).entries()) {
     if (numberedSongs(line)) continue;
     const p = parseLine(line); if (!p) continue;
     const sec = p.label.slice(0, 20);
@@ -234,8 +245,10 @@ export function itemsFromLines(lines, { title = "", date = "", news = "" } = {})
       continue;
     }
     if (p.kind === "bible") {
-      const r = parseRef(p.rest);
-      if (r) { lastSermonRef = r; items.push({ section: sec, type: "text", title: refLabel(r), body: "" }); notes.push(`${sec}: ${refLabel(r)}`); }
+      const r = fullerRef(parseRef(p.rest), p.rest, lines[li + 1], all || lines);
+      // 절을 끝내 못 읽었는데 주보 글에 숫자가 더 있으면 주보 글 그대로 (읽지 못한 꼴이라도 '고린도후서 7'로 줄이지 않음)
+      const label = r && !r.v && (p.rest.match(/\d+/g) || []).length > 1 ? tidyRef(p.rest) : refLabel(r);
+      if (r) { lastSermonRef = r; items.push({ section: sec, type: "text", title: label, body: "" }); notes.push(`${sec}: ${label}`); }
       else items.push({ section: sec, type: "title", title: p.rest || sec, subtitle: who });
       continue;
     }
