@@ -113,8 +113,27 @@ function byTitle(files) {
     map.get(k).files.push(f);
   }
   const list = [...map.values()];
-  list.forEach((g) => g.files.sort(sorter(false)));
+  list.forEach((g) => { g.files.sort(sorter(false)); g.files = oneEdition(g.files); });
   return list.sort((a, b) => a.title.localeCompare(b.title, "ko"));
+}
+
+/* 같은 곡의 다른 판(예: '예수 우리 왕이여.jpg' 깔끔한 악보 + '예수우리왕이여.gif' 옛 손글씨 악보)이 한 이름으로 묶이면
+   두 판이 이어서 나옴 → 한 판만 씀. 판 = 쪽 번호(_1, _2)를 뗀 같은 이름, 또는 이름이 숫자뿐인 같은 하위 폴더(은혜/1.jpg, 2.jpg).
+   고르는 순서: 쪽이 나뉜 판(여러 장 한 벌) → PDF·PNG → JPG → 그 밖(GIF 같은 옛 그림) → PPT, 같으면 이름 순 */
+const FORMAT_RANK = (f) => { const n = String(f.name || "").toLowerCase(), m = String(f.mime || "");
+  return /\.pdf$/.test(n) || /pdf/.test(m) ? 0 : /\.png$/.test(n) ? 0 : /\.jpe?g$/.test(n) ? 1 : /presentation|powerpoint/.test(m) || /\.pptx?$/.test(n) ? 3 : 2; };
+function oneEdition(files) {
+  if (files.length < 2) return files;
+  const eds = new Map();
+  for (const f of files) {
+    const b = bare(f.name), paged = pageOf(f.name, false) > 0 || !/[가-힣a-zA-Z]/.test(b);
+    const id = (f.dir || "") + "|" + (paged ? (/[가-힣a-zA-Z]/.test(b) ? b.replace(PAGE_END, "").trim() : "") : f.name);
+    if (!eds.has(id)) eds.set(id, []);
+    eds.get(id).push(f);
+  }
+  if (eds.size < 2) return files;
+  const best = [...eds.values()].sort((a, b) => (b.length > 1) - (a.length > 1) || FORMAT_RANK(a[0]) - FORMAT_RANK(b[0]))[0];
+  return best;
 }
 
 let indexCache = null;
