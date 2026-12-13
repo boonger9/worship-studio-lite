@@ -23,6 +23,13 @@ if (/[?&]setup=/.test(location.search)) document.documentElement.classList.add("
 html.setup .page > .row:first-child, html.setup .steps, html.setup #tpl-bar, html.setup #fill, html.setup #result { display: none !important; }
 html:not(.setup) #tpl-card, html:not(.setup) #helper { display: none !important; }
 html.setup .page { padding-top: 0; }
+html:not(.setup) #chk-box { display: none !important; }
+.chk-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 10px; }
+.chk-pic { border: 1px solid var(--line); border-radius: 10px; padding: 8px; }
+.chk-pic.best { border: 2px solid var(--ok, #2f9e44); }
+.chk-pic p { margin: 0 0 6px; font-size: 14px; }
+.chk-pic img { display: block; width: 100%; height: auto; border: 1px solid var(--line); }
+.chk-spot { position: absolute; border: 2px solid #e03131; border-radius: 3px; pointer-events: none; }
 </style>
 </head>
 <body>
@@ -76,8 +83,20 @@ html.setup .page { padding-top: 0; }
     <p id="tpl-check" style="margin:0"></p>
     <details id="font-box" hidden>
       <summary id="font-sum"></summary>
-      <p class="muted">한글 주보에 쓰인 글꼴입니다. 이 컴퓨터에 없는 글꼴은 굵기·느낌이 비슷한 무료 글꼴로 바꿔 그립니다. 마음에 들지 않으면 직접 골라 주세요(이 컴퓨터에 기억됩니다). 원래 글꼴을 이 컴퓨터에 설치하면 그 글꼴을 그대로 씁니다. 고친 한글 파일(.hwp)에는 원래 글꼴 이름이 그대로 남습니다.</p>
+      <p class="muted">주보에 쓰인 글꼴입니다. 이 기기에 없는 글꼴은 굵기·느낌이 비슷한 무료 글꼴로 바꿔 그립니다. 마음에 들지 않으면 직접 골라 주세요(이 기기에 기억됩니다). 한글·파워포인트 파일에는 원래 글꼴 이름이 그대로 남습니다.</p>
       <table id="font-list" style="width:100%;border-collapse:collapse;font-size:14px"></table>
+      <div class="card" style="margin:10px 0 0;padding:10px 12px">
+        <p style="margin:0 0 6px"><b>🔤 원래 글꼴 올리기</b> <span class="muted">(하고 싶을 때만)</span></p>
+        <p class="muted" style="margin:0 0 6px;font-size:14px;line-height:1.7">주보를 만들던 컴퓨터의 글꼴 파일(.ttf·.otf)을 올리면, 핸드폰에서도 <b>그 글꼴 그대로</b> 그려 원본과 더 똑같아집니다. 올린 글꼴은 교회 드라이브 <b>예배스튜디오/주보글꼴</b>에만 저장됩니다.
+        <br>찾는 곳: 윈도우 컴퓨터 <code>C:\Windows\Fonts</code> · 무료 글꼴(메이플스토리·나눔·함초롬 등)은 글꼴 이름으로 검색해 받은 파일. 핸드폰에서는 [파일]에서 고르면 됩니다.</p>
+        <div class="row"><label class="btn" style="cursor:pointer">📤 글꼴 파일 고르기<input type="file" id="font-up" accept=".ttf,.otf,.woff,.woff2,.ttc,font/*,application/octet-stream" multiple hidden></label><span class="prog" id="font-up-st"></span></div>
+      </div>
+    </details>
+    <details id="chk-box" hidden open style="margin-top:8px">
+      <summary id="chk-sum"><b>🔍 원본과 같은지 점검</b></summary>
+      <p class="muted" style="font-size:14px;line-height:1.7;margin:6px 0">한글·파워포인트·워드는 파일을 저장할 때 <b>원래 프로그램이 그린 첫 쪽 그림</b>을 파일 안에 함께 넣어 둡니다. 이 그림과, 예배 스튜디오가 그린 주보를 겹쳐 보고 점수를 매깁니다. 여러 방법으로 그려 보고 <b>가장 같은 방법</b>을 저절로 고릅니다.</p>
+      <div id="chk-out"></div>
+      <div class="row" style="margin-top:6px"><button class="btn" id="chk-run" type="button">🔍 다시 점검</button><label class="btn" style="cursor:pointer" title="원래 프로그램에서 PDF로 저장한 주보나, 인쇄한 주보 사진">📎 원본 PDF·사진으로 비교 (선택)<input type="file" id="chk-ref" accept="application/pdf,image/*" hidden></label><span class="prog" id="chk-st"></span></div>
     </details>
   </section>
 
@@ -174,6 +193,10 @@ import { loadBulletin, saveBulletin, previousBulletin, autoValues, isLong, diffP
 const hwpLib = () => import("./js/hwp.js");
 // 파워포인트(pptx) 주보일 때만 PPT 도구를 불러옴
 const pptLib = () => import("./js/pptx.js");
+// 구글로 바꿔 그리는 길 (파워포인트·워드 주보), 원본 비교, 교회 글꼴
+const gLib = () => import("./js/gdoc.js");
+const fidLib = () => import("./js/fidelity.js");
+const churchFontsReady = () => import("./js/churchfonts.js").then((m) => m.loadChurchFonts()).catch(() => []);
 
 const $ = (id) => document.getElementById(id);
 // 폰: [📄 PDF 보기]는 새 탭 대신 이 화면 위에 쪽 그림으로 (아이폰에서 빈 화면이 되는 일을 막음)
@@ -191,9 +214,19 @@ requireAdmin($("gate"), async () => {
   $("app").hidden = false;
   $("date").value = startDate(upcomingSunday());
   let files = [], tplId = "", fields = [], diffs = [];
+  let prefs = {};   // 주보 파일마다 { mode: "app" | "google", gid: 구글 사본, scores } (드라이브 다리에 기억)
+  const modeOf = (id) => { const k = kindOf(id); if (k === "hwp") return "app"; if (k === "doc") return "google"; return (prefs[id] && prefs[id].mode) || "app"; };
+  async function savePrefs(id, p) {
+    prefs = { ...prefs, [id]: { ...(prefs[id] || {}), ...p, at: Date.now() } };
+    const keep = Object.fromEntries(Object.entries(prefs).sort((a, b) => (b[1].at || 0) - (a[1].at || 0)).slice(0, 12));   // 최근 12개 파일만
+    try { prefs = (await callGas("prefs", { set: keep })).prefs || keep; } catch (e) { /* 다리가 옛 버전: 이번만 기억 */ }
+  }
+  const newBridge = (e) => /알 수 없는 요청|옛 버전/.test(String(e && e.message || e)) ? new Error("이 기능은 드라이브 다리(Apps Script) 새 버전이 필요합니다. 🩺 설치 확인 → [Apps Script 복사] → 붙여 넣기 → [배포 관리] → ✏ → 새 버전 → [배포]를 해 주세요.") : e;
   const isHwpFile = (id) => (files.find((f) => f.id === id) || {}).kind === "hwp";
   const isPptFile = (id) => (files.find((f) => f.id === id) || {}).kind === "pptx";
   const kindOf = (id) => (files.find((f) => f.id === id) || {}).kind || "doc";
+  /** 주보 그림을 눌러 고치는 주보: 한글·파워포인트, 그리고 {{표시}}가 없는 워드·구글 문서(구글로 그림) */
+  const clickEdit = (id) => isHwpFile(id) || isPptFile(id) || (kindOf(id) === "doc" && !fields.length);
   /** 드라이브의 파워포인트 파일 바이트 (구글 슬라이드면 .pptx로 받아 옴) */
   async function pptBytes(id) {
     const k = "ppt:" + id;
@@ -231,6 +264,7 @@ requireAdmin($("gate"), async () => {
   async function loadFiles() {
     err(); $("tpl-info").textContent = "주보틀 폴더 읽는 중…";
     try { files = (await callGas("bulletinFiles")).files; } catch (e) { files = []; err(e); }
+    try { prefs = (await callGas("prefs")).prefs || {}; } catch (e) { prefs = {}; }
     const saved = (await get(ref(rtdb, "private/bulletinTpl")).catch(() => null))?.val();
     const opts = files.map((f) => `<option value="${esc(f.id)}">${esc(f.name)}</option>`).join("");
     {   // 주보 틀 목록: 한글 주보는 표시가 필요 없음 → 가장 최근 실제 주보를 맨 위에, 예전 '(표시됨)' 한글 파일은 맨 아래에 '예전 방식'으로
@@ -263,6 +297,7 @@ requireAdmin($("gate"), async () => {
     $("helper").hidden = $("fill").hidden = $("font-box").hidden = true; fontPlan = []; oldStyle = false; blockSet = new Set();
     if (!f) { $("tpl-info").textContent = ""; tplBar(null, false); return; }
     $("tpl-info").textContent = f.kind === "hwp" ? "한글 주보 읽는 중… (처음엔 30초~1분)" : f.kind === "pptx" ? "파워포인트 주보 읽는 중…" : "표시 읽는 중…";
+    if (f.kind !== "doc") await churchFontsReady();   // 교회가 올린 원래 글꼴 (있으면)
     try {
       if (f.kind === "hwp") {
         const H = await hwpLib(), doc = await H.openHwp(await hwpBytes(tplId));
@@ -282,10 +317,11 @@ requireAdmin($("gate"), async () => {
       $("helper").hidden = false;
     }
     $("helper").hidden = fields.length > 0;
-    const easy = f.kind === "hwp" || f.kind === "pptx";   // 한글·파워포인트 주보는 표시가 없어도 됨: 주보 그림의 글을 눌러 바로 고침
-    if (easy) { $("helper").hidden = true; $("tpl-info").innerHTML = `✔ ${f.kind === "hwp" ? "한글" : "파워포인트"} 주보입니다. 주보 설정은 끝났습니다. <b>📰 주보</b> 화면에서 주보 그림의 고칠 글을 누르면 됩니다.`; }
+    // 한글·파워포인트 주보, 그리고 표시가 없는 워드 주보(구글 문서로 바꿔 그림)는 표시가 없어도 됨: 주보 그림의 글을 눌러 바로 고침
+    const easy = f.kind === "hwp" || f.kind === "pptx" || (f.kind === "doc" && !fields.length);
+    if (easy) { $("helper").hidden = true; $("tpl-info").innerHTML = `✔ ${f.kind === "hwp" ? "한글" : f.kind === "pptx" ? "파워포인트" : "워드·구글 문서"} 주보입니다. 주보 설정은 끝났습니다. <b>📰 주보</b> 화면에서 주보 그림의 고칠 글을 누르면 됩니다.`; }
     tplBar(f, easy || fields.length > 0);
-    if (SETUP) return;   // 교회 설정 안의 주보 설정: 고치기 화면은 열지 않음
+    if (SETUP) { if (easy) runCheck(false); return; }   // 교회 설정 안의 주보 설정: 고치기 화면은 열지 않고, 원본과 같은지 점검
     if (easy || fields.length) await fillForm();
   }
   /** 주보 설정은 교회 설정 ④에만 둠. 주보 화면에는 설정이 아직 안 됐을 때만 안내 한 줄 (설정이 끝나면 보이지 않음: 매주 보이면 헷갈림) */
@@ -301,7 +337,7 @@ requireAdmin($("gate"), async () => {
     const items = deck ? (Array.isArray(deck.items) ? deck.items : Object.values(deck.items || {})) : [];
     $("result").hidden = !(mine && mine.pdfUrl);
     if (mine && mine.pdfUrl) { $("r-drive").href = mine.pdfUrl; $("r-open").href = mine.pdfUrl; viewBytes = null; $("r-down").removeAttribute("href"); }
-    const isH = isHwpFile(tplId) || isPptFile(tplId);
+    const isH = clickEdit(tplId);
     $("hx").hidden = !isH; $("list-box").hidden = $("rare-add").hidden = isH;
     if (isH) { $("rare-box").hidden = true; $("pv").hidden = true; $("fill").hidden = false; return hwpEditor(date, items, mine, prev); }
     const auto = autoValues(fields, { date, items, prev });
@@ -484,6 +520,7 @@ requireAdmin($("gate"), async () => {
   const labelOf = (u) => String((u && u.label) || "").replace(/^[*※\s]+|[:：\s]+$/g, "") || "고칠 글";
   const pack = (e) => e.si != null
     ? { page: e.page, x: Math.round(e.x * 10) / 10, y: Math.round(e.y * 10) / 10, si: e.si, key: e.key, pi: e.pi, seg: e.seg, ...(e.box ? { box: 1 } : {}), label: String(e.label || "").slice(0, 40), t: String(e.t || "").slice(0, e.box ? 200 : 2000), v: String(e.v || "").slice(0, e.box ? 4500 : 2000) }   // 파워포인트: 쪽·글상자·문단·줄
+    : e.g ? { g: 1, page: e.page, x: Math.round(e.x * 10) / 10, y: Math.round(e.y * 10) / 10, n: e.n | 0, label: String(e.label || "").slice(0, 40), t: String(e.t || "").slice(0, 2000), v: String(e.v || "").slice(0, 2000) }   // 구글: 쪽·자리·글
     : { page: e.page, x: Math.round(e.x * 10) / 10, y: Math.round(e.y * 10) / 10, idx: e.idx, key: e.key, off: e.off, label: String(e.label || "").slice(0, 40), t: String(e.t || "").slice(0, 2000), v: String(e.v || "").slice(0, 2000) };
 
   /* 한글·파워포인트마다 다른 부분 (아래 고치기 화면은 같음) */
@@ -538,10 +575,49 @@ requireAdmin($("gate"), async () => {
       return O.pptText(slides);
     },
   };
+  /* 구글로 바꿔 그리는 주보 (파워포인트·워드): 구글 사본에 고친 글을 넣어 구글이 그린 PDF를 보여 줌 */
+  const ED_GOOGLE = {
+    lib: () => gLib(),
+    /** 시작 파일: 주보 파일이면 그 구글 사본(없으면 지금 만듦), 지난주에 만든 구글 사본이면 그대로 */
+    async bytes(id) {
+      if (id !== tplId) return { gid: id };
+      let gid = (prefs[id] || {}).gid;
+      if (!gid) { hxState("구글로 바꾸는 중… (처음 한 번, 10~40초)"); const g = await (await gLib()).convert(id).catch((e) => { throw newBridge(e); }); gid = g.gid; await savePrefs(id, { gid, gUrl: g.url }); }
+      return { gid };
+    },
+    async open(G, b) { hxState("구글에서 그리는 중… (5~20초)"); const r = await G.render(b.gid, []).catch((e) => { throw newBridge(e); }); return { gid: b.gid, pre: [], ...(await G.openPdf(r.pdf)) }; },
+    free(doc) { if (doc && doc.pages) doc.pages.forEach((p) => { p.canvas.width = p.canvas.height = 0; }); },
+    async redraw(G, doc, list) {
+      hxState("구글에서 다시 그리는 중… (5~20초)");
+      const r = await G.render(doc.gid, list), pdf = await G.openPdf(r.pdf);
+      ED_GOOGLE.free(doc); doc.pages = pdf.pages; hxState(""); return r.missed;
+    },
+    async prep(G, doc, st, date) {
+      const auto = G.autoEdits(doc.pages, date);
+      doc.pre = [...(st.pre || []), ...auto];
+      const missed = (doc.pre.length || st.edits.length) ? await ED_GOOGLE.redraw(G, doc, [...doc.pre, ...st.edits]) : [];
+      return { auto, missed: missed.length };
+    },
+    count: (G, doc) => doc.pages.length,
+    async page(G, doc, i) { const p = doc.pages[i]; return { url: URL.createObjectURL(p.blob), size: { w: p.w, h: p.h } }; },
+    unitAt(G, doc, i, x, y) { const u = G.unitAt(doc.pages[i], x, y); return u ? { ...u, page: i } : null; },
+    match: (edits, u) => edits.find((x) => x.g && x.page === u.page && Math.hypot(x.x - u.rect.x, x.y - u.rect.y) < 25),
+    make: (G, u, p) => ({ g: 1, page: u.page, x: u.rect.x, y: u.rect.y, t: u.text, n: u.n, label: labelOf(u), v: u.text }),
+    same: (G, a, b) => String(a).replace(/\s+/g, " ").trim() === String(b).replace(/\s+/g, " ").trim(),
+    async apply(G, doc, e) {
+      const list = HX.st.edits.includes(e) ? HX.st.edits : [...HX.st.edits, e];
+      const missed = await ED_GOOGLE.redraw(G, doc, [...doc.pre, ...list]);
+      if (missed.includes(e.t) && e.t !== e.v) hxState("⚠ 구글 사본에서 이 글을 찾지 못했습니다. [구글에서 열기]로 직접 고쳐 주세요.");
+      return () => { const u = G.unitNear(doc.pages[e.page], e); return u ? { ...u, page: e.page } : null; };
+    },
+    find(G, doc, e) { const u = G.unitNear(doc.pages[e.page], e); return u ? { ...u, page: e.page } : null; },
+    async text(G, doc) { return doc.pages.map((p) => p.units.map((u) => u.text).join("\n")).join("\n\n"); },
+  };
+
   const pptSi = (deck, i) => deck.slides.map((s, k) => (s.hidden ? -1 : k)).filter((k) => k >= 0)[i];
   /** 그 쪽에 넣을 고친 것들 (차례대로) */
   const pptList = (deck, si, extra) => [...deck.ed.pre, ...deck.ed.st.edits, ...(extra ? [extra] : [])].filter((e) => e.si === si);
-  const edOf = (id) => (isPptFile(id) ? ED_PPT : ED_HWP);
+  const edOf = (id) => (modeOf(id) === "google" ? ED_GOOGLE : isPptFile(id) ? ED_PPT : ED_HWP);
   const hxValues = (st) => [["#base", st.base], ...st.named.map((v) => [String(v[0]).slice(0, 30), String(v[1]).slice(0, 5000)]),
     ...st.pre.map((e) => ["#p", JSON.stringify(pack(e))]), ...st.edits.map((e) => ["#e", JSON.stringify(pack(e))]),
     // 주보 글 (예배 준비가 이 글에서 예배 순서·찬송·본문·설교 제목을 읽어 예배 방마다 화면을 채움). 한 칸 5000자라 나눠 담음
@@ -569,24 +645,25 @@ requireAdmin($("gate"), async () => {
     closeHx(false);
     HX.date = date; HX.chips = hxChips(items);
     HX.sermon = mine ? V(mine, "#sermon")[0] || "" : ""; HX.sermonDate = date; HX.prevSermon = prev ? V(prev, "#sermon")[0] || "" : ""; $("hx-sermon").hidden = true;
-    $("fill-lead").innerHTML = "주보에서 <b>고칠 글을 누르세요.</b> 그 자리에서 바로 고쳐집니다. 고치지 않은 글은 지난주 그대로 갑니다.<br><span class=\"muted\">" + (ED === ED_PPT ? "글이 길어지면 그 줄 글자만 조금씩 작게 해서 원래 자리에 맞춥니다." : "찬송은 번호만 바꿔도 점선(······)이 저절로 맞춰집니다.") + " 다 고치면 맨 아래 <b>[📰 주보 만들기]</b>를 누르세요.</span>";
+    $("fill-lead").innerHTML = "주보에서 <b>고칠 글을 누르세요.</b> 그 자리에서 바로 고쳐집니다. 고치지 않은 글은 지난주 그대로 갑니다.<br><span class=\"muted\">" + (ED === ED_GOOGLE ? "고친 글은 구글에서 다시 그려 5~20초 뒤 주보 그림에 나옵니다. 구글 앱에서 직접 고쳐도 됩니다." : ED === ED_PPT ? "글이 길어지면 그 줄 글자만 조금씩 작게 해서 원래 자리에 맞춥니다." : "찬송은 번호만 바꿔도 점선(······)이 저절로 맞춰집니다.") + " 다 고치면 맨 아래 <b>[📰 주보 만들기]</b>를 누르세요.</span>";
     // 어디서 시작할지: 이번 주에 고치던 것 > 지난주에 만든 주보 > 지난주에 고치던 것 > 주보틀
     let st;
     if (mine && V(mine, "#base").length) st = { base: V(mine, "#base")[0], named: namedOf(mine), pre: V(mine, "#p").map(J).filter(Boolean), edits: V(mine, "#e").map(J).filter(Boolean), from: "이번 주에 고치던 주보" };
     else if (prev && V(prev, "#hwp").length) st = { base: V(prev, "#hwp")[0], named: [], pre: [], edits: [], from: `지난주(${prev.date}) 주보` };
     else if (prev && V(prev, "#base").length) st = { base: V(prev, "#base")[0], named: namedOf(prev), pre: [...V(prev, "#p"), ...V(prev, "#e")].map(J).filter(Boolean), edits: [], from: `지난주(${prev.date})에 고친 내용` };
     else st = { base: tplId, named: namedOf(mine || prev), pre: [], edits: [], from: "주보틀" };
-    hxState(ED === ED_PPT ? "주보 여는 중…" : "주보 여는 중… (처음엔 30초~1분)");
+    hxState(ED === ED_HWP ? "주보 여는 중… (처음엔 30초~1분)" : "주보 여는 중…");
     $("hx-auto").textContent = "";
     try {
       let bytes;
       try { bytes = await ED.bytes(st.base); }
       catch (e) { if (st.base === tplId) throw e; st = { ...st, base: tplId, pre: [], named: [], from: "주보틀 (지난주 파일을 찾지 못함)" }; bytes = await ED.bytes(tplId); }
       if (seq !== HX.seq) return;
+      if (ED !== ED_GOOGLE) await churchFontsReady();   // 교회가 올린 원래 글꼴 (있으면)
       const doc = await ED.open(H, bytes);
       if (seq !== HX.seq) { ED.free(doc); return; }   // 그새 날짜를 바꿈
       if (HX.doc && HX.ed) HX.ed.free(HX.doc);
-      HX.doc = doc; HX.st = st; HX.ed = ED; HX.L = H; HX.hwpx = bytes[0] === 0x50;   // hwpx는 zip(PK)
+      HX.doc = doc; HX.st = st; HX.ed = ED; HX.L = H; HX.hwpx = !!bytes && bytes[0] === 0x50;   // hwpx는 zip(PK)
       await hxDraw();   // 원래 주보를 먼저 보여 주고
       hxState("이번 주 날짜로 바꾸고, 고친 곳을 넣는 중…"); await tick();
       if (seq !== HX.seq) return;
@@ -771,7 +848,7 @@ requireAdmin($("gate"), async () => {
     o.style.fontSize = ((st.fs || 13) * k) + "px"; o.style.fontWeight = st.bold ? "700" : "400"; o.style.color = st.color || "#000";
     o.style.fontFamily = st.fam ? (/[",]/.test(st.fam) ? st.fam : `"${st.fam}", serif`) : "serif";
     o.textContent = c.e.v;
-    clearTimeout(HX.timer); HX.timer = setTimeout(hxApply, HX.ed === ED_PPT ? 150 : 450);   // 파워포인트는 다시 그리기가 빨라 곧바로
+    clearTimeout(HX.timer); HX.timer = setTimeout(hxApply, HX.ed === ED_PPT ? 150 : HX.ed === ED_GOOGLE ? 1500 : 450);   // 구글은 한 번 그리는 데 몇 초라 다 치고 나서   // 파워포인트는 다시 그리기가 빨라 곧바로
   }
   $("hx-val").addEventListener("input", hxInput);
   $("hx-area").addEventListener("input", hxInput);
@@ -842,17 +919,129 @@ requireAdmin($("gate"), async () => {
     }, 1200);
   }
 
+  /* ---------- 🔍 원본과 같은지 점검 (주보 설정에서 저절로) ----------
+   * 원본 그림(파일 속 원래 프로그램 미리보기, 또는 교회가 올린 원본 PDF·사진) ↔ 여러 방법으로 그린 첫 쪽
+   * 한글: 앱 안에서 그리기 / 파워포인트: 앱 안에서 그리기 + 구글 슬라이드로 바꿔 그리기 / 워드: 구글 문서로 바꿔 그리기
+   * 가장 같은 방법을 이 주보 파일의 그리는 방법으로 기억 (드라이브 다리) */
+  let chkRef = null, chkSeq = 0;
+  async function rawBytes(id) {
+    const k = kindOf(id);
+    if (k === "hwp") return hwpBytes(id);
+    if (k === "pptx") return pptBytes(id);
+    const key = "raw:" + id;
+    if (!bytesCache.has(key)) bytesCache.set(key, Uint8Array.from(atob((await callGas("file", { id, raw: true })).base64), (c) => c.charCodeAt(0)));
+    return bytesCache.get(key);
+  }
+  const canvasUrl = (c) => c.toDataURL("image/png");
+  async function runCheck(force) {
+    const f = files.find((x) => x.id === tplId); if (!f) return;
+    const seq = ++chkSeq, out = $("chk-out"), st = (t) => { if (seq === chkSeq) $("chk-st").textContent = t || ""; };
+    $("chk-box").hidden = false;
+    const saved = prefs[tplId] || {};
+    if (!force && !chkRef && saved.sum) { $("chk-sum").innerHTML = saved.sum; out.innerHTML = `<p class="muted">이미 점검했습니다. 그림을 다시 보려면 [🔍 다시 점검]을 누르세요.</p>`; return; }
+    out.innerHTML = ""; st("원본 그림 꺼내는 중…");
+    try {
+      const F = await fidLib(), bytes = await rawBytes(tplId);
+      let ref = chkRef, from = chkRef ? "교회가 올린 원본" : "";
+      if (!ref) { const pv = await F.originalPreview(bytes); if (pv) { ref = pv.url; from = pv.from + " 프로그램이 파일에 넣어 둔 첫 쪽 그림"; } }
+      const cands = [];
+      // 1) 앱 안에서 그리기 (한글·파워포인트)
+      if (f.kind === "hwp" || f.kind === "pptx") {
+        st("예배 스튜디오가 그리는 중…");
+        try {
+          if (f.kind === "hwp") {
+            const H = await hwpLib(); await H.useFonts(fontPlan);
+            const doc = await H.openHwp(bytes);
+            try { cands.push({ mode: "app", name: "예배 스튜디오가 그림", url: canvasUrl(await H.renderPage(doc, 0, 1.4)) }); } finally { doc.free && doc.free(); }
+          } else {
+            const X = await pptLib(), deck = await X.prepare(await X.openPptx(bytes));
+            await pptFonts(deck, false);
+            const si = deck.slides.findIndex((s) => !s.hidden);
+            cands.push({ mode: "app", name: "예배 스튜디오가 그림", url: canvasUrl(await X.renderSlide(deck, Math.max(0, si), 1.4)) });
+          }
+        } catch (e) { console.warn("앱 그리기 실패", e); }
+      }
+      // 2) 구글로 바꿔 그리기 (파워포인트·워드)
+      let gfonts = [];
+      if (f.kind === "pptx" || f.kind === "doc") {
+        st("구글로 바꿔 그리는 중… (10~40초)");
+        try {
+          const G = await gLib(), g = await G.convert(tplId, force);
+          await savePrefs(tplId, { gid: g.gid, gUrl: g.url });
+          gfonts = g.fonts || [];
+          const pdf = await G.openPdf(g.pdf, 1.4);
+          cands.push({ mode: "google", name: "구글로 바꿔 그림", url: canvasUrl(pdf.pages[0].canvas), pages: pdf.pages.length, gUrl: g.url });
+        } catch (e) { cands.push({ mode: "google", name: "구글로 바꿔 그림", fail: (newBridge(e).message || String(e)) }); }
+      }
+      if (seq !== chkSeq) return;
+      // 3) 원본과 겹쳐 보기
+      st(ref ? "원본과 겹쳐 보는 중…" : "");
+      const ok = cands.filter((c) => c.url);
+      if (ref) for (const c of ok) Object.assign(c, await F.compareImages(ref, c.url));
+      const best = ref && ok.length ? ok.reduce((a, b) => (b.score > a.score ? b : a)) : ok.find((c) => c.mode === modeOf(tplId)) || ok[0];
+      if (best && f.kind === "pptx" && ref) await savePrefs(tplId, { mode: best.mode, scores: Object.fromEntries(ok.map((c) => [c.mode, c.score])) });
+      // 4) 쉬운 말로
+      const missing = (fontPlan || []).filter((p) => p.key && !p.church).map((p) => p.name);
+      const thumb = ref && !chkRef;   // 파일 속 미리보기는 작고 흐려서 점수가 낮게 나옴 → 판정만 보정
+      const vOf = (c) => F.verdict(c.score + (thumb ? F.thumbBonus(c.refW) : 0));
+      const pics = cands.map((c) => {
+        if (c.fail) return `<div class="chk-pic"><p><b>${esc(c.name)}</b></p><p class="muted">그리지 못했습니다: ${esc(c.fail)}</p></div>`;
+        const v = c.score != null ? vOf(c) : null;
+        return `<div class="chk-pic${c === best && ok.length > 1 ? " best" : ""}"><p><b>${esc(c.name)}</b>${c === best && ok.length > 1 ? " ← <b>이 방법을 씁니다</b>" : ""}</p>
+          <div style="position:relative"><img src="${c.url}" alt="">${(c.spots || []).map((r) => `<i class="chk-spot" style="left:${(r.x * 100).toFixed(1)}%;top:${(r.y * 100).toFixed(1)}%;width:${(r.w * 100).toFixed(1)}%;height:${(r.h * 100).toFixed(1)}%"></i>`).join("")}</div>
+          <p>${v ? `${v.mark} 원본과 <b>${Math.round(c.score)}점</b> · ${esc(v.text)}` : ""}${c.spots && c.spots.length ? ` <span class="muted">(빨간 네모 = 원본과 다른 곳)</span>` : ""}</p>
+          ${!ref && ok.length > 1 ? `<button type="button" class="btn" data-mode="${c.mode}">${c.mode === modeOf(tplId) ? "✔ 지금 이 방법" : "이 방법 쓰기"}</button>` : ""}
+          ${c.gUrl ? `<p class="muted" style="font-size:13px">구글 사본은 <a href="${esc(c.gUrl)}" target="_blank" rel="noopener">구글 ${f.kind === "pptx" ? "슬라이드" : "문서"}에서 열기</a> — 핸드폰 구글 앱에서도 직접 고칠 수 있고, 고친 모양이 매주 그대로 나옵니다.</p>` : ""}</div>`;
+      }).join("");
+      const tips = [];
+      if (!ref) tips.push("이 파일에는 원래 프로그램이 그린 미리보기 그림이 없어 점수를 매기지 못했습니다. 그림을 보고 더 같은 쪽을 고르시거나, <b>📎 원본 PDF·사진으로 비교</b>로 원래 주보 PDF(또는 사진)를 올려 주세요.");
+      if (missing.length && f.kind !== "doc") tips.push(`이 기기에 없는 글꼴 <b>${missing.length}개</b>(${missing.slice(0, 6).map(esc).join(", ")}${missing.length > 6 ? " 등" : ""})는 비슷한 무료 글꼴로 그렸습니다. 원래 글꼴 파일을 위 <b>🔤 원래 글꼴 올리기</b>로 올리면 더 똑같아집니다. (하고 싶을 때만)`);
+      if (gfonts.length) tips.push(`구글에 없는 글꼴이라 구글 사본에서 바꾼 것: ${gfonts.slice(0, 8).map((x) => `${esc(x[0])} → ${esc(x[1])}`).join(", ")}. (구글 쪽은 교회가 올린 글꼴을 쓸 수 없습니다)`);
+      const g = ok.find((c) => c.mode === "google");
+      if (g && g.pages) { const want = await F.savedPages(bytes); if (want && g.pages !== want) tips.push(`⚠ 원래 파일은 <b>${want}쪽</b>인데 구글로 바꾸니 <b>${g.pages}쪽</b>이 되었습니다. ${f.kind === "doc" ? "구글 문서에서 열어 넘친 곳(빈 줄·표 높이)을 한 번 줄여 주세요. 고친 구글 문서는 매주 그대로 씁니다." : ""}`); }
+      out.innerHTML = `<div class="chk-grid">${ref ? `<div class="chk-pic"><p><b>원본</b> <span class="muted">(${esc(from)})</span></p><img src="${ref}" alt=""></div>` : ""}${pics}</div>`
+        + (tips.length ? `<ul style="line-height:1.7;margin:8px 0 0;padding-left:20px">${tips.map((t) => `<li>${t}</li>`).join("")}</ul>` : "");
+      out.querySelectorAll("[data-mode]").forEach((b) => b.onclick = async () => { await savePrefs(tplId, { mode: b.dataset.mode }); runCheck(true); });
+      const bv = best && best.score != null ? vOf(best) : null;
+      $("chk-sum").innerHTML = `<b>🔍 원본과 같은지 점검</b>${bv ? ` — ${bv.mark} ${esc(bv.text)} (${Math.round(best.score)}점${ok.length > 1 ? ", " + esc(best.name) : ""})` : ""}`;
+      if (bv && !chkRef) await savePrefs(tplId, { sum: $("chk-sum").innerHTML });
+      st("");
+    } catch (e) { st(""); out.innerHTML = `<p class="muted">점검하지 못했습니다: ${esc(newBridge(e).message || e)}</p>`; }
+  }
+  $("chk-run").onclick = () => runCheck(true);
+  $("chk-ref").onchange = async (ev) => {
+    const file = ev.target.files[0]; ev.target.value = ""; if (!file) return;
+    try {
+      if (/pdf/.test(file.type) || /\.pdf$/i.test(file.name)) {
+        const D = await import("./js/drive.js"), pics = await D.pdfToImages(new Uint8Array(await file.arrayBuffer()), "print");
+        chkRef = pics[0] && pics[0].url;
+      } else chkRef = URL.createObjectURL(file);
+      runCheck(true);
+    } catch (e) { err(e); }
+  };
+  $("font-up").onchange = async (ev) => {
+    const list = [...ev.target.files]; ev.target.value = ""; if (!list.length) return;
+    try {
+      const C = await import("./js/churchfonts.js");
+      const done = await C.uploadFonts(list, (t) => { $("font-up-st").textContent = t; });
+      $("font-up-st").textContent = "✔ 올렸습니다: " + done.map((d) => d.names[0] || d.name).join(", ");
+      await useTpl();   // 새 글꼴로 다시 그리고 (주보 설정이면) 다시 점검
+      if (SETUP) runCheck(true);
+    } catch (e) { $("font-up-st").textContent = ""; err(newBridge(e)); }
+  };
+
   /** 글꼴 표: 쓰인 글꼴마다 이 컴퓨터에 있는지, 없으면 무엇으로 바꾸는지 (직접 고를 수 있음) */
   async function showFonts(L) {
     const H = L || await hwpLib();
     fontPlan = await H.planFonts(fontSrc);
     const sub = fontPlan.filter((p) => p.key);
-    $("font-sum").innerHTML = sub.length ? `🔤 글꼴 ${fontPlan.length}개 중 <b>${sub.length}개</b>는 이 컴퓨터에 없어 비슷한 무료 글꼴로 바꿔 그립니다: ${sub.map((p) => `${esc(p.name)} → ${esc(H.FONTS[p.key][1])}`).join(", ")}`
-      : `🔤 글꼴 ${fontPlan.length}개: 모두 이 컴퓨터에 있습니다`;
+    const ch = sub.filter((p) => p.church), free = sub.filter((p) => !p.church);
+    $("font-sum").innerHTML = !sub.length ? `🔤 글꼴 ${fontPlan.length}개: 모두 이 기기에 있습니다`
+      : (ch.length ? `🔤 교회가 올린 원래 글꼴 <b>${ch.length}개</b>로 그립니다. ` : "🔤 ") + (free.length ? `글꼴 ${fontPlan.length}개 중 <b>${free.length}개</b>는 이 기기에 없어 비슷한 무료 글꼴로 그립니다: ${free.map((p) => `${esc(p.name)} → ${esc(H.FONTS[p.key][1])}`).join(", ")}` : "");
     const opts = (p) => (p.local ? `<option value="원래" ${p.key ? "" : "selected"}>원래 글꼴 (이 컴퓨터에 있음)</option>` : "")
       + Object.entries(H.FONTS).map(([k, v]) => `<option value="${esc(k)}" ${p.key === k ? "selected" : ""}>${esc(v[1])}${k === p.guessed ? " ← 추천" : ""}</option>`).join("");
     $("font-list").innerHTML = `<tr><th align="left">주보에 쓰인 글꼴</th><th align="left">글자 예</th><th align="left">이 컴퓨터</th><th align="left">그릴 글꼴</th></tr>` + fontPlan.map((p, i) =>
-      `<tr style="border-top:1px solid var(--line)"><td>${esc(p.name)}</td><td class="muted">${esc(p.sample.slice(0, 10))}</td><td>${p.local ? "✔ 있음" : "없음"}</td>
+      `<tr style="border-top:1px solid var(--line)"><td>${esc(p.name)}</td><td class="muted">${esc(p.sample.slice(0, 10))}</td><td>${p.local ? "✔ 있음" : p.church ? "✔ 교회 글꼴" : "없음"}</td>
        <td><select data-font="${i}">${opts(p)}</select></td></tr>`).join("");
     $("font-list").querySelectorAll("[data-font]").forEach((el) => el.onchange = () => {
       const p = fontPlan[+el.dataset.font];
@@ -864,7 +1053,7 @@ requireAdmin($("gate"), async () => {
 
   $("tpl").onchange = async () => { await bulSaver.flush(); bulDate = ""; tplId = $("tpl").value; await set(ref(rtdb, "private/bulletinTpl"), tplId).catch(() => {}); useTpl(); };
   $("tpl-reload").onclick = loadFiles;
-  onDatePick($("date"), async () => { await bulSaver.flush(); bulDate = ""; history.replaceState(null, "", "?date=" + $("date").value); if (fields.length || isHwpFile(tplId) || isPptFile(tplId)) fillForm(); });
+  onDatePick($("date"), async () => { await bulSaver.flush(); bulDate = ""; history.replaceState(null, "", "?date=" + $("date").value); if (fields.length || clickEdit(tplId)) fillForm(); });
 
   // 표시 도우미
   $("h-diff").onclick = async () => {
@@ -1018,7 +1207,16 @@ requireAdmin($("gate"), async () => {
     let values = [...document.querySelectorAll("[data-f]")].map((el) => [el.dataset.f, el.value]);
     try {
       let r, pdfBytes = null; $("r-check").innerHTML = "";
-      if (isPptFile(tplId)) {
+      if (HX.ed === ED_GOOGLE && HX.doc) {
+        // 구글로 그리는 주보: 구글 사본에 고친 글을 넣어 구글이 PDF로 → 주보PDF 폴더에 PDF와 고친 구글 사본 저장 (다음 주는 이 사본에서 시작)
+        await hxFlush(); clearTimeout(HX.saveT);
+        const G = await gLib(), st = HX.st;
+        $("prog").textContent = "구글에서 주보 만드는 중… (10~40초)";
+        r = await G.make(HX.doc.gid, date, [...HX.doc.pre, ...st.edits]);
+        values = [...hxValues(st), ...(r.gid ? [["#hwp", r.gid]] : [])];
+        r.pptUrl = r.gUrl;
+        if (r.missed && r.missed.length) r.warn = `고쳐 둔 곳 ${r.missed.length}군데를 구글 사본에서 찾지 못했습니다. PDF를 확인해 주세요`;
+      } else if (isPptFile(tplId)) {
         // 파워포인트 주보: 주보 그림에서 고친 그대로(줄마다 글자 크기 맞춘 것까지) 쪽마다 그려 PDF로 → PDF와 .pptx 저장
         const X = await pptLib();
         await hxFlush(); clearTimeout(HX.saveT);
@@ -1068,6 +1266,7 @@ requireAdmin($("gate"), async () => {
       await saveBulletin(date, { tplId, values, pdfUrl: r.url });
       $("r-hwp").hidden = !r.hwpUrl; if (r.hwpUrl) $("r-hwp").href = r.hwpUrl;
       $("r-ppt").hidden = !r.pptUrl; if (r.pptUrl) $("r-ppt").href = r.pptUrl;
+      $("r-ppt").textContent = r.gUrl ? "📝 구글에서 열기" : "📊 파워포인트 파일";
       if (pdfBytes || r.base64) {
         const blob = new Blob([pdfBytes || Uint8Array.from(atob(r.base64), (c) => c.charCodeAt(0))], { type: "application/pdf" });
         const url = URL.createObjectURL(blob);
