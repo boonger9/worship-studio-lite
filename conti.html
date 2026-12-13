@@ -25,9 +25,11 @@ addEventListener("error", function (e) {
     <h1 class="grow">🎼 콘티</h1>
     <label class="row">예배 날짜 <input type="date" id="date" style="width:auto"></label>
   </div>
+  <!-- 예배 방: 예배 준비와 같은 방 (주일 낮·오후·수요·금요·특별) -->
+  <div class="rooms" id="rooms" role="tablist" aria-label="예배 방"></div>
   <section class="card">
     <h2>넣을 곡</h2>
-    <p class="muted">예배 준비에 넣은 찬송가·복음송가가 순서대로 나옵니다. 빼거나 더할 수 있습니다. 고친 목록은 <b>저절로 저장</b>되어, 나갔다 들어와도 그대로 있습니다.</p>
+    <p class="muted">이 예배의 주보·예배 준비에 적힌 찬송·찬양이 먼저 들어옵니다. 빼거나 더하면 <b>저절로 저장</b>되고, 더한 곡은 이 예배 준비의 <b>'찬양' 순서에도 저절로 들어가</b> 예배 화면(PPT)이 됩니다.</p>
     <p class="muted" id="src" style="font-size:13px"></p>
     <ul class="admins" id="songs"></ul>
     <div class="row">
@@ -35,7 +37,20 @@ addEventListener("error", function (e) {
       <input type="text" id="add-title" list="gospel-list" placeholder="복음송가 제목" style="flex:1;min-width:160px"><button class="btn" id="add-gospel">＋ 찬양</button>
       <datalist id="gospel-list"></datalist>
     </div>
-    <div class="row"><button class="btn" id="refill" hidden>↺ 예배 준비 곡으로 다시 채우기</button></div>
+    <div class="row"><button class="btn" id="refill" hidden>↺ 주보·예배 준비 곡으로 다시 채우기</button></div>
+    <p class="muted" id="deck-msg" style="font-size:13px;margin:6px 0 0"></p>
+  </section>
+  <section class="card" id="share">
+    <h2>📱 찬양팀과 나누기</h2>
+    <p class="muted">아래 링크나 QR을 찬양팀 단톡방에 <b>한 번만</b> 올려 두세요. 찬양팀은 로그인 없이 자기 폰에서 <b id="sh-room">이 예배</b>의 그 주 콘티 악보를 보고 <b>PDF로 저장</b>할 수 있습니다. (보기만 됩니다. 고치는 건 관리자만)</p>
+    <div class="row" style="align-items:flex-start;gap:16px">
+      <div id="sh-qr" style="width:150px;height:150px;background:#fff;border:1px solid var(--line);border-radius:8px;flex:none"></div>
+      <div class="grow" style="min-width:220px">
+        <input type="text" id="sh-url" readonly style="width:100%;font-size:14px">
+        <div class="row" style="margin-top:8px"><button class="btn primary" id="sh-copy">📋 링크 복사</button><a class="btn" id="sh-open" target="_blank" rel="noopener">👀 찬양팀 화면 미리 보기</a></div>
+        <p class="muted" id="sh-state" style="font-size:13px;margin:8px 0 0"></p>
+      </div>
+    </div>
   </section>
   <div class="row"><button class="btn primary big" id="make">🎼 콘티 PDF 만들기</button><span class="prog" id="prog"></span></div>
   <section class="card" id="result" hidden>
@@ -56,9 +71,14 @@ import { onDatePick, startDate } from "./js/dateinput.js";
 import { requireAdmin, rtdb, ref, get, set, remove } from "./js/firebase.js";
 import { autosaver, readDraft, writeDraft, dropDraft, isPermission } from "./js/autosave.js";
 import { esc } from "./js/render.js";
-import { loadDeck, upcomingSunday } from "./js/deck.js";
-import { loadDriveIndex, callGas } from "./js/drive.js";
-import { songsFromItems, contiFiles, buildContiPdf } from "./js/conti.js";
+import { loadDeck, saveDeck, upcomingSunday, starterItems } from "./js/deck.js";
+import { loadDriveIndex, callGas, filesForItem, fileToImages } from "./js/drive.js";
+import { mediaKeyFor, uploadMedia, cleanOldMedia } from "./js/media.js";
+import { watchRooms, getRooms, roomOf, deckIdOf, parseDeckId, nextDay, starterFor, MAIN_ROOM } from "./js/rooms.js";
+import { splitServices, usableServices, itemsFromLines, newsOf } from "./js/order.js";
+import { loadBulletin } from "./js/bulletin.js";
+import { qrSvg } from "./js/viewers.js";
+import { songsFromItems, contiFiles, buildContiPdf, prepareScores, needsScore, songKey, syncSongs, songName } from "./js/conti.js";
 
 const $ = (id) => document.getElementById(id);
 // 폰: [📄 PDF 보기]는 새 탭 대신 이 화면 위에 쪽 그림으로 (아이폰에서 빈 화면이 되는 일을 막음)
@@ -72,18 +92,55 @@ document.addEventListener("click", async (e) => {
 
 requireAdmin($("gate"), async () => {
   $("app").hidden = false;
-  $("date").value = startDate(upcomingSunday());
-  let songs = [], index = null, curDate = "";
-  const clean = (list) => list.slice(0, 99).map((s) => s.kind === "hymn" ? { kind: "hymn", no: +s.no, label: String(s.label).slice(0, 260) } : { kind: "gospel", title: String(s.title).slice(0, 200), label: String(s.label).slice(0, 260) });
-  // 고친 곡 목록은 contis/{날짜} 에 저장 (여러 PC·폰에서 이어 쓰기). 옛 보안 규칙이면 이 기기에만
-  const saver = autosaver(async () => {
-    const date = curDate; if (!date) return { skip: true };
-    const key = "conti:" + date, dr = readDraft(key);
-    try { await set(ref(rtdb, "contis/" + date), { songs: clean(songs), at: Date.now() }); }
-    catch (e) { if (isPermission(e)) return { local: true, note: "🩺 설치 확인 ⑤에서 보안 규칙을 새로 붙여 넣으면 다른 기기에서도 보입니다" }; throw e; }
-    dropDraft(key, dr && dr.at);
+  const params = new URLSearchParams(location.search);
+  const fromUrl = parseDeckId(params.get("date") ? params.get("date") + (params.get("room") && params.get("room") !== MAIN_ROOM ? "_" + params.get("room") : "") : "");
+  let room = fromUrl ? fromUrl.room : (localStorage.getItem("wsl:room") || MAIN_ROOM);
+  $("date").value = fromUrl ? fromUrl.date : startDate(upcomingSunday());
+  if (!fromUrl && room !== MAIN_ROOM) { const r = roomOf(room); if (r.day > 0) $("date").value = nextDay(r.day); }
+  let songs = [], index = null, curId = "", edited = false, oldRules = false;
+  const idNow = () => deckIdOf($("date").value, room);
+  const urlNow = () => history.replaceState(null, "", `?date=${$("date").value}${room === MAIN_ROOM ? "" : "&room=" + room}`);
+  const clean = (list) => list.slice(0, 99).map((s) => {
+    const o = s.kind === "hymn" ? { kind: "hymn", no: +s.no, label: String(s.label).slice(0, 260) } : { kind: "gospel", title: String(s.title).slice(0, 200), label: String(s.label).slice(0, 260) };
+    if (s.mkey && +s.pages > 0) { o.mkey = String(s.mkey).slice(0, 40); o.pages = Math.min(200, +s.pages); }
+    return o;
   });
-  const mark = () => { if (!curDate) return; writeDraft("conti:" + curDate, clean(songs)); saver.touch(); $("src").textContent = "✏ 고친 곡 목록입니다."; $("refill").hidden = false; };
+
+  /* ---------- 예배 방 탭 (예배 준비와 같은 방) ---------- */
+  function paintRooms(list) {
+    $("rooms").innerHTML = list.map((r) => `<button type="button" class="room${r.key === room ? " on" : ""}" role="tab" aria-selected="${r.key === room}" data-room="${r.key}">${esc(r.name)}</button>`).join("");
+  }
+  watchRooms((list) => { paintRooms(list); paintShare(); });
+  $("rooms").addEventListener("click", async (e) => {
+    const b = e.target.closest("[data-room]"); if (!b || b.dataset.room === room) return;
+    clearTimeout(prepT); await saver.flush();
+    room = b.dataset.room; localStorage.setItem("wsl:room", room);
+    const r = roomOf(room);
+    if (r.day >= 0 && new Date($("date").value + "T00:00").getDay() !== r.day) $("date").value = nextDay(r.day);   // 수요기도회 → 다가오는 수요일
+    paintRooms(getRooms()); urlNow(); load();
+  });
+
+  /* ---------- 저장: contis/{예배} (찬양팀 화면도 여기서 읽음) ---------- */
+  const saver = autosaver(async () => {
+    const id = curId; if (!id) return { skip: true };
+    const key = "conti:" + id, dr = readDraft(key);
+    try { await set(ref(rtdb, "contis/" + id), { songs: clean(songs), at: Date.now(), edited }); oldRules = false; }
+    catch (e) {
+      if (isPermission(e)) { oldRules = true; paintShare(); return { local: true, note: "🩺 설치 확인 ⑤에서 보안 규칙을 새로 붙여 넣으면 다른 기기·찬양팀에게도 보입니다" }; }
+      throw e;
+    }
+    dropDraft(key, dr && dr.at);
+    paintShare();
+  });
+  let prepT = null;
+  /** 사람이 고쳤을 때: 저장 + 예배 준비 '찬양' 순서에 반영 + 악보 그림 준비 */
+  const mark = () => {
+    if (!curId) return;
+    edited = true;
+    writeDraft("conti:" + curId, { songs: clean(songs), edited: true }); saver.touch();
+    $("src").textContent = "✏ 고친 곡 목록입니다."; $("refill").hidden = false;
+    clearTimeout(prepT); prepT = setTimeout(() => { toDeck(curId).then(prepPass); }, 1500);
+  };
 
   function paint() {
     $("songs").innerHTML = songs.map((s, i) => {
@@ -92,29 +149,127 @@ requireAdmin($("gate"), async () => {
         <button class="btn" data-up="${i}">↑</button><button class="btn danger" data-del="${i}">빼기</button></li>`;
     }).join("") || `<li class="muted">곡이 없습니다. 아래에서 더해 주세요.</li>`;
   }
-  const fromDeck = async (date) => { const deck = await loadDeck(date); return songsFromItems(deck ? (Array.isArray(deck.items) ? deck.items : Object.values(deck.items || {})) : []); };
-  async function load() {
-    $("err").textContent = ""; $("result").hidden = true;
-    saver.reset(); curDate = "";
-    const date = $("date").value;
-    let mine = false;
-    try {
-      const saved = (await get(ref(rtdb, "contis/" + date)).catch(() => null))?.val();
-      const dr = readDraft("conti:" + date);
-      if (dr && Array.isArray(dr.data) && (!saved || dr.at > (+saved.at || 0))) { songs = dr.data; mine = true; curDate = date; saver.touch(); }
-      else if (saved && saved.songs) { songs = (Array.isArray(saved.songs) ? saved.songs : Object.values(saved.songs)).filter(Boolean); mine = true; if (dr) dropDraft("conti:" + date); }
-      else songs = await fromDeck(date);
-    } catch (e) { songs = []; $("err").textContent = e.message; }
-    curDate = date;
-    $("src").textContent = mine ? "✏ 고친 곡 목록입니다. 예배 준비에서 곡을 바꿨다면 [↺ 예배 준비 곡으로 다시 채우기]를 누르세요." : songs.length ? "예배 준비에서 가져온 곡입니다." : "";
-    $("refill").hidden = !mine;
-    paint();
+
+  /* ---------- 처음 채우기: 예배 준비 순서 → 없으면 그 주 주보(수·금은 앞 주일 주보) ---------- */
+  const sundayOf = (date) => { const d = new Date(date + "T12:00:00Z"); d.setUTCDate(d.getUTCDate() - d.getUTCDay()); return d.toISOString().slice(0, 10); };
+  const listOf = (deck) => (deck ? (Array.isArray(deck.items) ? deck.items : Object.values(deck.items || {})).filter(Boolean) : []);
+  async function bulletinItems(id) {
+    const { date, room: rk } = parseDeckId(id);
+    const b = await loadBulletin(sundayOf(date));
+    const txt = b && Array.isArray(b.values) ? b.values.filter((v) => v && v[0] === "#txt").map((v) => v[1]).join("") : "";
+    if (!txt) return null;
+    const services = usableServices(splitServices(txt));
+    if (!services[rk]) return null;
+    return itemsFromLines(services[rk], { title: roomOf(rk).name, date, news: newsOf(txt), all: txt.split("\n") }).items;
   }
+  async function derived(id) {
+    const deck = await loadDeck(id).catch(() => null);
+    if (deck && listOf(deck).length) return { songs: songsFromItems(listOf(deck)), from: "예배 준비" };
+    const bi = await bulletinItems(id).catch(() => null);
+    return bi ? { songs: songsFromItems(bi), from: "주보" } : { songs: [], from: "" };
+  }
+  /** 전에 올려 둔 악보 그림(mkey)은 같은 곡이면 그대로 씀 */
+  const keepKeys = (list, old) => list.map((s) => { const o = (old || []).find((x) => x && songKey(x) === songKey(s) && x.mkey); return o ? { ...s, mkey: o.mkey, pages: o.pages } : s; });
+
+  async function load() {
+    $("err").textContent = ""; $("result").hidden = true; $("deck-msg").textContent = "";
+    saver.reset(); clearTimeout(prepT); curId = "";
+    const id = idNow();
+    let saved = null, from = "";
+    try {
+      saved = (await get(ref(rtdb, "contis/" + id)).catch(() => null))?.val();
+      const savedSongs = saved && saved.songs ? (Array.isArray(saved.songs) ? saved.songs : Object.values(saved.songs)).filter(Boolean) : null;
+      const dr = readDraft("conti:" + id);
+      const drSongs = dr && dr.data ? (Array.isArray(dr.data) ? dr.data : dr.data.songs) : null;
+      // 옛 콘티(edited 표시 없음)는 사람이 고친 것으로 봄
+      if (Array.isArray(drSongs) && (!saved || dr.at > (+saved.at || 0))) { songs = drSongs; edited = dr.data.edited !== false; curId = id; saver.touch(); }
+      else if (savedSongs && saved.edited !== false) { songs = savedSongs; edited = true; if (dr) dropDraft("conti:" + id); }
+      else { const d = await derived(id); songs = keepKeys(d.songs, savedSongs); edited = false; from = d.from; }
+    } catch (e) { songs = []; $("err").textContent = e.message; }
+    if (id !== idNow()) return;
+    curId = id;
+    // 주보·예배 준비가 바뀌어 가져온 곡이 달라졌으면 찬양팀 화면도 새로 (저절로 저장)
+    if (!edited && songs.length && JSON.stringify(clean(songs)) !== JSON.stringify(saved && saved.songs ? clean((Array.isArray(saved.songs) ? saved.songs : Object.values(saved.songs)).filter(Boolean)) : [])) saver.touch();
+    $("src").textContent = edited ? "✏ 고친 곡 목록입니다. 주보·예배 준비 곡으로 돌아가려면 [↺ 다시 채우기]를 누르세요."
+      : songs.length ? `${from}에서 가져온 곡입니다.` : "주보·예배 준비에 이 예배의 곡이 아직 없습니다. 아래에서 곡을 더해 주세요.";
+    $("refill").hidden = !edited;
+    paint(); paintShare();
+    prepPass();
+  }
+
+  /* ---------- 콘티 → 예배 준비 '찬양' 순서 ---------- */
+  async function toDeck(id) {
+    if (!edited || id !== curId) return;
+    try {
+      const deck = await loadDeck(id);
+      let items = listOf(deck);
+      if (!items.length) {   // 예배가 아직 없으면 주보 순서(없으면 기본 순서)로 만들고 넣음
+        const { date } = parseDeckId(id);
+        items = (await bulletinItems(id).catch(() => null)) || starterFor(room, date) || starterItems(date).map((it, i) => (i === 0 ? { ...it, title: roomOf(room).name } : it));
+      }
+      const r = syncSongs(items, songs);
+      if (!r.changed && deck) return;
+      if (!index) index = await loadDriveIndex();
+      // 새로 들어간 찬송·찬양의 예배 화면 그림 (예배 준비 화면과 같은 방식)
+      for (const it of r.items) {
+        if (it.type !== "hymn" && it.type !== "gospel") continue;
+        const files = filesForItem(index, it); if (!files.length) continue;
+        const mkey = mediaKeyFor(it, files); if (it.mkey === mkey && +it.pages > 0) continue;
+        $("deck-msg").innerHTML = `<span class="prog">🖼 예배 화면 준비 중 · ${esc(files[0].name)}</span>`;
+        const urls = []; for (const f of files) for (const im of await fileToImages(f.id, "screen")) urls.push(im.url);
+        await uploadMedia(id, mkey, urls); it.mkey = mkey; it.pages = urls.length;
+      }
+      if (id !== curId) return;
+      await saveDeck(id, { title: (deck && deck.title) || roomOf(room).name, items: r.items, base: deck && deck.base ? (Array.isArray(deck.base) ? deck.base : Object.values(deck.base)) : null });
+      $("deck-msg").innerHTML = `✔ <a href="edit.html?date=${id.slice(0, 10)}${room === MAIN_ROOM ? "" : "&room=" + room}">예배 준비</a>의 '찬양' 순서에도 넣었습니다.`;
+    } catch (e) { $("deck-msg").textContent = "⚠ 예배 준비에 넣지 못했습니다: " + (isPermission(e) ? "보안 규칙을 새로 붙여 넣어 주세요 (🩺 설치 확인 ⑤)" : e.message); }
+  }
+
+  /* ---------- 찬양팀 화면용 악보 그림 (드라이브 → media) ---------- */
+  let prepBusy = false, prepAgain = false;
+  async function prepPass() {
+    if (prepBusy) { prepAgain = true; return; }
+    const id = curId; if (!id || !songs.length) return;
+    prepBusy = true;
+    try {
+      if (!index) index = await loadDriveIndex();
+      paint();
+      if (!songs.some((s) => needsScore(index, s))) { paintShare(); return; }
+      const list = songs;
+      const bad = await prepareScores(id, list, index, (k, n, s) => { $("sh-state").innerHTML = `<span class="prog">🎼 찬양팀 악보 올리는 중 ${k}/${n} · ${esc(s.label)}</span>`; });
+      if (id !== curId || list !== songs) return;
+      if (edited) writeDraft("conti:" + id, { songs: clean(songs), edited: true });
+      saver.touch(); await saver.flush();
+      cleanOldMedia(id.slice(0, 10));
+      paintShare(bad);
+    } catch (e) { $("sh-state").textContent = "⚠ 악보를 올리지 못했습니다: " + e.message; }
+    finally { prepBusy = false; if (prepAgain) { prepAgain = false; prepPass(); } }
+  }
+
+  /* ---------- 📱 찬양팀 링크·QR (방마다 한 번 올려 두면 매주 그 주 콘티) ---------- */
+  function paintShare(bad = []) {
+    const r = roomOf(room);
+    const url = new URL(`team.html?room=${room}`, location.href).href;
+    $("sh-room").textContent = r.name;
+    if ($("sh-url").value !== url) { $("sh-url").value = url; $("sh-qr").innerHTML = qrSvg(url, 4); $("sh-open").href = `team.html?room=${room}&date=${$("date").value}`; }
+    const n = songs.filter((s) => s.mkey && +s.pages > 0).length;
+    $("sh-state").innerHTML = oldRules ? `<span class="ed-hint bad">⚠ 보안 규칙이 옛 것이라 찬양팀이 볼 수 없습니다. <a href="check.html">🩺 설치 확인</a> ⑤에서 보안 규칙을 새로 붙여 넣어 주세요.</span>`
+      : !songs.length ? "곡을 넣으면 찬양팀 화면에 올라갑니다."
+      : `✔ 찬양팀 화면에 악보 ${n}/${songs.length}곡이 올라가 있습니다.` + (bad.length ? ` <span class="ed-hint bad">⚠ 악보 없음: ${bad.map(esc).join(", ")}</span>` : "");
+  }
+  $("sh-copy").onclick = async () => {
+    try { await navigator.clipboard.writeText($("sh-url").value); $("sh-copy").textContent = "✔ 복사했습니다"; }
+    catch (e) { $("sh-url").select(); document.execCommand("copy"); $("sh-copy").textContent = "✔ 복사했습니다"; }
+    setTimeout(() => { $("sh-copy").textContent = "📋 링크 복사"; }, 2000);
+  };
+
   $("refill").onclick = async () => {
-    if (!confirm("고친 목록을 지우고 예배 준비에 넣은 곡으로 다시 채울까요?")) return;
-    const date = curDate; saver.reset();
-    try { await remove(ref(rtdb, "contis/" + date)); } catch (e) { /* 옛 규칙이면 이 기기 사본만 지움 */ }
-    try { localStorage.removeItem("wsl:draft:conti:" + date); } catch (e) {}
+    if (!confirm("고친 목록을 지우고 주보·예배 준비에 적힌 곡으로 다시 채울까요?")) return;
+    const id = curId; saver.reset();
+    try { localStorage.removeItem("wsl:draft:conti:" + id); } catch (e) {}
+    const old = songs, d = await derived(id);
+    songs = keepKeys(d.songs, old); edited = false;
+    try { await set(ref(rtdb, "contis/" + id), { songs: clean(songs), at: Date.now(), edited: false }); } catch (e) { try { await remove(ref(rtdb, "contis/" + id)); } catch (x) {} }
     await load();
   };
   $("songs").onclick = (e) => {
@@ -122,32 +277,37 @@ requireAdmin($("gate"), async () => {
     if (d.del) songs.splice(+d.del, 1);
     else if (d.up && +d.up > 0) [songs[+d.up - 1], songs[+d.up]] = [songs[+d.up], songs[+d.up - 1]];
     else return;
-    mark(); paint();
+    songs = songs.slice(); mark(); paint();
   };
-  $("add-hymn").onclick = () => { const no = +$("add-no").value; if (no > 0) { songs.push({ kind: "hymn", no, label: `찬송 ${no}장` }); $("add-no").value = ""; mark(); paint(); } };
-  $("add-gospel").onclick = () => { const t = $("add-title").value.trim(); if (t) { songs.push({ kind: "gospel", title: t, label: `찬양 ${t}` }); $("add-title").value = ""; mark(); paint(); } };
-  onDatePick($("date"), async () => { await saver.flush(); history.replaceState(null, "", "?date=" + $("date").value); load(); });
+  $("add-hymn").onclick = () => { const no = +$("add-no").value; if (no > 0 && no <= 999) { songs = [...songs, { kind: "hymn", no, label: `찬송 ${no}장` }]; $("add-no").value = ""; mark(); paint(); } };
+  $("add-gospel").onclick = () => { const t = $("add-title").value.trim(); if (t) { songs = [...songs, { kind: "gospel", title: t, label: `찬양 ${t}` }]; $("add-title").value = ""; mark(); paint(); } };
+  $("add-no").onkeydown = (e) => { if (e.key === "Enter") $("add-hymn").click(); };
+  $("add-title").onkeydown = (e) => { if (e.key === "Enter") $("add-gospel").click(); };
+  onDatePick($("date"), async () => { clearTimeout(prepT); await saver.flush(); urlNow(); load(); });
 
   $("make").onclick = async () => {
-    $("err").textContent = ""; $("result").hidden = true; $("make").disabled = true;
+    $("err").textContent = ""; $("result").hidden = true; $("r-drive").hidden = true; $("make").disabled = true;
     try {
       if (!index) index = await loadDriveIndex();
-      const date = $("date").value;
+      const date = $("date").value, name = room === MAIN_ROOM ? `${date} 콘티` : `${date} ${roomOf(room).name} 콘티`;
       const r = await buildContiPdf({ date, songs, index, onProgress: (n, t, s) => { $("prog").textContent = `악보 모으는 중 ${n}/${t} · ${s.label}`; } });
       const url = URL.createObjectURL(new Blob([r.bytes], { type: "application/pdf" }));
-      $("r-open").href = url; $("r-down").href = url; $("r-down").download = downloadName(`${date} 콘티.pdf`);
+      $("r-open").href = url; $("r-down").href = url; $("r-down").download = downloadName(`${name}.pdf`);
       viewBytes = r.bytes;
       $("r-info").innerHTML = `${r.pages}쪽` + (r.missing.length ? `<br><span class="ed-hint bad">⚠ 빠진 곡: ${r.missing.map(esc).join(", ")}</span>` : "");
-      $("result").hidden = false; $("r-print").href = "print.html?date=" + $("date").value;
+      $("result").hidden = false; $("r-print").href = "print.html?date=" + date;
       $("prog").textContent = "드라이브 콘티PDF 폴더에 저장 중…";
+      // 드라이브 다리는 날짜 하나로 파일 이름을 정함 → 주일 낮이 아닌 방은 주일 낮 콘티를 덮지 않게 내려받기만
+      if (room !== MAIN_ROOM) { $("prog").textContent = "✔ 만들었습니다. [⬇ 내려받기]로 저장하세요. 찬양팀은 위 링크로 바로 봅니다."; return; }
       try { const saved = await callGas("saveConti", { date, base64: r.base64 }); $("r-drive").href = saved.url; $("r-drive").hidden = false; $("prog").textContent = "✔ 드라이브에 저장했습니다"; }
       catch (e) { $("prog").textContent = "드라이브 저장은 못 했습니다 (" + e.message + "). [내려받기]로 저장해 주세요."; }
     } catch (e) { $("err").textContent = e.message; $("prog").textContent = ""; }
     finally { $("make").disabled = false; }
   };
 
+  paintRooms(getRooms());
   await load();
-  try { index = await loadDriveIndex(); $("gospel-list").innerHTML = index.gospelTitles.map((t) => `<option value="${esc(t)}">`).join(""); paint(); }
+  try { if (!index) index = await loadDriveIndex(); $("gospel-list").innerHTML = index.gospelTitles.map((t) => `<option value="${esc(t)}">`).join(""); paint(); }
   catch (e) { $("err").textContent = e.message; }
 });
 </script>
