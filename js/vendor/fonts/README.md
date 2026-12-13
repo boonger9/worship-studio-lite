@@ -16,6 +16,9 @@
 | DoHyeon-Regular, Jua-Regular, YeonSung-Regular | 도현·주아·연성 | 제목·둥근 글씨 | 우아한형제들 |
 | Sunflower-Medium | 해바라기 | 제목 | Sunflower Project |
 | NanumPenScript-Regular, NanumBrushScript-Regular | 나눔손글씨 펜·붓 | 손글씨 | NAVER |
+| Pretendard-Regular/Medium/SemiBold/Bold/ExtraBold/Black | 프리텐다드 | 추천 주보 본문·큰 제목 | 길형진 (RFN, 원본 woff2 그대로) |
+| Dongle-Regular/Bold | 동글 | 추천 주보 둥근 제목 | YoonDesign |
+| EastSeaDokdo-Regular | 동해독도 | 추천 주보 붓 손글씨 제목 | YoonDesign |
 | Gaegu-Regular/Bold, HiMelody-Regular, GamjaFlower-Regular | 개구·하이멜로디·감자꽃 | 손글씨 | Gaegu Project · 윤디자인 |
 
 - 출처: [Google Fonts](https://github.com/google/fonts/tree/main/ofl) 저장소의 원본 TTF.

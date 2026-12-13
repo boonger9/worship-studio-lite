@@ -28,6 +28,6 @@
   - `metrics` 글꼴마다 위(asc)·아래(desc) 높이. 글자 밑선 = 줄 위 + (줄 높이 − (asc+desc)×크기)/2 + asc×크기
 - `preview.jpg` 고르는 화면용 첫 쪽 그림
 
-글꼴은 모두 앱에 들어 있는 무료 글꼴(SIL OFL: 고딕 A1, 고운바탕, 도현, 검은고딕)이라 어느 기기에서나 같은 모양으로 나옵니다.
+글꼴은 모두 앱에 들어 있는 무료 글꼴(SIL OFL: 프리텐다드, 동글, 동해독도, 검은고딕)이라 어느 기기에서나 같은 모양으로 나옵니다.
 앱에서 불러 쓰는 법은 `js/samples.js`(`listSamples`, `loadSample`, `layoutField`, `drawPage`)를 보세요.
 견본을 고치려면 `tools/bulletin-samples/templates.mjs`를 고친 뒤 `node tools/bulletin-samples/gen.mjs`로 다시 만듭니다(앱 폴더에서 `python3 -m http.server 8765` 켠 채로).
