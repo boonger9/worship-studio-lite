@@ -295,7 +295,7 @@ requireAdmin($("gate"), () => {
   let driveIndex = null, driveErr = "";
   (async () => {
     const cfg = await loadBackend();
-    if (!cfg.gasUrl) { driveErr = "드라이브가 아직 연결되지 않았습니다 (홈 → 드라이브 연결)"; paint(); return; }
+    if (!cfg.gasUrl) { driveErr = "드라이브가 아직 연결되지 않았습니다 (홈 오른쪽 위 ⚙ 설정 → 드라이브 연결)"; paint(); return; }
     try { driveIndex = await loadDriveIndex(); $("gospel-list").innerHTML = driveIndex.gospelTitles.map((t) => `<option value="${esc(t)}">`).join("");
       if (items.some(needsMedia)) { clearTimeout(mediaT); mediaT = setTimeout(mediaPass, 1500); } }   // 고를 파일이 바뀐 순서(악보→PPT)는 저절로 다시 준비
     catch (e) { driveErr = e.message; }

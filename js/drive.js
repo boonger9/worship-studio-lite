@@ -50,7 +50,7 @@ export async function pairBackend(gasUrl) {
 
 export async function callGas(action, payload = {}) {
   const cfg = await loadBackend();
-  if (!cfg.gasUrl || !cfg.secret) throw new Error("아직 구글 드라이브가 연결되지 않았습니다. 홈 → [드라이브 연결]을 먼저 해 주세요.");
+  if (!cfg.gasUrl || !cfg.secret) throw new Error("아직 구글 드라이브가 연결되지 않았습니다. 홈 오른쪽 위 ⚙ 설정 → [드라이브 연결]을 먼저 해 주세요.");
   return post(cfg.gasUrl, { action, secret: cfg.secret, ...payload });
 }
 

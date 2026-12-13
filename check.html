@@ -83,10 +83,10 @@ async function run() {
   catch (e) { add("bad", "⑤ 보안 규칙이 옛 것입니다", "새 버전을 받으셨다면 규칙도 바뀌었습니다. 아래 [Firebase 보안 규칙 복사] → 다시 붙여 넣고 [게시]."); }
   // 6. 교회 설정
   const church = (await get(ref(rtdb, "church")).catch(() => null))?.val();
-  add(church && church.name ? "ok" : "warn", church && church.name ? `⑥ 교회 이름: ${esc(church.name)}` : "⑥ 교회 이름을 아직 저장하지 않았습니다", church && church.name ? "" : "<a href='index.html'>홈</a> → ⛪ 교회 설정에서 저장하세요.");
+  add(church && church.name ? "ok" : "warn", church && church.name ? `⑥ 교회 이름: ${esc(church.name)}` : "⑥ 교회 이름을 아직 저장하지 않았습니다", church && church.name ? "" : "<a href='index.html#settings'>홈</a> 오른쪽 위 ⚙ 설정 → ⛪ 교회 설정에서 저장하세요.");
   // 7. 드라이브 다리
   const cfg = await loadBackend();
-  if (!cfg.gasUrl) return add("warn", "⑦ 구글 드라이브가 연결되지 않았습니다", "찬송가·교독문·주보·콘티를 쓰려면 <a href='index.html'>홈</a> → 📂 구글 드라이브 연결을 해 주세요. (슬라이드·성도 폰은 없어도 됩니다)");
+  if (!cfg.gasUrl) return add("warn", "⑦ 구글 드라이브가 연결되지 않았습니다", "찬송가·교독문·주보·콘티를 쓰려면 <a href='index.html#drive'>홈</a> 오른쪽 위 ⚙ 설정 → 📂 구글 드라이브 연결을 해 주세요. (슬라이드·성도 폰은 없어도 됩니다)");
   let h;
   add("wait", "⑦ 드라이브 다리 확인 중…");
   try { h = await timeout(callGas("health"), 90000); }
