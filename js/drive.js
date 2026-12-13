@@ -206,7 +206,7 @@ export function filesForItem(index, it) {
 
 /* ---------- 파일 → 그림 ---------- */
 let pdfjs = null;
-function loadPdfJs() {
+export function loadPdfJs() {
   if (pdfjs) return pdfjs;
   pdfjs = new Promise((ok, bad) => {
     const s = document.createElement("script");

@@ -16,11 +16,12 @@
  *   ※ 비밀값은 예배 스튜디오가 처음 연결할 때 저절로 정해 이 스크립트에 저장합니다.
  *      다시 연결하려면 Apps Script → 프로젝트 설정 → 스크립트 속성에서 STUDIO_SECRET을 지우세요.
  */
-const VERSION = '2026-12-10w';
+const VERSION = '2026-12-13a';
 const ROOT_NAME = '예배스튜디오';
 const LIBRARY = ['찬송가악보', '찬송가PPT', '복음송가악보', '복음송가PPT', '성시교독', '설교원고', '성경'];
 // 설교원고: 설교자가 원고(한글·워드)를 올리면 제목·본문을 읽어 주보에 채움. 성경: 교회가 가진 성경 본문 파일(장절로 찾아 슬라이드에 넣음)
-const FOLDERS = ['찬송가악보', '찬송가PPT', '복음송가악보', '복음송가PPT', '성시교독', '설교원고', '성경', '주보틀', '주보PDF', '콘티PDF'];
+const FOLDERS = ['찬송가악보', '찬송가PPT', '복음송가악보', '복음송가PPT', '성시교독', '설교원고', '성경', '주보틀', '주보PDF', '콘티PDF', '주보글꼴'];
+// 주보글꼴: (하고 싶을 때만) 교회가 가진 주보 글꼴 파일(.ttf·.otf·.woff)을 넣으면 예배 스튜디오가 그 글꼴로 주보를 그림
 const MAX_BYTES = 30 * 1024 * 1024;
 
 function doGet() {
@@ -42,7 +43,8 @@ function doPost(e) {
     if (!saved || req.secret !== saved) return json_({ ok: false, error: '인증 실패: 예배 스튜디오 홈에서 [드라이브 연결]을 다시 해 주세요.' });
     const handlers = { health: health_, setup: setup_, list: list_, file: file_, saveConti: saveConti_,
       bulletinFiles: bulletinFiles_, bulletinFields: bulletinFields_, docParagraphs: docParagraphs_, markTemplate: markTemplate_, makeBulletin: makeBulletin_, pdf: pdf_,
-      saveHwpTemplate: saveHwpTemplate_, saveBulletinFiles: saveBulletinFiles_, convertPpt: convertPpt_ };
+      saveHwpTemplate: saveHwpTemplate_, saveBulletinFiles: saveBulletinFiles_, convertPpt: convertPpt_,
+      gConvert: gConvert_, gEdit: gEdit_, gMake: gMake_, fonts: fonts_, saveFont: saveFont_, prefs: prefs_ };
     const h = handlers[req.action];
     if (!h) return json_({ ok: false, error: '알 수 없는 요청: ' + req.action });
     return json_(h(req));
@@ -440,6 +442,218 @@ function saveBulletinFiles_(req) {
   let hwpUrl = '';
   if (req.hwp) hwpUrl = put(req.date + ' 주보' + hwpExt_(req.ext), req.hwp, 'application/octet-stream').getUrl();
   return { ok: true, name: pdf.getName(), url: pdf.getUrl(), id: pdf.getId(), hwpUrl: hwpUrl };
+}
+
+
+/* ---------- 구글로 바꿔 그리는 주보 (파워포인트 → 구글 슬라이드, 워드 → 구글 문서) ----------
+ * 원래 파일은 그대로 두고 '주보틀/구글변환' 폴더에 구글 사본을 만들어 씀.
+ * 구글에 없는 글꼴은 가장 비슷한 구글 글꼴로 한 번 바꿔 둠 (교회가 구글 슬라이드·문서 앱에서 직접 더 고쳐도 됨).
+ * 매주 고친 글은 사본의 복사본에 넣어 PDF로 내보냄 → 사본 자체는 깨끗하게 남음 */
+const GFONT = [
+  [/궁서|서예|청자|옛체/i, 'Song Myung'], [/붓|brush|흘림|캘리|calli/i, 'Nanum Brush Script'],
+  [/펜|pen|손글씨|필기|hand|script|엽서/i, 'Nanum Pen Script'], [/둥근|둥글|round|주아|jua/i, 'Jua'],
+  [/헤드라인|headline|견고딕|견출|black|heavy|굵은|태고딕|tvN|메이플|도현/i, 'Black Han Sans'],
+  [/명조|myeong|myung|바탕|batang|serif|신명|순명|함초롬바탕|HCR Batang/i, 'Noto Serif KR'],
+  [/장체|condensed|narrow|좁은/i, 'Nanum Gothic'],
+];
+function gFont_(name) {
+  for (let i = 0; i < GFONT.length; i++) if (GFONT[i][0].test(name || '')) return GFONT[i][1];
+  return 'Noto Sans KR';
+}
+function gFolder_() { return sub_(bulletinFolder_(true), '구글변환', true); }
+function gSrc_(id) {
+  const root = root_(), f = DriveApp.getFileById(id);
+  if (!root || !inside_(f, root.getId())) throw new Error('예배스튜디오 폴더 밖의 파일입니다');
+  return f;
+}
+/** 원래 주보 → 구글 사본 { gid, url, kind, fonts, pdf } (fresh: 새로 만들기) */
+function gConvert_(req) {
+  const f = gSrc_(req.id), mime = f.getMimeType();
+  const slides = isPptx_(f), docLike = !slides && isDocLike_(mime);
+  if (!slides && !docLike) throw new Error('파워포인트나 워드 주보만 구글로 바꿀 수 있습니다');
+  const target = slides ? MimeType.GOOGLE_SLIDES : DOC_MIME;
+  let g = null, fonts = [];
+  if (mime === target) g = f;   // 이미 구글 슬라이드·문서
+  else {
+    const folder = gFolder_(), tag = 'src:' + f.getId() + ':' + f.getLastUpdated().getTime();
+    const it = folder.getFiles();
+    while (it.hasNext()) { const x = it.next(); if (x.getDescription() === tag && !x.isTrashed()) { if (req.fresh) x.setTrashed(true); else g = x; } }
+    if (!g) {
+      g = convertCopy_(f, target, '(구글) ' + f.getName().replace(/\.(pptx?|docx?|odt|odp)$/i, ''), folder);
+      g.setDescription(tag);
+      fonts = slides ? gSlidesFonts_(g.getId()) : gDocFonts_(g.getId());
+      PropertiesService.getScriptProperties().setProperty('GF_' + g.getId(), JSON.stringify(fonts).slice(0, 8000));
+    }
+  }
+  if (!fonts.length) { try { fonts = JSON.parse(PropertiesService.getScriptProperties().getProperty('GF_' + g.getId()) || '[]'); } catch (e) { fonts = []; } }
+  const pdf = g.getAs(MimeType.PDF).getBytes();
+  return { ok: true, gid: g.getId(), url: g.getUrl(), kind: slides ? 'slides' : 'doc', fonts: fonts, pdf: Utilities.base64Encode(pdf) };
+}
+/** 구글에 없는 글꼴 → 비슷한 구글 글꼴 (사본에 영구히). 돌려줌: [[원래, 바꾼 것], ...] */
+function gSlidesFonts_(presId) {
+  const seen = {};
+  try {
+    const p = SlidesApp.openById(presId);
+    const fix = function (tr) {
+      tr.getRuns().forEach(function (run) {
+        if (!HANGUL.test(run.asString())) return;
+        const st = run.getTextStyle(), f = st.getFontFamily();
+        if (!f || KO_OK.test(f)) return;
+        const to = gFont_(f); seen[f] = to; st.setFontFamily(to);
+      });
+    };
+    const walk = function (pe) {
+      const T = SlidesApp.PageElementType, t = pe.getPageElementType();
+      try {
+        if (t === T.SHAPE) fix(pe.asShape().getText());
+        else if (t === T.GROUP) pe.asGroup().getChildren().forEach(walk);
+        else if (t === T.TABLE) { const tb = pe.asTable(); for (let r = 0; r < tb.getNumRows(); r++) for (let c = 0; c < tb.getNumColumns(); c++) { try { fix(tb.getCell(r, c).getText()); } catch (e) {} } }
+      } catch (e) {}
+    };
+    p.getSlides().forEach(function (sl) { sl.getPageElements().forEach(walk); });
+    p.saveAndClose();
+  } catch (e) {}
+  return Object.keys(seen).map(function (k) { return [k, seen[k]]; });
+}
+function gDocFonts_(docId) {
+  const seen = {};
+  try {
+    const doc = DocumentApp.openById(docId), T = DocumentApp.ElementType;
+    const walk = function (el) {
+      if (el.getType() === T.TEXT) {
+        const tx = el.asText(), text = tx.getText(), idx = tx.getTextAttributeIndices();
+        for (let i = 0; i < idx.length; i++) {
+          const a = idx[i], b = (i + 1 < idx.length ? idx[i + 1] : text.length) - 1;
+          if (b < a || !HANGUL.test(text.substring(a, b + 1))) continue;
+          const f = tx.getFontFamily(a);
+          if (!f || KO_OK.test(f)) continue;
+          const to = gFont_(f); seen[f] = to; tx.setFontFamily(a, b, to);
+        }
+        return;
+      }
+      if (typeof el.getNumChildren === 'function') for (let i = 0; i < el.getNumChildren(); i++) walk(el.getChild(i));
+    };
+    [doc.getBody(), doc.getHeader(), doc.getFooter()].forEach(function (s) { if (s) walk(s); });
+    doc.saveAndClose();
+  } catch (e) {}
+  return Object.keys(seen).map(function (k) { return [k, seen[k]]; });
+}
+/** 고친 글 찾기 틀: 글자 사이 띄어쓰기는 있어도 없어도 (PDF 글에서 띄어쓰기가 달라지므로) */
+function gPattern_(t) {
+  const cs = String(t || '').replace(/\s+/g, '').split('');
+  return cs.map(function (c) { return c.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); }).join('\\s*');
+}
+/** 구글 문서에 고친 글 넣기 → 못 찾은 것들 */
+function gDocApply_(doc, edits) {
+  const missed = [], secs = [doc.getBody(), doc.getHeader(), doc.getFooter()].filter(function (s) { return s; });
+  edits.forEach(function (e) {
+    if (!e.t || e.t === e.v) return;
+    const pat = gPattern_(e.t), hits = [];
+    secs.forEach(function (s) { let r = s.findText(pat); while (r) { hits.push(r); r = s.findText(pat, r); } });
+    const h = hits[Math.min(e.n || 0, hits.length - 1)];
+    if (!h) { missed.push(e.t); return; }
+    const tx = h.getElement().asText(), a = h.getStartOffset(), b = h.getEndOffsetInclusive();
+    const attrs = tx.getAttributes(a);
+    tx.deleteText(a, b);
+    if (e.v) { tx.insertText(a, e.v); try { tx.setAttributes(a, a + e.v.length - 1, attrs); } catch (er) {} }
+  });
+  return missed;
+}
+/** 구글 슬라이드에 고친 글 넣기 (같은 글이 여러 곳이면 쪽·위→아래·왼→오른 차례로 n번째) */
+function gSlidesApply_(pres, edits) {
+  const missed = [];
+  const boxes = [];
+  pres.getSlides().forEach(function (sl, si) {
+    const walk = function (pe) {
+      const T = SlidesApp.PageElementType, t = pe.getPageElementType();
+      try {
+        if (t === T.SHAPE) boxes.push({ si: si, y: pe.getTop(), x: pe.getLeft(), tr: pe.asShape().getText() });
+        else if (t === T.GROUP) pe.asGroup().getChildren().forEach(walk);
+        else if (t === T.TABLE) { const tb = pe.asTable(); for (let r = 0; r < tb.getNumRows(); r++) for (let c = 0; c < tb.getNumColumns(); c++) { try { boxes.push({ si: si, y: pe.getTop() + r, x: pe.getLeft() + c, tr: tb.getCell(r, c).getText() }); } catch (e) {} } }
+      } catch (e) {}
+    };
+    sl.getPageElements().forEach(walk);
+  });
+  boxes.sort(function (a, b) { return a.si - b.si || a.y - b.y || a.x - b.x; });
+  edits.forEach(function (e) {
+    if (!e.t || e.t === e.v) return;
+    const pat = gPattern_(e.t), hits = [];
+    boxes.forEach(function (b) { try { b.tr.find(pat).forEach(function (r) { hits.push(r); }); } catch (er) {} });
+    const r = hits[Math.min(e.n || 0, hits.length - 1)];
+    if (!r) { missed.push(e.t); return; }
+    const st = r.getRange(0, 1).getTextStyle();
+    const keep = { f: st.getFontFamily(), s: st.getFontSize(), b: st.isBold(), i: st.isItalic(), c: null };
+    try { keep.c = st.getForegroundColor() && st.getForegroundColor().asRgbColor().asHexString(); } catch (er) {}
+    const nr = r.setText(e.v || '');
+    if (e.v) try {
+      const ns = nr.getTextStyle();
+      if (keep.f) ns.setFontFamily(keep.f); if (keep.s) ns.setFontSize(keep.s); ns.setBold(!!keep.b); ns.setItalic(!!keep.i); if (keep.c) ns.setForegroundColor(keep.c);
+    } catch (er) {}
+  });
+  return missed;
+}
+/** 구글 사본의 복사본에 고친 글을 넣고 PDF로 { pdf, missed, copy(남길 때) } */
+function gRender_(gid, edits, keepName, keepFolder) {
+  const g = gSrc_(gid), slides = g.getMimeType() === MimeType.GOOGLE_SLIDES;
+  const tmp = g.makeCopy(keepName || '(임시) ' + g.getName(), keepFolder || gFolder_());
+  let ok = false;
+  try {
+    let missed;
+    if (slides) { const p = SlidesApp.openById(tmp.getId()); missed = gSlidesApply_(p, edits || []); p.saveAndClose(); }
+    else { const d = DocumentApp.openById(tmp.getId()); missed = gDocApply_(d, edits || []); d.saveAndClose(); }
+    const pdf = tmp.getAs(MimeType.PDF);
+    ok = !!keepName;
+    return { pdf: pdf, missed: missed, copy: keepName ? tmp : null };
+  } finally { if (!ok) tmp.setTrashed(true); }
+}
+function gEdit_(req) {
+  const r = gRender_(req.gid, req.edits);
+  return { ok: true, pdf: Utilities.base64Encode(r.pdf.getBytes()), missed: r.missed };
+}
+/** 주보 만들기: PDF를 '주보PDF/날짜 주보.pdf'로, 고친 구글 사본을 '주보PDF/날짜 주보 (구글)'로 (다음 주는 이것에서 시작) */
+function gMake_(req) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(req.date || '')) throw new Error('날짜 형식이 잘못되었습니다');
+  const root = root_(), out = sub_(root, '주보PDF', true), gname = req.date + ' 주보 (구글)';
+  const old = out.getFilesByName(gname); while (old.hasNext()) old.next().setTrashed(true);
+  const r = gRender_(req.gid, req.edits, gname, out);
+  const name = req.date + ' 주보.pdf';
+  const o2 = out.getFilesByName(name); while (o2.hasNext()) o2.next().setTrashed(true);
+  const file = out.createFile(r.pdf.setName(name)), bytes = file.getBlob().getBytes();
+  return { ok: true, name: name, url: file.getUrl(), id: file.getId(), gid: r.copy.getId(), gUrl: r.copy.getUrl(), missed: r.missed,
+    base64: bytes.length < 20 * 1024 * 1024 ? Utilities.base64Encode(bytes) : '' };
+}
+
+/* ---------- 주보 글꼴 (하고 싶은 교회만) ---------- */
+const FONT_EXT = /\.(ttf|otf|woff2?|ttc)$/i;
+function fontFolder_() { const root = root_(); if (!root) throw new Error('예배스튜디오 폴더가 없습니다'); return sub_(root, '주보글꼴', true); }
+function fonts_() {
+  const out = [];
+  walk_(fontFolder_(), function (f) { if (FONT_EXT.test(f.getName())) out.push({ id: f.getId(), name: f.getName(), size: f.getSize(), updated: f.getLastUpdated().getTime() }); });
+  return { ok: true, files: out };
+}
+/** 핸드폰·컴퓨터에서 고른 글꼴 파일을 '주보글꼴'에 저장 (같은 이름이면 새 것으로) */
+function saveFont_(req) {
+  const name = String(req.name || '').replace(/[\\/:*?"<>|]/g, '').slice(0, 120);
+  if (!FONT_EXT.test(name)) throw new Error('글꼴 파일(.ttf·.otf·.woff)만 올릴 수 있습니다');
+  const bytes = Utilities.base64Decode(String(req.base64 || ''));
+  if (!bytes.length) throw new Error('파일 내용이 비어 있습니다');
+  if (bytes.length > MAX_BYTES) throw new Error('파일이 30MB를 넘습니다');
+  const folder = fontFolder_(), old = folder.getFilesByName(name);
+  while (old.hasNext()) old.next().setTrashed(true);
+  const f = folder.createFile(Utilities.newBlob(bytes, 'application/octet-stream', name));
+  return { ok: true, id: f.getId(), name: name };
+}
+
+/* ---------- 주보 설정 기억 (어느 방법으로 그릴지, 점검 결과). 데이터베이스 규칙을 바꾸지 않으려고 스크립트 속성에 ---------- */
+function prefs_(req) {
+  const props = PropertiesService.getScriptProperties();
+  if (req.set) {
+    const s = JSON.stringify(req.set);
+    if (s.length > 8500) throw new Error('설정이 너무 큽니다');
+    props.setProperty('BULLETIN_PREFS', s);
+  }
+  let v = {}; try { v = JSON.parse(props.getProperty('BULLETIN_PREFS') || '{}'); } catch (e) { v = {}; }
+  return { ok: true, prefs: v };
 }
 
 /** 콘티 PDF를 '콘티PDF/YYYY-MM-DD 콘티.pdf'로 저장 (같은 이름이면 새 내용으로 바꿈) */

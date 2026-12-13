@@ -98,10 +98,11 @@ export async function planFonts(fonts) {
   const choice = savedChoices(), out = [];
   for (const f of fonts) {
     const local = await installed([f.name, ...(f.alias || [])]);
-    const guessed = guessFont(f.name), pick = choice[f.name];
-    // 깔려 있어도 교회가 직접 고른 글꼴이 있으면 그걸 씀
+    const church = churchMatch([f.name, ...(f.alias || [])]);
+    const guessed = church || guessFont(f.name), pick = choice[f.name];
+    // 깔려 있어도 교회가 직접 고른 글꼴이 있으면 그걸 씀. 없으면: 이 기기에 깔린 원래 글꼴 > 교회가 올린 원래 글꼴 > 비슷한 무료 글꼴
     const key = pick === "원래" ? null : pick && FONTS[pick] ? pick : local ? null : guessed;
-    out.push({ name: f.name, sample: f.sample || "", local, key, guessed });
+    out.push({ name: f.name, sample: f.sample || "", local, key, guessed, church: !!church });
   }
   return out;
 }
@@ -110,6 +111,7 @@ export async function planFonts(fonts) {
 const files = new Map();
 function fontBytes(key) {
   const f = FONTS[key];
+  if (f && f[3] && f[3].load) { if (!files.has(key)) files.set(key, f[3].load().catch((e) => { files.delete(key); throw e; })); return files.get(key); }
   if (!files.has(key)) files.set(key, fetch(new URL(f[0] + ".woff2", BASE)).then((r) => {
     if (!r.ok) throw new Error("글꼴을 받지 못했습니다: " + f[1]);
     return r.arrayBuffer();
@@ -135,14 +137,15 @@ export async function useFonts(plan) {
   const esc = (s) => s.replace(/["\\]/g, "");
   for (const p of plan || []) {
     if (!p.key || !FONTS[p.key]) continue;
-    const faces = [[p.key, "100 599"], [BOLDER[p.key] || null, "600 900"]];
+    const faces = FONTS[p.key][3] ? churchFaces(p.key) : [[p.key, "100 599"], [BOLDER[p.key] || null, "600 900"]];   // 교회가 올린 원래 글꼴: 같은 글꼴의 가는·굵은 파일을 함께
     for (const [k, w] of faces) {
       if (!k) continue;
       const buf = await fontBytes(k);
       const face = new FontFace(p.name, buf, { weight: w });
       await face.load(); document.fonts.add(face); added.push(face);
       if (!b64Cache.has(k)) b64Cache.set(k, b64(buf));
-      css.push(`@font-face{font-family:"${esc(p.name)}";font-weight:${w};src:url(data:font/woff2;base64,${b64Cache.get(k)}) format("woff2")}`);
+      const fmt = FONTS[k][3] ? FONTS[k][3].fmt : "woff2";
+      css.push(`@font-face{font-family:"${esc(p.name)}";font-weight:${w};src:url(data:font/${fmt};base64,${b64Cache.get(k)}) format("${fmt}")}`);
     }
     done.push({ name: p.name, label: FONTS[p.key][1] });
   }
@@ -157,4 +160,81 @@ export function withFonts(svg) {
   const used = svgCss.split("@font-face").filter((r) => { const m = r.match(/font-family:"([^"]+)"/); return m && svg.includes(m[1]); });
   if (!used.length) return svg;
   return svg.replace(/<svg\b[^>]*>/, (t) => t + `<defs><style>${used.map((r) => "@font-face" + r).join("")}</style></defs>`);
+}
+
+
+/* ---------- 교회가 올린 원래 글꼴 (하고 싶은 교회만: 드라이브 예배스튜디오/주보글꼴) ----------
+ * 주보에 쓰인 글꼴이 이 기기에 없을 때, 비슷한 무료 글꼴 대신 교회가 올린 진짜 글꼴로 그림 → 원본과 같은 모양
+ * 글꼴 파일은 교회 자기 드라이브에만 있고, 이 앱(공개 저장소)에는 들어가지 않음 */
+const fl = (s) => flat(s).replace(/(regular|normal|otf|ttf)$/, "");
+/** 글꼴 파일 안의 이름표(name 표)에서 글꼴 이름들 (ttf·otf·ttc·woff. woff2는 못 읽어 빈 목록) */
+export async function fontNames(bytes) {
+  let b = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
+  const dv = () => new DataView(b.buffer, b.byteOffset, b.byteLength);
+  let v = dv(), tag = v.getUint32(0), names = new Set(), weight = 400;
+  const tables = {};
+  if (tag === 0x774f4646) {   // woff: 표마다 zlib 압축
+    const n = v.getUint16(12);
+    for (let i = 0; i < n; i++) {
+      const o = 44 + i * 20, t = String.fromCharCode(b[o], b[o + 1], b[o + 2], b[o + 3]);
+      if (t !== "name" && t !== "OS/2") continue;
+      const off = v.getUint32(o + 4), comp = v.getUint32(o + 8), orig = v.getUint32(o + 12);
+      let data = b.subarray(off, off + comp);
+      if (comp < orig) data = new Uint8Array(await new Response(new Blob([data]).stream().pipeThrough(new DecompressionStream("deflate"))).arrayBuffer());
+      tables[t] = data;
+    }
+  } else {
+    let base = 0;
+    if (tag === 0x74746366) base = v.getUint32(12);   // ttc: 첫 글꼴
+    else if (tag !== 0x00010000 && tag !== 0x4f54544f && tag !== 0x74727565) return { names: [], weight };
+    const n = v.getUint16(base + 4);
+    for (let i = 0; i < n; i++) {
+      const o = base + 12 + i * 16, t = String.fromCharCode(b[o], b[o + 1], b[o + 2], b[o + 3]);
+      if (t === "name" || t === "OS/2") tables[t] = b.subarray(v.getUint32(o + 8), v.getUint32(o + 8) + v.getUint32(o + 12));
+    }
+  }
+  if (tables["OS/2"] && tables["OS/2"].length > 6) weight = new DataView(tables["OS/2"].buffer, tables["OS/2"].byteOffset).getUint16(4);
+  const t = tables.name;
+  if (t && t.length > 6) {
+    const d = new DataView(t.buffer, t.byteOffset, t.byteLength), count = d.getUint16(2), so = d.getUint16(4);
+    for (let i = 0; i < count; i++) {
+      const r = 6 + i * 12; if (r + 12 > t.length) break;
+      const pid = d.getUint16(r), id = d.getUint16(r + 6), len = d.getUint16(r + 8), off = d.getUint16(r + 10);
+      if (![1, 4, 16, 6].includes(id)) continue;
+      const raw = t.subarray(so + off, so + off + len);
+      let s = "";
+      if (pid === 3 || pid === 0) for (let k = 0; k + 1 < raw.length; k += 2) s += String.fromCharCode((raw[k] << 8) | raw[k + 1]);
+      else if (pid === 1) s = String.fromCharCode(...raw);   // 맥 이름표 (영문)
+      s = s.replace(/\0/g, "").trim(); if (s) names.add(s);
+    }
+  }
+  return { names: [...names], weight };
+}
+const church = [];   // [{ key, names:[flat], label }]
+/** 교회 글꼴 목록 등록: list [{ id, name(파일 이름), names(글꼴 이름들), load: () => 바이트 }] */
+export function setChurchFonts(list) {
+  for (const k of Object.keys(FONTS)) if (k.startsWith("교회:")) delete FONTS[k];
+  church.length = 0;
+  for (const f of list || []) {
+    const key = "교회:" + f.id, fmt = /\.woff2$/i.test(f.name) ? "woff2" : /\.woff$/i.test(f.name) ? "woff" : /\.otf$/i.test(f.name) ? "opentype" : "truetype";
+    const fam = fl(String((f.names || [])[0] || f.name).replace(/\.[a-z0-9]+$/i, "").replace(/[\s_\-]*(thin|extralight|light|regular|medium|semibold|bold|extrabold|heavy|black|[lrmb])$/i, ""));
+    FONTS[key] = [null, "교회 글꼴 " + String(f.name).replace(/\.[a-z0-9]+$/i, ""), f.weight || 400, { load: f.load, fmt, fam }];
+    church.push({ key, names: [...(f.names || []), String(f.name).replace(/\.[a-z0-9]+$/i, "")].map(fl).filter(Boolean) });
+  }
+  usedSig = null;
+}
+/** 같은 글꼴 묶음(가는·보통·굵은 파일)을 굵기 범위로: 하나면 모든 굵기, 여럿이면 600 아래·위로 나눔 */
+function churchFaces(key) {
+  const fam = FONTS[key][3].fam, sib = Object.keys(FONTS).filter((k) => FONTS[k][3] && FONTS[k][3].fam === fam);
+  if (sib.length < 2) return [[key, "100 900"]];
+  const thin = sib.filter((k) => FONTS[k][2] < 600).sort((a, b) => Math.abs(FONTS[a][2] - 400) - Math.abs(FONTS[b][2] - 400))[0];
+  const bold = sib.filter((k) => FONTS[k][2] >= 600).sort((a, b) => Math.abs(FONTS[a][2] - 700) - Math.abs(FONTS[b][2] - 700))[0];
+  return [[thin || bold, "100 599"], [bold || thin, "600 900"]];
+}
+function churchMatch(names) {
+  const want = names.map(fl).filter(Boolean);
+  for (const c of church) if (c.names.some((n) => want.includes(n))) return c.key;
+  // 파일 이름이 글꼴 이름을 품고 있으면 (예: 'HY견고딕.ttf' ↔ 'HY견고딕')
+  for (const c of church) if (c.names.some((n) => want.some((w) => w.length >= 3 && (n.includes(w) || w.includes(n))))) return c.key;
+  return null;
 }
