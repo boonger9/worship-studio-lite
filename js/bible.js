@@ -111,16 +111,37 @@ export function parseBibleText(text) {
   }
   return out;
 }
+/* 받은 성경 파일은 이 브라우저에 보관(IndexedDB) → 다음부터는 드라이브에서 다시 받지 않아 바로 찾음 (파일을 바꾸면 id가 달라져 새로 받음) */
+const IDB = "wsl-bible";
+function idb() {
+  return new Promise((ok, no) => {
+    if (typeof indexedDB === "undefined") return no(new Error("no idb"));
+    const rq = indexedDB.open(IDB, 1);
+    rq.onupgradeneeded = () => rq.result.createObjectStore("files");
+    rq.onsuccess = () => ok(rq.result); rq.onerror = () => no(rq.error);
+  });
+}
+async function idbGet(id) { try { const db = await idb(); return await new Promise((ok) => { const r = db.transaction("files").objectStore("files").get(id); r.onsuccess = () => ok(r.result || null); r.onerror = () => ok(null); }); } catch (e) { return null; } }
+async function idbPut(id, text) { try { const db = await idb(); db.transaction("files", "readwrite").objectStore("files").put(text, id); } catch (e) { /* 보관 못 해도 그대로 */ } }
 function loadFile(id) {
   if (!parsed.has(id)) parsed.set(id, (async () => {
-    const { callGas } = await import("./drive.js");   // (드라이브 다리는 쓸 때만 불러옴)
-    const f = await callGas("file", { id, raw: true });
-    if (typeof f.base64 !== "string") throw new Error("성경 파일을 받지 못했습니다.");
-    const bin = atob(f.base64), bytes = new Uint8Array(bin.length);
-    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-    return parseBibleText(decode(bytes));
+    let text = await idbGet(id);
+    if (typeof text !== "string") {
+      const { callGas } = await import("./drive.js");   // (드라이브 다리는 쓸 때만 불러옴)
+      const f = await callGas("file", { id, raw: true });
+      if (typeof f.base64 !== "string") throw new Error("성경 파일을 받지 못했습니다.");
+      const bin = atob(f.base64), bytes = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+      text = decode(bytes); idbPut(id, text);
+    }
+    return parseBibleText(text);
   })().catch((e) => { parsed.delete(id); throw e; }));
   return parsed.get(id);
+}
+/** 미리 불러 두기: 그 번역의 성경 파일을 차례로 받아 둠 (발표자 화면을 열 때). 그 뒤로는 장절을 치면 곧바로 */
+export async function prefetch(versions, key = DEFAULT_BIBLE) {
+  const ver = (versions || []).find((v) => v.key === key) || (versions || [])[0]; if (!ver) return;
+  for (const f of ver.files) { try { await loadFile(f.id); } catch (e) { /* 다음 파일 */ } }
 }
 /** 이 번역에서 책이 든 파일들 (먼저 볼 것부터) */
 function filesFor(version, book) {
