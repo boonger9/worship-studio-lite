@@ -208,6 +208,9 @@ export function createEngine(audio, host) {
   // [📺 송출] ↔ [🔈 소리만] 넘겨주기: 새 쪽이 영상을 불러 준비될 때까지 옛 쪽이 계속 소리를 내다가,
   // 새 쪽이 "준비됨"을 알리면 그 순간의 시간을 넘겨주고 멈춤 → 새 쪽이 그 시간부터 바로 이어서 (소리 끊김 최소)
   let handOld = null, other = null;   // other: 같은 PC의 다른 쪽(송출 창 ↔ 발표자 화면)이 지금 트는 상태
+  // 대기 재생(shadow): 다른 쪽이 목록 곡을 트는 동안, 이쪽도 같은 곡을 소리 없이 같은 시간에 틀어 둠
+  // → [📺 송출] ↔ [🔈 소리만]으로 바꾸면 불러올 필요 없이 소리만 옮겨 와서 바로 이어짐 (같은 PC에서만)
+  let lastMedia = null, shSeek = 0, early = null;   // early: 이쪽이 알기 전에 먼저 온 "준비됨"
   let list = [];
   watchList((l) => list = l);
   const seen = new Set();
@@ -255,7 +258,7 @@ export function createEngine(audio, host) {
     iPaused = 0; resumeTry = 0; bufAt = 0; bufTold = false; adTold = false;
     host.changed(); report();
     if (player && ready) {
-      try { player.setVolume(vol); player.loadVideoById({ videoId: c.v, startSeconds: c.s || 0 }); show(true); watchdog(c); return; }
+      try { player.setVolume(vol); if (c.shadow) player.mute(); player.loadVideoById({ videoId: c.v, startSeconds: c.s || 0 }); show(!c.shadow); if (!c.shadow) watchdog(c); return; }
       catch (e) { kill(); }
     }
     if (player) return;   // 만드는 중 → 준비되면 지금 곡(cur)을 틂
@@ -269,7 +272,7 @@ export function createEngine(audio, host) {
       playerVars: { autoplay: 1, start: Math.floor(c.s || 0), controls: 0, rel: 0, playsinline: 1, iv_load_policy: 3, fs: 0, disablekb: 1, origin: location.origin },
       events: { onReady, onStateChange, onError },
     });
-    show(true); watchdog(c);
+    show(!c.shadow); if (!c.shadow) watchdog(c);
   }
   /** 20초가 지나도 시작을 안 하면 재생기를 새로 만들어 한 번 더 (광고·느린 인터넷은 그 뒤로 기다림) */
   function watchdog(c) {
@@ -284,16 +287,21 @@ export function createEngine(audio, host) {
     ready = true;
     const p = e.target;
     if (!cur) { try { p.stopVideo(); } catch (x) {} return; }
-    try { p.unMute(); p.setVolume(vol); } catch (x) {}
+    try { p.setVolume(vol); if (cur.shadow) p.mute(); else p.unMute(); } catch (x) {}
     if (builtFor !== cur) { try { p.loadVideoById({ videoId: cur.v, startSeconds: cur.s || 0 }); } catch (x) {} } else { try { p.playVideo(); } catch (x) {} }
     // 이 창을 한 번도 누르지 않아 브라우저가 소리 있는 자동 재생을 막을 때만 소리 없이 재생 (→ 창을 한 번 클릭하면 소리가 남)
     const c = cur, clicked = !navigator.userActivation || navigator.userActivation.hasBeenActive;
-    if (!clicked) timer = setTimeout(() => { if (cur !== c || !player) return; const st = player.getPlayerState(); if (st === -1 || st === 5) { player.mute(); player.playVideo(); } }, 3000);
+    if (!clicked && !c.shadow) timer = setTimeout(() => { if (cur !== c || !player) return; const st = player.getPlayerState(); if (st === -1 || st === 5) { player.mute(); player.playVideo(); } }, 3000);
     const q = pend; pend = []; q.forEach((cm) => runCmd(cm, true));
   }
   function onStateChange(e) {
     if (!cur || !player || fadeT) return;   // 곡을 바꾸려고 소리를 줄이는 중이면 앞 곡의 소식은 무시
     const s = e.data;
+    if (cur.shadow) {   // 대기 재생: 소리는 늘 꺼 두고, 끝나면 그냥 내림 (다음 곡은 다른 쪽을 따라감)
+      if (s === 1) { try { if (!player.isMuted()) player.mute(); } catch (x) {} }
+      if (s === 0) stop();
+      return;
+    }
     if (s === 1) {
       bufAt = 0; errRun = 0; rebuilt = false; clearTimeout(dogT);
       // 새 곡이 시작되면 음량·시작 위치를 다시 맞춤 (유튜브가 곡마다 자기가 기억한 음량으로 바꾸는 일이 있음)
@@ -335,6 +343,7 @@ export function createEngine(audio, host) {
   }
   function onError(e) {
     if (!cur || fadeT) return;
+    if (cur.shadow) { kill(); cur = null; stat = "none"; return; }
     const c = cur, cd = +e.data;
     code = cd; err = errText(cd); stat = "error"; errRun++;
     if (isBlockCode(cd)) markBlocked(c.v);
@@ -394,6 +403,26 @@ export function createEngine(audio, host) {
     } catch (e) {}
     report();
   }
+  /** 대기 재생 맞추기: 다른 쪽이 트는 목록 곡을 소리 없이 같은 시간에 */
+  function syncShadow() {
+    const o = other, m = lastMedia;
+    const want = !!o && Date.now() - o.at < 2500 && !!o.v && !o.slide && !!m && !!m.v && !!m.audio !== audio && m.v !== undefined
+      && ["playing", "muted", "paused", "loading"].includes(o.st);
+    if (handOld) return;
+    if (!want) { if (cur && cur.shadow) stop(); return; }
+    if (cur && !cur.shadow) return;   // 이쪽이 트는 중 (잠깐 겹친 순간)
+    if (o.st === "loading") return;
+    if (!cur || cur.v !== o.v) { clearTimers(); cur = { v: o.v, t: o.t || "", s: o.cur + 0.5, i: o.i, audio, go: "", shadow: true }; stat = "shadow"; load(cur); return; }
+    if (!player || !ready) return;
+    try {
+      const st = player.getPlayerState(), playing = o.st === "playing" || o.st === "muted";
+      if (!player.isMuted()) player.mute();
+      if (playing && st !== 1 && st !== 3) player.playVideo();
+      if (!playing && st === 1) player.pauseVideo();
+      const target = o.cur + (playing ? (Date.now() - o.at) / 1000 : 0), d = Math.abs(player.getCurrentTime() - target);
+      if (d > (playing ? 0.5 : 0.3) && Date.now() - shSeek > 800) { shSeek = Date.now(); player.seekTo(target + (playing ? 0.15 : 0), true); }
+    } catch (x) {}
+  }
   function handGo(c, t) {
     if (cur !== c || c.handDone) return;
     c.handDone = true; clearTimeout(timer);
@@ -401,16 +430,21 @@ export function createEngine(audio, host) {
     stat = "playing"; show(true); host.changed(); report();
   }
   /** 옛 쪽: 새 쪽이 준비되면 지금 시간을 알려 주고 멈춤 (6초 안에 소식이 없으면 그냥 멈춤) */
-  function finishHand(sendTo) {
+  function finishHand(sendTo, promoted) {
+    let exact = false; if (promoted) exact = true;
     if (!handOld) return;
     const h = handOld; handOld = null; clearTimeout(h.t); was = false;   // 새 쪽이 곧 알리므로 '없음'을 알리지 않음 (발표자 화면 깜빡임 방지)
     let t = null; try { t = player.getCurrentTime(); } catch (x) {}
-    stop(); slideKey = ""; host.changed(); report();
-    if (sendTo) tell({ handGo: sendTo, t });
+    // 멈추지 않고 소리만 끄고 대기 재생으로 (다시 바꾸면 바로 이어지게)
+    if (cur && player && ready) { clearTimers(); cur = { ...cur, shadow: true, go: "" }; stat = "shadow"; try { player.mute(); } catch (x) {} show(false); }
+    else stop();
+    slideKey = ""; host.changed();
+    if (sendTo) tell({ handGo: sendTo, t, exact });
   }
   const tell = (o) => { if (bc) bc.postMessage(o); local("wsl-media", o); };
   function onMedia(m) {
     if (m && m.__cmd) { if (cur && m.go === cur.go) runCmd(m.__cmd); return; }
+    lastMedia = m || null;
     const mine = m && m.v && !!m.audio === audio;
     if (!mine) {
       first = false;
@@ -422,11 +456,14 @@ export function createEngine(audio, host) {
           if (m && m.v === cur.v && player && ready && (stat === "playing" || stat === "muted")) {
             handOld = { go: m.go, t: setTimeout(() => finishHand(null), 6000) };
             if (!audio) show(false);
-            host.changed(); return;
+            host.changed();
+            if (early && early.go === m.go && Date.now() - early.at < 5000) { const e2 = early; early = null; finishHand(e2.go, e2.promoted); }
+            return;
           }
           stop(); slideKey = ""; host.changed(); report();
         }
       }
+      syncShadow();
       return;
     }
     if (m.cmd && (first || m.go !== go)) seen.add(m.cmd.n);   // 창을 새로 열기 전에 보낸 옛 명령은 무시
@@ -435,6 +472,16 @@ export function createEngine(audio, host) {
     if (m.go !== go) {
       if (m.go === dead) return;   // 이미 끝낸 것 (넘겨서 멈춘 영상 · 천천히 끈 곡)
       go = m.go; errRun = 0; rebuilt = false;
+      // 대기 재생 중인 바로 그 곡이면: 불러올 필요 없이 소리만 켜고 이어서 (바로 나옴)
+      if (cur && cur.shadow && cur.v === m.v && player && ready) {
+        clearTimers(); pend = [];
+        cur = { ...cur, shadow: false, go: m.go, i: m.i ?? -1, t: m.t || cur.t || "", s: m.s || 0 }; volSet = cur;
+        try { player.setVolume(vol); if (vol > 0) player.unMute(); if (player.getPlayerState() !== 1) player.playVideo(); } catch (x) {}
+        stat = "playing"; show(true); host.changed(); tell({ handReady: m.go, promoted: 1 }); report();
+        if (m.cmd && cur.go === m.go) runCmd(m.cmd);
+        return;
+      }
+      if (cur && cur.shadow) stop();
       // 같은 PC의 다른 쪽이 이 곡을 지금 틀고 있으면 넘겨받기
       const hand = !!other && other.v === m.v && Date.now() - other.at < 3000 && (other.st === "playing" || other.st === "muted");
       start({ v: m.v, t: m.t || "", s: m.s || 0, i: m.i ?? -1, audio, go: m.go, hand }, 700);
@@ -445,18 +492,28 @@ export function createEngine(audio, host) {
   const fromMsg = (d) => {
     if (d.ask) { if (cur) report(); return; }
     if (d.verAsk) { if (!audio) tell({ dispVer: APP_VERSION }); return; }   // 송출 창: 내 판 번호 알려 주기
-    if (d.handReady) { if (handOld && handOld.go === d.handReady) finishHand(d.handReady); return; }
-    if (d.handGo) { if (cur && cur.go === d.handGo) handGo(cur, d.t); return; }
+    if (d.handReady) { if (handOld && handOld.go === d.handReady) finishHand(d.handReady, d.promoted); else early = { go: d.handReady, promoted: d.promoted, at: Date.now() }; return; }
+    if (d.handGo) {
+      if (cur && cur.go === d.handGo) {
+        if (d.exact) { try { if (d.t != null && Math.abs(player.getCurrentTime() - d.t) > 0.4) player.seekTo(d.t + 0.05, true); } catch (x) {} }   // 소리만 옮긴 뒤 시간이 어긋났으면 맞춤
+        else handGo(cur, d.t);
+      }
+      return;
+    }
     if ("media" in d) onMedia(d.media); else if (d.cmd) onMedia({ __cmd: d.cmd, go: d.go });
   };
   if (bc) bc.addEventListener("message", (e) => {
     const d = e.data || {};
-    if ("prog" in d) { const p = d.prog; other = p && !!p.audio !== audio ? { v: p.v, st: p.st, at: Date.now() } : p ? other : null; return; }
+    if ("prog" in d) {
+      const p = d.prog;
+      other = p && !!p.audio !== audio ? { v: p.v, t: p.t, st: p.st, cur: p.cur || 0, i: p.i ?? -1, slide: !!(p.slide || p.list === "slide"), at: Date.now() } : p ? other : null;
+      syncShadow(); return;
+    }
     fromMsg(d);
   });
   window.addEventListener("wsl-media", (e) => fromMsg(e.detail || {}));
   function report() {
-    if (handOld) return;   // 넘겨주는 중에는 새 쪽이 알림
+    if (handOld || (cur && cur.shadow)) return;   // 넘겨주는 중·대기 재생 중에는 다른 쪽이 알림
     if (!cur) { if (was) { was = false; reportProg(null); } return; }
     was = true;
     let c = 0, dur = 0, v = vol, muted = false, ad = false;
@@ -477,10 +534,10 @@ export function createEngine(audio, host) {
   document.addEventListener("click", () => { try { if (player && player.isMuted() && stat === "muted") { player.unMute(); player.setVolume(vol || 100); stat = "playing"; } } catch (e) {} }, true);
   const api = {
     /** 지금 큰 화면을 차지하고 있나 (소리를 줄이는 중이거나 오류면 이미 슬라이드로 돌아간 것) */
-    get active() { return !!cur && !handOld && stat !== "fading" && stat !== "error"; },
+    get active() { return !!cur && !cur.shadow && !handOld && stat !== "fading" && stat !== "error"; },
     /** 송출 창: 슬라이드가 바뀌면 영상은 바로 내리고 소리는 줄이며 멈춤 */
     slideMoved(ms = 1500) {
-      if (!cur || stat === "fading") return;
+      if (!cur || cur.shadow || stat === "fading") return;
       dead = go; if (cur.slide) slideKey = "";
       if (stat === "error" || stat === "ended") { end(); return; }
       stat = "fading"; show(false); host.changed(); fade(ms, "");
@@ -488,8 +545,9 @@ export function createEngine(audio, host) {
     /** 송출 창: 지금 장이 예배 순서의 '유튜브 장'이면 그 영상 (x=null이면 유튜브 장이 아님) */
     slideVideo(x) {
       if (!x) { if (cur && cur.slide && stat !== "fading") api.slideMoved(600); slideKey = ""; return; }
+      if (cur && cur.shadow && x.key !== slideKey) stop();
       if (x.key === slideKey) return;
-      if (cur && !cur.slide && stat !== "fading" && stat !== "error") return;   // 목록에서 튼 영상이 큰 화면에 나오는 중이면 그게 먼저
+      if (cur && !cur.slide && !cur.shadow && stat !== "fading" && stat !== "error") return;   // 목록에서 튼 영상이 큰 화면에 나오는 중이면 그게 먼저
       slideKey = x.key; errRun = 0; rebuilt = false;
       start({ v: x.v, t: x.t || "", s: x.s || 0, i: -1, audio, slide: true, go: "s" + uid() }, 300);
     },
@@ -705,7 +763,7 @@ export function mountMediaUI(root, ctl, { full = true } = {}) {
     }
     const vid = (p && p.v) || (m && m.v);
     // 발표자 화면: 소리만이면 여기서 직접 트는 재생기가 보이고, 송출이면 그림만 (같은 영상을 두 번 틀면 인터넷·컴퓨터가 두 배로 일함)
-    k("own").hidden = !(full && a); k("thumb").hidden = full && a;
+    k("own").classList.toggle("off", !(full && a)); k("thumb").hidden = full && a;   // own은 숨겨도 계속 돌게 visibility로 (대기 재생)
     if (!(full && a) && vid && k("thumb").dataset.v !== vid) { k("thumb").dataset.v = vid; k("thumb").src = small(vid); }
     if (p && p.ad && full) { setOpen(true); k("ad").open = true; }
   }
