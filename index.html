@@ -19,12 +19,15 @@ addEventListener("error", function (e) {
 </head>
 <body>
 <main class="page">
-  <div class="row"><h1 class="grow" id="church">예배 스튜디오</h1><span id="who" class="muted"></span></div>
+  <header class="hd">
+    <div class="grow"><span class="hd-sub" id="hd-sub">예배 스튜디오</span><h1 id="church">예배 스튜디오</h1></div>
+    <button type="button" class="gear" id="gear" hidden aria-label="설정" title="설정 (교회 설정 · 구글 드라이브 연결)"><svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3.2"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg><i class="gear-dot" id="gear-dot" hidden></i></button>
+  </header>
 
   <!-- 누구나 (로그인 없이). 관리자에게는 아래 '한 주의 흐름' 안에 같은 칸이 있어 숨김 -->
   <section class="tiles" id="public-tiles">
-    <a class="tile" href="live.html"><b>📱 성도 폰 화면</b><span>로그인 없이 예배 화면을 폰으로 봅니다.</span></a>
-    <a class="tile" href="display.html"><b>📺 송출 화면</b><span>프로젝터(예배당 화면)에 띄우는 창입니다.</span></a>
+    <a class="tile" href="live.html"><i class="ic" style="--c:#34c759">📱</i><b>성도 폰 화면</b><span>로그인 없이 예배 화면을 폰으로 봅니다.</span></a>
+    <a class="tile" href="display.html"><i class="ic" style="--c:#5856d6">📺</i><b>송출 화면</b><span>프로젝터(예배당 화면)에 띄우는 창입니다.</span></a>
   </section>
 
   <!-- 설치 덜 됨 -->
@@ -64,32 +67,40 @@ addEventListener("error", function (e) {
       <div class="flow-step">
         <h2 class="flow-h"><span class="flow-no">1</span> 주중 준비 <span class="muted" id="flow-week"></span></h2>
         <div class="flow-row">
-          <a class="tile" href="bulletin.html" data-done="bulletin"><b>📰 주보</b><span>교회 원래 주보 모양 그대로, 바뀌는 글만 고쳐 PDF로 만듭니다.</span><em class="flow-ok" hidden>✓ 이번 주 함</em></a>
+          <a class="tile" href="bulletin.html" data-done="bulletin"><i class="ic" style="--c:#ff9500">📰</i><b>주보</b><span>교회 원래 주보 모양 그대로, 바뀌는 글만 고쳐 PDF로 만듭니다.</span><em class="flow-ok" hidden>✓ 이번 주 함</em></a>
           <span class="flow-arrow" aria-hidden="true">→</span>
-          <a class="tile" href="edit.html" data-done="deck"><b>📝 예배 준비</b><span>예배 순서와 화면을 만들고 미리 넘겨 봅니다.</span><em class="flow-ok" hidden>✓ 이번 주 함</em></a>
+          <a class="tile" href="edit.html" data-done="deck"><i class="ic" style="--c:#007aff">📝</i><b>예배 준비</b><span>예배 순서와 화면을 만들고 미리 넘겨 봅니다.</span><em class="flow-ok" hidden>✓ 이번 주 함</em></a>
           <span class="flow-arrow" aria-hidden="true">→</span>
-          <a class="tile" href="conti.html" data-done="conti"><b>🎼 콘티</b><span>예배마다 찬양 악보를 모아 PDF로. 찬양팀은 링크·QR로 자기 폰에서 봅니다.</span><em class="flow-ok" hidden>✓ 이번 주 함</em></a>
+          <a class="tile" href="conti.html" data-done="conti"><i class="ic" style="--c:#af52de">🎼</i><b>콘티</b><span>예배마다 찬양 악보를 모아 PDF로. 찬양팀은 링크·QR로 자기 폰에서 봅니다.</span><em class="flow-ok" hidden>✓ 이번 주 함</em></a>
         </div>
       </div>
       <div class="flow-down" aria-hidden="true">↓</div>
       <div class="flow-step">
         <h2 class="flow-h"><span class="flow-no">2</span> 예배 당일</h2>
         <div class="flow-row">
-          <a class="tile" href="presenter.html"><b>🎛 발표자 화면</b><span>방송실 PC에서 화면을 넘깁니다. 송출 창도 여기서 엽니다.</span></a>
-          <a class="tile" href="display.html"><b>📺 송출 화면</b><span>프로젝터(예배당 화면)에 띄우는 창입니다.</span></a>
-          <a class="tile" href="remote.html"><b>🕹 폰 리모컨</b><span>폰으로 화면을 넘깁니다.</span></a>
+          <a class="tile" href="presenter.html"><i class="ic" style="--c:#ff3b30">🎛</i><b>발표자 화면</b><span>방송실 PC에서 화면을 넘깁니다. 송출 창도 여기서 엽니다.</span></a>
+          <a class="tile" href="display.html"><i class="ic" style="--c:#5856d6">📺</i><b>송출 화면</b><span>프로젝터(예배당 화면)에 띄우는 창입니다.</span></a>
+          <a class="tile" href="remote.html"><i class="ic" style="--c:#30b0c7">🕹</i><b>폰 리모컨</b><span>폰으로 화면을 넘깁니다.</span></a>
         </div>
       </div>
       <div class="flow-down" aria-hidden="true">↓</div>
       <div class="flow-step">
         <h2 class="flow-h"><span class="flow-no">3</span> 나누기</h2>
         <div class="flow-row">
-          <a class="tile" href="live.html"><b>📱 성도 폰 화면</b><span>성도가 로그인 없이 예배 화면을 폰으로 봅니다 (QR).</span></a>
-          <a class="tile" href="print.html"><b>🖨 인쇄</b><span>주보·콘티를 PC나 폰(아이폰·안드로이드)으로 인쇄합니다.</span></a>
+          <a class="tile" href="live.html"><i class="ic" style="--c:#34c759">📱</i><b>성도 폰 화면</b><span>성도가 로그인 없이 예배 화면을 폰으로 봅니다 (QR).</span></a>
+          <a class="tile" href="print.html"><i class="ic" style="--c:#8e8e93">🖨</i><b>인쇄</b><span>주보·콘티를 PC나 폰(아이폰·안드로이드)으로 인쇄합니다.</span></a>
         </div>
       </div>
     </section>
 
+    <button type="button" class="nudge" id="drive-nudge" hidden><span class="grow"><b>구글 드라이브가 아직 연결되지 않았습니다</b><br><span class="muted">찬송가·교독문·주보·콘티에 필요합니다. 눌러서 연결하기</span></span><span class="chev">›</span></button>
+  </section>
+
+  <!-- ⚙ 설정: 오른쪽 위 톱니바퀴를 누르면 아래에서 올라옴 (교회 설정 · 구글 드라이브 연결 · 로그아웃) -->
+  <div class="sheet" id="settings" hidden role="dialog" aria-modal="true" aria-labelledby="settings-title">
+   <div class="sheet-panel">
+    <div class="sheet-bar"><span></span><b id="settings-title">설정</b><button type="button" class="sheet-done" id="settings-done">완료</button></div>
+    <div class="sheet-body">
     <section class="card">
       <h2>⛪ 교회 설정</h2>
       <label class="f">① 교회 이름 <input type="text" id="c-name" maxlength="40" placeholder="예) 사랑의교회"></label>
@@ -154,8 +165,13 @@ addEventListener("error", function (e) {
       <p class="err" id="d-err"></p>
     </section>
 
-    <div class="row"><button class="btn" data-logout>로그아웃</button></div>
-  </section>
+    <section class="card sheet-foot">
+      <div class="row"><span class="grow muted" id="who"></span><button class="btn danger" data-logout>로그아웃</button></div>
+      <a class="sheet-link" href="check.html">🩺 설치 확인 <span class="chev">›</span></a>
+    </section>
+    </div>
+   </div>
+  </div>
 
   <p class="muted" style="font-size:13px"><a href="check.html">🩺 설치 확인</a> · 예배 스튜디오 라이트 · MIT 라이선스 · 무료로 있는 그대로 제공되며 따로 지원하지 않습니다.</p>
 </main>
@@ -175,7 +191,26 @@ function paintLogo() {
 import { loadBackend, pairBackend, callGas, rawLink } from "./js/drive.js";
 
 const $ = (id) => document.getElementById(id);
-const show = (id) => { ["not-configured", "signed-out", "claim", "not-admin", "admin"].forEach((k) => { $(k).hidden = k !== id; }); $("public-tiles").hidden = id === "admin"; if (id === "admin") weekDone(); };
+const show = (id) => { ["not-configured", "signed-out", "claim", "not-admin", "admin"].forEach((k) => { $(k).hidden = k !== id; }); $("public-tiles").hidden = id === "admin";
+  $("gear").hidden = id !== "admin"; if (id !== "admin") closeSettings(); if (id === "admin") { weekDone(); if (/^#(settings|drive|church|bulletin-setup)$/.test(location.hash)) openSettings(); } };
+/* ⚙ 설정 창 (아래에서 올라옴). 주소 끝 #settings · #drive · #bulletin-setup 으로 와도 열림 */
+function openSettings(focusId) {
+  const sh = $("settings"); if (!sh.hidden) return; sh.hidden = false; document.body.classList.add("sheet-open");
+  requestAnimationFrame(() => sh.classList.add("in"));
+  if (focusId && $(focusId)) setTimeout(() => $(focusId).scrollIntoView({ block: "start", behavior: "smooth" }), 250);
+}
+function closeSettings() {
+  const sh = $("settings"); if (sh.hidden) return; sh.classList.remove("in"); document.body.classList.remove("sheet-open");
+  setTimeout(() => { sh.hidden = true; }, 260);
+  if (/^#(settings|drive|church|bulletin-setup)$/.test(location.hash)) history.replaceState(null, "", location.pathname + location.search);
+}
+window.wslOpenSettings = openSettings;
+$("gear").onclick = () => openSettings();
+$("settings-done").onclick = closeSettings;
+$("settings").addEventListener("click", (e) => { if (e.target === $("settings")) closeSettings(); });
+addEventListener("keydown", (e) => { if (e.key === "Escape") closeSettings(); });
+$("drive-nudge").onclick = () => openSettings("drive-card");
+addEventListener("hashchange", () => { if (/^#drive$/.test(location.hash)) openSettings("drive-card"); else if (/^#(settings|church)$/.test(location.hash)) openSettings(); });
 /** 이번 주(다가오는 주일)에 주보·예배 준비·콘티를 이미 했으면 ✓ */
 async function weekDone() {
   const day = upcomingSunday();
@@ -186,7 +221,7 @@ async function weekDone() {
 }
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
-watchChurch((c) => { $("church").textContent = `${c.name} 예배 스튜디오`; document.title = `${c.name} · 예배 스튜디오`;
+watchChurch((c) => { $("church").textContent = c.name || "예배 스튜디오"; $("hd-sub").hidden = !c.name; document.title = `${c.name} · 예배 스튜디오`;
   if (document.activeElement !== $("c-name")) $("c-name").value = c.name;
   logoVal = c.logo || ""; paintLogo(); });
 
@@ -251,6 +286,7 @@ else {
   };
   $("d-raw").href = rawLink("apps-script/Code.gs");
   function paintHealth(h) {
+    const off = !(h && h.root); $("drive-nudge").hidden = !off; $("gear-dot").hidden = !off;
     $("d-state").className = "pill " + (h && h.root ? "ok" : "warn");
     $("d-state").textContent = !h ? "연결 안 됨" : h.root ? "연결됨" : "폴더 없음";
     $("d-setup").hidden = !h;
@@ -311,7 +347,7 @@ else {
   d.addEventListener("toggle", function () { if (d.open) open(); });
   function fit() { try { var h = f.contentDocument && f.contentDocument.documentElement.scrollHeight; if (h) f.style.height = Math.max(320, h + 8) + "px"; } catch (e) {} }
   setInterval(function () { if (d.open && f.src) fit(); }, 700);
-  function hash() { if (location.hash === "#bulletin-setup") { d.open = true; open(); setTimeout(function () { d.scrollIntoView({ block: "start" }); }, 600); } }
+  function hash() { if (location.hash === "#bulletin-setup") { if (window.wslOpenSettings) window.wslOpenSettings(); d.open = true; open(); setTimeout(function () { d.scrollIntoView({ block: "start" }); }, 600); } }
   addEventListener("hashchange", hash); setTimeout(hash, 800); setTimeout(hash, 2500);
 })();
 </script>
