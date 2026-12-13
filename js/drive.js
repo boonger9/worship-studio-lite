@@ -146,14 +146,23 @@ export const titleCore = (s) => titleKey(bare(s).replace(PAGE_END, "")
   .replace(/^[\s\d.,_\-]+(?=[가-힣a-zA-Z])/, "")
   .replace(/[\s_\-]+[A-G](?:#|b|♭|♯)?m?(?:\s*(?:키|key))?\s*$/i, "")
   .replace(/\s*(?:ppt|pptx|악보|가사)\s*$/i, ""));
-/** 곡 목록에서 제목이 가장 잘 맞는 곡. 단계: 0 완전 일치, 1 뼈대 일치, 2 앞부분 일치, 3 한쪽이 다른 쪽을 품음 (짧은 쪽 4자 이상) */
+/** 한 곡의 여러 이름: 뼈대, 괄호 속 이름(예: "이세상을살아가는동안에(원하고바라고기도합니다)"의 후렴 제목), 통째 이름 */
+const BR = /[(（\[【{<「]([^)）\]】}>」]*)[)）\]】}>」]/g;
+function aliases(title) {
+  const out = new Set([titleCore(title), titleKey(title)]);
+  for (const m of String(title).matchAll(BR)) { const k = titleCore(m[1]); if (k.length >= 2) out.add(k); }
+  out.delete(""); return [...out];
+}
+/** 곡 목록에서 제목이 가장 잘 맞는 곡. 단계: 0 완전 일치, 1 뼈대·괄호 속 이름 일치, 2 앞부분 일치, 3 한쪽이 다른 쪽을 품음 (짧은 쪽 4자 이상) */
 function findTitle(list, title, upto = 3) {
-  const k = titleKey(title), c = titleCore(title) || k; if (!k || !list) return null;
+  const k = titleKey(title); if (!k || !list) return null;
+  const mine = aliases(title);
+  const pair = (g, f) => (g._al || (g._al = aliases(g.title))).some((x) => mine.some((y) => f(x, y)));
   const tiers = [
     (g) => g.key === k,
-    (g) => { const gc = titleCore(g.title) || g.key; return gc === c; },
-    (g) => { const gc = titleCore(g.title) || g.key; return Math.min(gc.length, c.length) >= 3 && (gc.startsWith(c) || c.startsWith(gc)); },
-    (g) => { const gc = titleCore(g.title) || g.key; return Math.min(gc.length, c.length) >= 4 && (gc.includes(c) || c.includes(gc)); },
+    (g) => pair(g, (x, y) => x === y),
+    (g) => pair(g, (x, y) => Math.min(x.length, y.length) >= 3 && (x.startsWith(y) || y.startsWith(x))),
+    (g) => pair(g, (x, y) => Math.min(x.length, y.length) >= 4 && (x.includes(y) || y.includes(x))),
   ];
   for (let t = 0; t <= upto; t++) {
     const hit = list.filter(tiers[t]);
