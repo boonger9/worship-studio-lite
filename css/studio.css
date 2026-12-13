@@ -65,8 +65,28 @@ label.f { display: grid; gap: 6px; font-weight: 600; font-size: 14px; }
 /* 준비 화면: 예배 순서 편집 */
 .ed { display: grid; grid-template-columns: minmax(0, 1fr) 380px; gap: 18px; align-items: start; }
 @media (max-width: 860px) { .ed { grid-template-columns: 1fr; } }
-.ed-list { display: grid; gap: 10px; }
-.ed-item { background: #fff; border: 1px solid var(--line); border-radius: 14px; padding: 12px; display: grid; gap: 8px; }
+.ed-list { display: grid; gap: 6px; }
+/* 순서 한 줄: 번호 · 순서 이름 · 꼭 채울 칸. 자세한 칸(.ed-more)은 고른 순서만 펼침 */
+.ed-row { display: grid; grid-template-columns: 26px minmax(70px, 130px) minmax(0, 1fr) 18px; gap: 8px; align-items: center; cursor: pointer; min-height: 40px; }
+.ed-sec { font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ed-main { display: flex; gap: 6px; align-items: center; min-width: 0; }
+.ed-main > .grow { flex: 1; min-width: 0; }
+.ed-main .sub { flex: .8; }
+.ed-main input { padding: 7px 10px; }
+.ed-no { display: flex; align-items: center; gap: 4px; white-space: nowrap; }
+.ed-no .num { width: 80px; }
+.ed-mark { font-size: 13px; color: var(--muted); white-space: nowrap; }
+.ed-mark.ok { color: #0b7a3b; }
+.ed-mark.bad { color: var(--warn); }
+.ed-open { color: var(--muted); transition: transform .15s; text-align: center; }
+.ed-item.sel .ed-open { transform: rotate(180deg); }
+.ed-more { display: none; gap: 8px; padding-top: 8px; border-top: 1px dashed var(--line); }
+.ed-item.sel .ed-more { display: grid; }
+.ed-opts { font-size: 14px; color: var(--muted); }
+.ed-opts .btn { padding: 6px 10px; }
+.ed-file { padding: 7px 12px; white-space: nowrap; }
+@media (max-width: 600px) { .ed-row { grid-template-columns: 22px minmax(56px, 90px) minmax(0, 1fr) 14px; gap: 6px; } .ed-main { flex-wrap: wrap; } }
+.ed-item { background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 6px 10px; display: grid; gap: 0; }
 .ed-item.sel { border-color: var(--blue); box-shadow: 0 0 0 2px rgba(30,111,217,.15); }
 .ed-item .hd { display: grid; grid-template-columns: 34px 1fr 1fr auto; gap: 8px; align-items: center; }
 .ed-item .no { font-weight: 700; color: var(--muted); text-align: center; }
