@@ -7,7 +7,7 @@
 addEventListener("error", function (e) {
   if (!/export|import|binding|module/i.test(String((e && e.message) || ""))) return;
   try { var t = +sessionStorage.getItem("wsl:heal") || 0; if (Date.now() - t < 60000) return; sessionStorage.setItem("wsl:heal", Date.now()); } catch (x) { return; }
-  var u = [location.href, "js/autosave.js","js/bible.js","js/bulletin.js","js/church.js","js/conti.js","js/dateinput.js","js/deck.js","js/drive.js","js/firebase.js","js/fonts.js","js/fresh.js","js/hwp.js","js/live.js","js/media.js","js/order.js","js/player.js","js/pptx.js","js/printkit.js","js/render.js","js/rooms.js","js/sermon.js","js/version.js","js/viewers.js","firebase-config.js","css/studio.css"];
+  var u = [location.href, "js/autosave.js","js/bible.js","js/bulletin.js","js/church.js","js/conti.js","js/dateinput.js","js/deck.js","js/drive.js","js/firebase.js","js/fonts.js","js/fresh.js","js/hwp.js","js/icons.js","js/live.js","js/media.js","js/order.js","js/player.js","js/pptx.js","js/printkit.js","js/render.js","js/rooms.js","js/sermon.js","js/version.js","js/viewers.js","firebase-config.js","css/studio.css"];
   try { performance.getEntriesByType("resource").forEach(function (r) { if (r.name.indexOf(location.origin) === 0 && /\.(m?js|css)(\?|$)/.test(r.name)) u.push(r.name); }); } catch (x) {}
   Promise.all(u.map(function (x) { return fetch(new URL(x, location.href).href, { cache: "reload" }).catch(function () {}); })).then(function () { location.reload(); });
 }, true);
@@ -16,15 +16,24 @@ addEventListener("error", function (e) {
 <title>송출 화면 · 예배 스튜디오</title>
 <link rel="icon" href="assets/icon.svg">
 <link rel="stylesheet" href="css/studio.css">
+<script type="module" src="js/icons.js"></script>
 </head>
 <body class="display">
 <div id="screen"></div>
 <div class="fs-hint" id="hint">
-  <div><b>화면을 한 번 클릭하세요</b><br>전체 화면으로 바뀝니다.<br>이 창은 프로젝터(예배당 화면) 쪽에 두세요.</div>
+  <div class="fs-card" role="dialog" aria-label="전체 화면">
+    <span class="fs-ic"><i class="i i-expand"></i></span>
+    <b>송출 화면</b>
+    <p>이 창을 <b>프로젝터(예배당 화면)</b> 쪽으로 옮긴 뒤<br>아래 단추를 누르면 전체 화면이 됩니다.</p>
+    <button type="button"><i class="i i-expand"></i>전체 화면으로</button>
+  </div>
 </div>
 <div class="gate" id="gate" hidden></div>
-<div class="display-status"><span class="pill" id="conn">연결 확인 중</span></div>
-<a class="display-home" href="index.html" title="예배 중에는 누르지 마세요">← 홈</a>
+<div class="display-bar" role="toolbar" aria-label="송출 화면 조작">
+  <a href="index.html" title="예배 중에는 누르지 마세요"><i class="i i-chev-l"></i>홈</a>
+  <span class="pill warn" id="conn">연결 확인 중</span>
+  <button type="button" id="fs-btn"><i class="i i-expand"></i><span>전체 화면</span></button>
+</div>
 
 <script type="module">
 import { configured, notConfiguredHTML } from "./js/firebase.js";
@@ -86,7 +95,7 @@ live.onConnection((on) => { $("conn").className = "pill " + (on ? "ok" : "warn")
 announceDisplay();
 keepAwake();
 
-// 마우스를 움직이면 3초 동안만 연결 상태 표시
+// 마우스를 움직이면 3초 동안만 아래 조작 막대(홈 · 연결 상태 · 전체 화면) 표시
 let moveTimer;
 document.addEventListener("mousemove", () => {
   document.body.classList.add("moved"); clearTimeout(moveTimer);
@@ -94,6 +103,11 @@ document.addEventListener("mousemove", () => {
 });
 // 전체 화면
 $("hint").onclick = async () => { try { await document.documentElement.requestFullscreen({ navigationUI: "hide" }); } catch (e) {} $("hint").hidden = true; };
+const fsBtn = document.getElementById("fs-btn");
+if (fsBtn) {
+  fsBtn.onclick = async () => { try { if (document.fullscreenElement) await document.exitFullscreen(); else await document.documentElement.requestFullscreen({ navigationUI: "hide" }); } catch (e) {} };
+  document.addEventListener("fullscreenchange", () => { const on = !!document.fullscreenElement; fsBtn.querySelector("span").textContent = on ? "창으로" : "전체 화면"; fsBtn.querySelector(".i").className = "i " + (on ? "i-shrink" : "i-expand"); });
+}
 
 // 이 창에서 누른 키(무선 클리커 포함)는 같은 PC의 발표자 화면으로 전달
 const cmd = "BroadcastChannel" in window ? new BroadcastChannel("wsl-cmd") : null;

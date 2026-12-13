@@ -7,7 +7,7 @@
 addEventListener("error", function (e) {
   if (!/export|import|binding|module/i.test(String((e && e.message) || ""))) return;
   try { var t = +sessionStorage.getItem("wsl:heal") || 0; if (Date.now() - t < 60000) return; sessionStorage.setItem("wsl:heal", Date.now()); } catch (x) { return; }
-  var u = [location.href, "js/autosave.js","js/bible.js","js/bulletin.js","js/church.js","js/conti.js","js/dateinput.js","js/deck.js","js/drive.js","js/firebase.js","js/fonts.js","js/fresh.js","js/hwp.js","js/live.js","js/media.js","js/order.js","js/player.js","js/pptx.js","js/printkit.js","js/render.js","js/rooms.js","js/sermon.js","js/version.js","js/viewers.js","firebase-config.js","css/studio.css"];
+  var u = [location.href, "js/autosave.js","js/bible.js","js/bulletin.js","js/church.js","js/conti.js","js/dateinput.js","js/deck.js","js/drive.js","js/firebase.js","js/fonts.js","js/fresh.js","js/hwp.js","js/icons.js","js/live.js","js/media.js","js/order.js","js/player.js","js/pptx.js","js/printkit.js","js/render.js","js/rooms.js","js/sermon.js","js/version.js","js/viewers.js","firebase-config.js","css/studio.css"];
   try { performance.getEntriesByType("resource").forEach(function (r) { if (r.name.indexOf(location.origin) === 0 && /\.(m?js|css)(\?|$)/.test(r.name)) u.push(r.name); }); } catch (x) {}
   Promise.all(u.map(function (x) { return fetch(new URL(x, location.href).href, { cache: "reload" }).catch(function () {}); })).then(function () { location.reload(); });
 }, true);
@@ -18,38 +18,58 @@ addEventListener("error", function (e) {
 <title>폰 리모컨 · 예배 스튜디오</title>
 <link rel="icon" href="assets/icon.svg">
 <link rel="stylesheet" href="css/studio.css">
+<script type="module" src="js/icons.js"></script>
 </head>
 <body class="remote">
 <div class="gate" id="gate" hidden></div>
 <div class="rm" id="app" hidden>
-  <div class="rm-top">
-    <a class="btn" href="index.html" aria-label="홈">← 홈</a>
-    <span class="pill" id="disp">송출 화면 확인 중</span>
-    <span class="pill" id="conn">연결 확인 중</span>
-    <span id="viewers-slot"></span>
-  </div>
-  <div class="rm-now" id="now">불러오는 중…</div>
-  <div class="rm-previews">
-    <div><div class="cap">지금</div><div id="cur"></div></div>
-    <div><div class="cap">다음</div><div id="next"></div></div>
-  </div>
-  <details id="secs-box" open>
-    <summary>순서 바로가기</summary>
-    <div class="rm-secs" id="secs"></div>
-  </details>
-  <details id="all-box">
-    <summary>▦ 전체 보기 <span class="muted" id="all-n"></span></summary>
-    <p class="cap" style="margin:6px 0">장을 톡 누르면 바로 송출됩니다. 순서 옮기기는 PC 발표자 화면에서 합니다.</p>
-    <div class="rm-all" id="all"></div>
-  </details>
-  <section id="md-root"></section>
-  <div class="rm-modes">
-    <button class="btn" id="m-black">검은 화면</button>
-    <button class="btn" id="m-logo">교회 로고</button>
-  </div>
-  <div class="rm-pad">
-    <button class="btn" id="prev" aria-label="이전">◀</button>
-    <button class="btn next" id="nextbtn" aria-label="다음">다음 ▶</button>
+  <!-- 위: 고정 (상태 · 지금/다음 미리 보기) -->
+  <header class="rm-head">
+    <div class="rm-top">
+      <a class="nb-back" href="index.html" aria-label="홈"><i class="i i-chev-l"></i>홈</a>
+      <span class="grow"></span>
+      <span class="pill" id="disp">송출 화면 확인 중</span>
+      <span class="pill" id="conn">연결 확인 중</span>
+      <span id="viewers-slot"></span>
+    </div>
+    <div class="rm-now" id="now">불러오는 중…</div>
+    <div class="rm-previews">
+      <div><div class="cap">지금</div><div id="cur"></div></div>
+      <div><div class="cap">다음</div><div id="next"></div></div>
+    </div>
+  </header>
+  <!-- 가운데: 순서 목록만 스크롤 -->
+  <main class="rm-mid">
+    <details id="secs-box" open>
+      <summary>순서 바로가기</summary>
+      <div class="rm-secs" id="secs"></div>
+    </details>
+  </main>
+  <!-- 아래: 고정 (이전 · 다음 · 더보기) -->
+  <footer class="rm-foot">
+    <div class="rm-pad">
+      <button class="btn" id="prev" aria-label="이전">◀</button>
+      <button class="btn next" id="nextbtn" aria-label="다음">다음 ▶</button>
+      <button class="btn rm-more" id="more" aria-label="더보기 (검은 화면 · 교회 로고 · 전체 보기 · 유튜브)"><i class="i i-more"></i></button>
+    </div>
+  </footer>
+  <!-- 더보기 시트: 평소에는 숨김 -->
+  <div class="sheet dark" id="more-sheet" hidden role="dialog" aria-modal="true" aria-label="더보기">
+    <div class="sheet-panel">
+      <div class="sheet-bar"><span></span><b>더보기</b><button type="button" class="sheet-done" id="more-done">완료</button></div>
+      <div class="sheet-body">
+        <div class="rm-modes">
+          <button class="btn" id="m-black">검은 화면</button>
+          <button class="btn" id="m-logo">교회 로고</button>
+        </div>
+        <details id="all-box">
+          <summary><i class="i i-grid"></i> 전체 보기 <span class="muted" id="all-n"></span></summary>
+          <p class="cap" style="margin:6px 0">장을 톡 누르면 바로 송출됩니다. 순서 옮기기는 PC 발표자 화면에서 합니다.</p>
+          <div class="rm-all" id="all"></div>
+        </details>
+        <section id="md-root"></section>
+      </div>
+    </div>
   </div>
 </div>
 
@@ -68,6 +88,14 @@ const buzz = () => { try { navigator.vibrate && navigator.vibrate(15); } catch (
 
 requireAdmin($("gate"), () => {
   $("app").hidden = false;
+  // ⋯ 더보기 시트 (검은 화면 · 교회 로고 · 전체 보기 · 유튜브)
+  const sheet = $("more-sheet");
+  const openMore = () => { sheet.hidden = false; requestAnimationFrame(() => sheet.classList.add("in")); };
+  const closeMore = () => { sheet.classList.remove("in"); setTimeout(() => { sheet.hidden = true; }, 280); };
+  $("more").onclick = openMore; $("more-done").onclick = closeMore;
+  sheet.addEventListener("click", (e) => { if (e.target === sheet) closeMore(); });
+  // 검은 화면 · 로고를 고르면 시트를 닫아 바로 확인
+  ["m-black", "m-logo"].forEach((id) => $(id).addEventListener("click", () => setTimeout(closeMore, 150)));
   mountViewerButton($("viewers-slot"), { short: true });
   const live = createLive({ canWrite: true, who: "remote-" + Math.random().toString(36).slice(2, 7) });
   const drawCur = mountStage($("cur")), drawNext = mountStage($("next"));
@@ -116,6 +144,7 @@ requireAdmin($("gate"), () => {
       : "송출할 예배가 없습니다.<small>PC 발표자 화면에서 예배를 먼저 골라 주세요.</small>";
     $("m-black").classList.toggle("on", s.mode === "black");
     $("m-logo").classList.toggle("on", s.mode === "logo");
+    $("more").classList.toggle("on", s.mode === "black" || s.mode === "logo");   // 검은 화면·로고 중이면 ⋯ 단추가 파랗게
     const secs = sectionsOf(slides);
     let cur = -1; secs.forEach((sec, k) => { if (sec.index <= i) cur = k; });
     document.querySelectorAll("#secs button").forEach((b, k) => b.classList.toggle("cur", k === cur));

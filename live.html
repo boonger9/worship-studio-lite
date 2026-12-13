@@ -7,7 +7,7 @@
 addEventListener("error", function (e) {
   if (!/export|import|binding|module/i.test(String((e && e.message) || ""))) return;
   try { var t = +sessionStorage.getItem("wsl:heal") || 0; if (Date.now() - t < 60000) return; sessionStorage.setItem("wsl:heal", Date.now()); } catch (x) { return; }
-  var u = [location.href, "js/autosave.js","js/bible.js","js/bulletin.js","js/church.js","js/conti.js","js/dateinput.js","js/deck.js","js/drive.js","js/firebase.js","js/fonts.js","js/fresh.js","js/hwp.js","js/live.js","js/media.js","js/order.js","js/player.js","js/pptx.js","js/printkit.js","js/render.js","js/rooms.js","js/sermon.js","js/version.js","js/viewers.js","firebase-config.js","css/studio.css"];
+  var u = [location.href, "js/autosave.js","js/bible.js","js/bulletin.js","js/church.js","js/conti.js","js/dateinput.js","js/deck.js","js/drive.js","js/firebase.js","js/fonts.js","js/fresh.js","js/hwp.js","js/icons.js","js/live.js","js/media.js","js/order.js","js/player.js","js/pptx.js","js/printkit.js","js/render.js","js/rooms.js","js/sermon.js","js/version.js","js/viewers.js","firebase-config.js","css/studio.css"];
   try { performance.getEntriesByType("resource").forEach(function (r) { if (r.name.indexOf(location.origin) === 0 && /\.(m?js|css)(\?|$)/.test(r.name)) u.push(r.name); }); } catch (x) {}
   Promise.all(u.map(function (x) { return fetch(new URL(x, location.href).href, { cache: "reload" }).catch(function () {}); })).then(function () { location.reload(); });
 }, true);
@@ -24,26 +24,31 @@ addEventListener("error", function (e) {
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="예배 화면">
 <link rel="stylesheet" href="css/studio.css">
+<script type="module" src="js/icons.js"></script>
 </head>
 <body class="live">
 <!-- 성도 폰 화면: 로그인 없이 보기만. 방송실에서 넘기면 같이 넘어감. 소리 없음 -->
 <div class="lv">
   <div class="lv-bar">
     <span class="lv-title" id="title">예배 화면</span>
-    <span class="pill" id="conn">연결 중…</span>
+    <span class="lv-conn wait" id="conn" role="status"><i class="lv-dot"></i><span id="conn-t">연결 중입니다</span></span>
     <span class="grow"></span>
-    <button type="button" class="lv-btn" id="fs" hidden>⛶ 꽉 차게</button>
+    <span class="lv-size" role="group" aria-label="글자 크기">
+      <button type="button" class="lv-btn" id="sz-down" aria-label="글자 작게"><span class="lv-a sm">가</span></button>
+      <button type="button" class="lv-btn" id="sz-up" aria-label="글자 크게"><span class="lv-a">가</span></button>
+    </span>
+    <button type="button" class="lv-btn" id="fs" hidden aria-label="꽉 차게"><i class="i i-expand"></i><span id="fs-t">꽉 차게</span></button>
   </div>
   <div class="lv-main">
     <div class="lv-screen" id="screen"></div>
     <div class="lv-blank" id="blank" hidden>지금은 예배당 화면이 잠시 꺼져 있습니다</div>
   </div>
-  <div class="lv-rotate">📱 폰을 <b>가로로 눕히면</b> 글자가 크게 보입니다</div>
+  <div class="lv-rotate"><i class="i i-phone"></i><span>폰을 <b>가로로 눕히면</b> 한눈에 보입니다 · <b>가</b> 단추로 글자 크기</span></div>
   <div class="lv-msg" id="msg" hidden></div>
 </div>
 <div class="lv-help" id="ios-help" hidden>
   <div class="lv-help-box">
-    <b style="font-size:18px">📲 아이폰에서 꽉 차게 보기</b>
+    <b style="font-size:18px"><i class="i i-expand"></i> 아이폰에서 꽉 차게 보기</b>
     <ol>
       <li>사파리 아래쪽 <b>공유 단추</b> <span class="lv-key">□↑</span> 를 누릅니다.<br><small>(안 보이면 <span class="lv-key">⋯</span> 단추를 먼저 누르세요)</small></li>
       <li><b>홈 화면에 추가</b> → 오른쪽 위 <b>추가</b>.</li>
@@ -66,7 +71,21 @@ import { announceViewer } from "./js/viewers.js";
 const $ = (id) => document.getElementById(id);
 if (!configured) { $("gate").hidden = false; $("gate").innerHTML = notConfiguredHTML(); throw new Error("not configured"); }
 
-const draw = mountStage($("screen"));
+// 글자 크기: 무대 가로 폭(작을수록 글자 큼). 세로 폰은 처음부터 조금 크게. 고른 크기는 이 폰에 기억
+const SIZES = [1920, 1600, 1360, 1160, 1000, 860, 740];
+const portrait = () => innerHeight > innerWidth;
+let sz = (() => { try { const v = localStorage.getItem("wsl:lvsize"); if (v !== null && SIZES[+v]) return +v; } catch (e) {} return -1; })();
+const curW = () => SIZES[sz >= 0 ? sz : (portrait() ? 2 : 0)];
+const draw = mountStage($("screen"), { fill: true, width: curW });
+function setSize(d) {
+  const now = sz >= 0 ? sz : (portrait() ? 2 : 0);
+  sz = Math.max(0, Math.min(SIZES.length - 1, now + d));
+  try { localStorage.setItem("wsl:lvsize", sz); } catch (e) {}
+  if (draw.rescale) draw.rescale();
+  $("sz-down").disabled = sz === 0; $("sz-up").disabled = sz === SIZES.length - 1;
+}
+$("sz-up").onclick = (e) => { e.stopPropagation(); setSize(+1); showBar(); };
+$("sz-down").onclick = (e) => { e.stopPropagation(); setSize(-1); showBar(); };
 watchChurch((c) => { $("title").textContent = `${c.name} 예배`; document.title = `예배 화면 · ${c.name}`; draw.redraw(); });
 const live = createLive({ canWrite: false, who: "viewer" });
 announceViewer();
@@ -91,18 +110,18 @@ const msg = (t, ms = 8000) => { $("msg").textContent = t; $("msg").hidden = fals
 let everOn = false;
 live.onConnection((on) => {
   if (on) everOn = true;
-  $("conn").className = "pill " + (on ? "ok" : "warn");
-  $("conn").textContent = on ? "실시간" : "연결 끊김";
+  $("conn").className = "lv-conn " + (on ? "ok" : everOn ? "bad" : "wait");
+  $("conn-t").textContent = on ? "실시간 연결됨" : everOn ? "연결 끊김 · 다시 연결 중" : "연결 중입니다";
 });
 setTimeout(() => { if (!everOn) msg("연결이 늦어지고 있습니다. 인터넷(와이파이·데이터)을 확인하고, 잠시 뒤 새로 고침해 주세요.", 15000); }, 12000);
 keepAwake();
 
-// ⛶ 꽉 차게 (안드로이드). 아이폰 사파리는 전체 화면 기능이 없어 '홈 화면에 추가'를 안내
+// 꽉 차게 (안드로이드). 아이폰 사파리는 전체 화면 기능이 없어 '홈 화면에 추가'를 안내
 const isIPhone = /iPhone|iPod/.test(navigator.userAgent);
 const standalone = navigator.standalone === true || matchMedia("(display-mode: standalone), (display-mode: fullscreen)").matches;
 if (isIPhone && !standalone) {
   $("fs").hidden = false;
-  $("fs").textContent = "📲 꽉 차게";
+
   $("fs").onclick = (e) => { e.stopPropagation(); $("ios-help").hidden = false; };
   $("ios-close").onclick = (e) => { e.stopPropagation(); $("ios-help").hidden = true; };
   $("ios-help").onclick = (e) => { e.stopPropagation(); if (e.target === $("ios-help")) $("ios-help").hidden = true; };
@@ -115,7 +134,7 @@ if (isIPhone && !standalone) {
       else { await document.documentElement.requestFullscreen({ navigationUI: "hide" }); try { await screen.orientation.lock("landscape"); } catch (er) {} }
     } catch (er) {}
   };
-  document.addEventListener("fullscreenchange", () => { $("fs").textContent = document.fullscreenElement ? "⤢ 원래대로" : "⛶ 꽉 차게"; });
+  document.addEventListener("fullscreenchange", () => { const on = !!document.fullscreenElement; $("fs-t").textContent = on ? "원래대로" : "꽉 차게"; $("fs").querySelector(".i").className = "i " + (on ? "i-shrink" : "i-expand"); });
 }
 // 가로 화면에서는 위 막대를 숨겼다가 화면을 누르면 4초 동안 보여 줌
 let hideT;
