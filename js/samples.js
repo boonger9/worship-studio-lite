@@ -7,6 +7,10 @@
 // 처음 주보 설정에서 '추천 양식으로 시작'을 고르면 loadSample(id)로 공란 배경 + 칸 자리를 받아 배경 틀로 바로 등록합니다.
 // 글꼴은 모두 앱에 들어 있는 무료 글꼴(OFL, js/vendor/fonts)이라 어느 기기에서나 같은 모양으로 나옵니다.
 import { FONTS } from "./fonts.js";
+import { APP_VERSION } from "./version.js";
+
+// 버전 꼬리표: 업데이트 직후 옛 파일(인터넷 보관본)과 새 파일이 섞이지 않게
+const V = "?v=" + encodeURIComponent(APP_VERSION);
 
 const BASE = new URL("../bulletin-samples/", import.meta.url);
 
@@ -16,12 +20,13 @@ let indexP = null;
  *   themes: [테마 id…], preview(theme) → 고르기 그림 주소 }] }
  */
 export function listSamples() {
-  if (!indexP) indexP = fetch(new URL("index.json", BASE)).then((r) => {
+  if (!indexP) indexP = fetch(new URL("index.json" + V, BASE), { cache: "no-cache" }).then((r) => {
     if (!r.ok) throw new Error("추천 양식 목록을 받지 못했습니다");
     return r.json();
   }).then((j) => ({
     themes: j.themes || [],
-    samples: j.samples.map((s) => ({ ...s, preview: (theme = s.themes[0]) => new URL(`${s.id}/${theme}/preview.jpg`, BASE).href })),
+    samples: (j.samples || []).filter((s) => s && Array.isArray(s.themes) && s.themes.length)
+      .map((s) => ({ ...s, preview: (theme = s.themes[0]) => new URL(`${s.id}/${theme}/preview.jpg${V}`, BASE).href })),
   })).catch((e) => { indexP = null; throw e; });
   return indexP;
 }
@@ -35,7 +40,7 @@ export async function loadSample(id, { theme, filled = false } = {}) {
   if (!theme) { const { samples } = await listSamples(); const s = samples.find((x) => x.id === id); if (!s) throw new Error("없는 견본입니다: " + id); theme = s.themes[0]; }
   if (!/^[a-z0-9-]+$/.test(theme)) throw new Error("없는 색입니다: " + theme);
   const get = async (name, kind) => {
-    const r = await fetch(new URL(`${id}/${theme}/${name}`, BASE));
+    const r = await fetch(new URL(`${id}/${theme}/${name}${V}`, BASE));
     if (!r.ok) throw new Error(`추천 양식 파일을 받지 못했습니다 (${id}/${theme}/${name})`);
     return kind === "json" ? r.json() : r.arrayBuffer();
   };
