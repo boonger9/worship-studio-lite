@@ -613,21 +613,31 @@ requireAdmin($("gate"), async () => {
   async function hxSermon(seq, date, force, chosen) {
     if (HX.ed !== ED_HWP || !HX.doc) return false;
     const box = $("hx-sermon");
+    box.hidden = false; box.textContent = "📜 설교원고 폴더에서 이번 주 원고 찾는 중…";
     const S = await import("./js/sermon.js"), D = await import("./js/drive.js"), O = await import("./js/order.js");
-    let idx; try { idx = await D.loadDriveIndex(); } catch (e) { return false; }
+    let idx; try { idx = await D.loadDriveIndex(); } catch (e) { box.hidden = false; box.textContent = "📜 설교 원고: 드라이브 목록을 읽지 못했습니다 (" + (e.message || e) + ")"; return false; }
     if (seq !== HX.seq) return false;
     const list = (idx.sermons || []).filter(S.isSermonFile);
+    if (!list.length) {
+      box.hidden = false;
+      box.innerHTML = !("sermons" in idx) || !(idx.hasBibleList) ? "📜 설교 원고를 읽으려면 드라이브 다리(Apps Script)를 새 버전으로 다시 배포해야 합니다. 🩺 설치 확인에서 안내를 따라 주세요."
+        : `📜 드라이브 <b>예배스튜디오/설교원고</b> 폴더에 원고가 없습니다. 한글·워드·구글 문서 원고를 올리면 설교 제목·본문이 이 주보에 저절로 들어갑니다. <span class="muted">(파일 이름에 날짜를 넣으면 그 주일 주보에 들어갑니다. 예: 1213 설교)</span>`;
+      return false;
+    }
     const saved = HX.sermon && list.find((f) => f.id === HX.sermon);
     let pick = chosen ? { file: chosen, how: "pick" } : S.pickSermon(list, date) || (saved ? { file: saved, how: "saved" } : null);
     if (pick && pick.how === "only" && pick.file.id === HX.prevSermon && pick.file.id !== HX.sermon) pick = null;   // 날짜 없는 원고 하나: 지난주에 이미 쓴 것이면 이번 주 원고가 아님
-    const picker = () => list.length > 1 ? ` <select id="hx-sermon-pick" style="max-width:260px"><option value="">${pick ? "다른 원고 고르기…" : "원고 고르기…"}</option>${list.map((f) => `<option value="${esc(f.id)}">${esc(f.name)}</option>`).join("")}</select>` : "";
+    const picker = () => list.length ? ` <select id="hx-sermon-pick" style="max-width:260px"><option value="">${pick ? "다른 원고 고르기…" : "원고 고르기…"}</option>${list.map((f) => `<option value="${esc(f.id)}">${esc(f.name)}</option>`).join("")}</select>` : "";
     const wire = () => {
       box.hidden = !list.length;
       const sel = $("hx-sermon-pick"); if (sel) sel.onchange = () => { const f = list.find((x) => x.id === sel.value); if (f) hxSermonAgain(f); };
       const again = $("hx-sermon-again"); if (again) again.onclick = () => hxSermonAgain(pick.file);
     };
     if (!pick) {
-      box.innerHTML = list.length ? `📜 설교원고 폴더에 원고 ${list.length}개가 있는데, 파일 이름에 ${esc(date)} 날짜가 없어 어느 것인지 모릅니다.${picker()}` : "";
+      const dated = list.map((f) => [f, S.nameDate(f.name) || S.nameDate(f.dir || "")]).filter((x) => x[1]);
+      box.innerHTML = dated.length && dated.length === list.length
+        ? `📜 설교원고 폴더의 원고는 ${dated.map(([f, d]) => `<b>${esc(f.name)}</b>(${+d.slice(0, 2)}월 ${+d.slice(3)}일)`).join(", ")}이라, 이 주보(${+date.slice(5, 7)}월 ${+date.slice(8)}일)에는 넣지 않았습니다. 그 날짜 주보를 열면 저절로 들어갑니다.${picker()}`
+        : `📜 설교원고 폴더에 원고 ${list.length}개가 있는데, 어느 것이 ${+date.slice(5, 7)}월 ${+date.slice(8)}일 원고인지 모릅니다. 고르시거나 파일 이름에 날짜를 넣어 주세요(예: ${date.slice(5, 7)}${date.slice(8)} 설교).${picker()}`;
       wire(); return false;
     }
     if (!force && HX.sermon === pick.file.id) {
