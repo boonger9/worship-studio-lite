@@ -287,11 +287,11 @@ requireAdmin($("gate"), async () => {
     if (SETUP) return;   // 교회 설정 안의 주보 설정: 고치기 화면은 열지 않음
     if (easy || fields.length) await fillForm();
   }
-  /** 보통 화면 맨 위 한 줄: 어떤 주보 파일로 만드는지 (바꾸기는 교회 설정 ④) */
+  /** 주보 설정은 교회 설정 ④에만 둠. 주보 화면에는 설정이 아직 안 됐을 때만 안내 한 줄 (설정이 끝나면 보이지 않음: 매주 보이면 헷갈림) */
   function tplBar(f, ready) {
-    $("tpl-bar").hidden = false;
-    $("tpl-bar-text").innerHTML = f && ready ? `📄 주보 파일: <b>${esc(f.name)}</b> <span class="muted">(바꾸려면 ⚙ 주보 설정)</span>`
-      : `⚠ 처음 한 번 <b>주보 설정</b>이 필요합니다. 오른쪽 <b>[⚙ 주보 설정]</b>을 눌러 교회 주보 파일을 정해 주세요.`;
+    $("tpl-bar").hidden = !!(f && ready);
+    if (f && ready) return;
+    $("tpl-bar-text").innerHTML = `⚠ 처음 한 번 <b>주보 설정</b>이 필요합니다. 오른쪽 <b>[⚙ 주보 설정]</b>을 눌러 교회 주보 파일을 정해 주세요.`;
   }
 
   async function fillForm() {
