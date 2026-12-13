@@ -36,6 +36,8 @@ export function markBlocked(v, on = true) {
   try { localStorage.setItem(BAD_KEY, JSON.stringify([...s].slice(-200))); } catch (e) {}
   local("wsl-blocked", v);
 }
+const VOL_KEY = "wsl:yt-vol";
+const savedVol = () => { const v = parseInt(localStorage.getItem(VOL_KEY), 10); return isFinite(v) ? Math.max(0, Math.min(100, v)) : 100; };
 const isBlockCode = (c) => c === 101 || c === 150;
 export const errText = (c) => isBlockCode(c) ? "이 영상은 올린 사람이 다른 곳에서 틀지 못하게 막아 두었습니다 (유튜브 사이트에서만 나옴)."
   : c === 153 ? "유튜브 재생기가 이 사이트를 확인하지 못했습니다 (오류 153). 송출 창을 닫았다가 다시 열어 주세요."
@@ -147,6 +149,9 @@ export function createMediaCtl(who) {
     on(f) { subs.add(f); f({ media, prog: fresh(), why }); return () => subs.delete(f); },
     /** audio=true: 소리만(발표자 화면 PC에서) · false: 송출 창 큰 화면에 */
     play(entry, i, audio) {
+      // 지금 나오는 곡을 [📺 송출] ↔ [🔈 소리만]으로 바꿔 누르면 처음부터가 아니라 보던 곳부터 이어서
+      const p = fresh();
+      if (p && p.v === entry.v && !isSlide(p) && p.cur > 1 && p.st !== "ended" && p.st !== "error") entry = { ...entry, s: p.cur };
       const m = { go: uid(), v: entry.v, t: String(entry.t || "").slice(0, 200), list: i >= 0 ? MAIN : "", i: i >= 0 ? i : -1, audio: !!audio, at: Date.now(), by: who };
       if (entry.s) m.s = Math.floor(entry.s);
       return write(m);
@@ -196,12 +201,15 @@ export function createMediaCtl(who) {
    host: { box() → 재생기를 넣을 새 자리의 id, show(on) 보이기/숨기기, changed() 큰 화면을 다시 그릴 때 } */
 export function createEngine(audio, host) {
   let go = "", dead = "", cur = null, player = null, ready = false, builtFor = null, first = true;
-  let timer = 0, fadeT = 0, dogT = 0, stat = "none", err = "", code = 0, vol = 100, was = false, slideKey = "";
+  let timer = 0, fadeT = 0, dogT = 0, stat = "none", err = "", code = 0, vol = savedVol(), was = false, slideKey = "", volSet = null;
   let iPaused = 0, resumeTry = 0, bufAt = 0, bufTold = false, errRun = 0, rebuilt = false, adTold = false;
   let pend = [];   // 재생기가 준비되기 전에 누른 명령
   let list = [];
   watchList((l) => list = l);
   const seen = new Set();
+  // 음량은 이 PC에 하나로 기억: 송출 창에서 줄인 음량이 소리만(발표자 화면)으로 바꿔도, 다음 곡에서도 그대로
+  const keepVol = (v) => { vol = v; try { localStorage.setItem(VOL_KEY, String(v)); } catch (e) {} };
+  window.addEventListener("storage", (e) => { if (e.key !== VOL_KEY) return; vol = savedVol(); try { if (player && ready && !fadeT && stat !== "fading") { player.setVolume(vol); if (vol > 0 && stat !== "muted") player.unMute(); } } catch (x) {} });
   // (옛 화면 부품과 섞여도 멈추지 않게: show가 없으면 숨길 때 자리를 지움 → 다음 곡에 재생기를 새로 만듦)
   const show = (on) => { if (host.show) host.show(on); else if (!on && host.drop) { host.drop(); kill(); } };
   function note(t) {
@@ -282,6 +290,11 @@ export function createEngine(audio, host) {
     const s = e.data;
     if (s === 1) {
       bufAt = 0; errRun = 0; rebuilt = false; clearTimeout(dogT);
+      // 새 곡이 시작되면 음량·시작 위치를 다시 맞춤 (유튜브가 곡마다 자기가 기억한 음량으로 바꾸는 일이 있음)
+      if (volSet !== cur) {
+        volSet = cur;
+        try { player.setVolume(vol); if (vol > 0 && !player.isMuted()) player.unMute(); if (cur.s > 2 && player.getCurrentTime() < cur.s - 2) player.seekTo(cur.s, true); } catch (x) {}
+      }
       // 불러오는 중에 [멈춤]을 눌렀으면 시작하자마자 다시 멈춤
       if (stat === "paused" && iPaused && Date.now() - iPaused < 15000) { try { player.pauseVideo(); } catch (x) {} show(true); report(); return; }
       if (stat !== "fading") { stat = player.isMuted() ? "muted" : "playing"; show(true); }
@@ -358,7 +371,7 @@ export function createEngine(audio, host) {
       if (cm.op === "restart") { p.seekTo(cur.s || 0, true); play(); }
       if (cm.op === "seek") p.seekTo(Math.max(0, cm.val || 0), true);
       if (cm.op === "skip") p.seekTo(Math.max(0, p.getCurrentTime() + (cm.val || 0)), true);
-      if (cm.op === "vol") { vol = Math.max(0, Math.min(100, cm.val || 0)); p.setVolume(vol); if (vol > 0) p.unMute(); else p.mute(); }
+      if (cm.op === "vol") { keepVol(Math.max(0, Math.min(100, cm.val || 0))); p.setVolume(vol); if (vol > 0) p.unMute(); else p.mute(); }
       if (cm.op === "mute") { if (p.isMuted()) p.unMute(); else p.mute(); }
       if (cm.op === "unmute") { p.unMute(); p.setVolume(vol || 100); if (p.getPlayerState() !== 1) p.playVideo(); stat = "playing"; }
     } catch (e) {}
