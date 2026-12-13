@@ -567,7 +567,7 @@ requireAdmin($("gate"), async () => {
     const ED = edOf(tplId), seq = ++HX.seq, H = await ED.lib();
     closeHx(false);
     HX.date = date; HX.chips = hxChips(items);
-    HX.sermon = mine ? V(mine, "#sermon")[0] || "" : ""; HX.sermonDate = date; $("hx-sermon").hidden = true;
+    HX.sermon = mine ? V(mine, "#sermon")[0] || "" : ""; HX.sermonDate = date; HX.prevSermon = prev ? V(prev, "#sermon")[0] || "" : ""; $("hx-sermon").hidden = true;
     $("fill-lead").innerHTML = "주보에서 <b>고칠 글을 누르세요.</b> 그 자리에서 바로 고쳐집니다. 고치지 않은 글은 지난주 그대로 갑니다.<br><span class=\"muted\">" + (ED === ED_PPT ? "글이 길어지면 그 줄 글자만 조금씩 작게 해서 원래 자리에 맞춥니다." : "찬송은 번호만 바꿔도 점선(······)이 저절로 맞춰집니다.") + " 다 고치면 맨 아래 <b>[📰 주보 만들기]</b>를 누르세요.</span>";
     // 어디서 시작할지: 이번 주에 고치던 것 > 지난주에 만든 주보 > 지난주에 고치던 것 > 주보틀
     let st;
@@ -618,7 +618,8 @@ requireAdmin($("gate"), async () => {
     if (seq !== HX.seq) return false;
     const list = (idx.sermons || []).filter(S.isSermonFile);
     const saved = HX.sermon && list.find((f) => f.id === HX.sermon);
-    const pick = chosen ? { file: chosen, how: "pick" } : S.pickSermon(list, date) || (saved ? { file: saved, how: "saved" } : null);
+    let pick = chosen ? { file: chosen, how: "pick" } : S.pickSermon(list, date) || (saved ? { file: saved, how: "saved" } : null);
+    if (pick && pick.how === "only" && pick.file.id === HX.prevSermon && pick.file.id !== HX.sermon) pick = null;   // 날짜 없는 원고 하나: 지난주에 이미 쓴 것이면 이번 주 원고가 아님
     const picker = () => list.length > 1 ? ` <select id="hx-sermon-pick" style="max-width:260px"><option value="">${pick ? "다른 원고 고르기…" : "원고 고르기…"}</option>${list.map((f) => `<option value="${esc(f.id)}">${esc(f.name)}</option>`).join("")}</select>` : "";
     const wire = () => {
       box.hidden = !list.length;
