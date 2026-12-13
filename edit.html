@@ -206,7 +206,7 @@ requireAdmin($("gate"), () => {
     $("from-bul").disabled = true;
     try {
       const r = await readBulletin($("date").value);
-      if (!r.txt) { $("status").innerHTML = `📰 ${r.sun} 주보가 아직 없거나 글을 읽지 못했습니다. <a href="bulletin.html?date=${r.sun}">📰 주보</a>에서 그 주 주보를 열어 고치면(저절로 저장) 여기서 읽을 수 있습니다.`; return; }
+      if (!r.txt) { $("status").innerHTML = `📰 ${r.sun} 주보 글이 아직 없습니다. <a href="bulletin.html?date=${r.sun}"><b>여기를 눌러 ${r.sun} 주보</b></a>를 한 번 열어 주세요(주보 화면 위 날짜가 <b>${r.sun}</b>인지 확인). 다 열리면 저절로 저장되고, 돌아와 다시 누르면 채워집니다.`; return; }
       const keys = Object.keys(r.services);
       showFound({ ...r, key: r.services[room] ? room : keys[0] }, `📰 ${r.sun} 주보에서 찾은 순서`);
       if (!keys.length) $("fb-sum").textContent = "주보에서 예배 순서(예: '주일 예배', '오후예배', '수요 예배' 아래 ··· 줄)를 찾지 못했습니다.";
