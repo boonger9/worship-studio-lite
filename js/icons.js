@@ -30,7 +30,7 @@ function fixText(node) {
     if (!DROP.has(k)) {
       const i = document.createElement("i"); i.className = "i i-" + MAP[k]; i.setAttribute("aria-hidden", "true");
       frag.appendChild(i);
-      if (/\s$/.test(m[0]) && m.index + m[0].length < t.length) frag.appendChild(document.createTextNode(" "));
+      if (/\s$/.test(m[0])) frag.appendChild(document.createTextNode(" "));
     }
     last = m.index + m[0].length;
   }
