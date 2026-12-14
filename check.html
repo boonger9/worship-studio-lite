@@ -81,7 +81,12 @@ async function run() {
   add("ok", `④ 관리자로 로그인됨 (${esc(user.email)})`);
   // 5. 규칙 버전 (관리자만 쓸 수 있는 자리에 지금 버전을 써 봄 → 옛 규칙이면 거절됨)
   try { await set(ref(rtdb, "setup/rulesVersion"), RULES_VERSION); add("ok", `⑤ 보안 규칙이 최신입니다 (${RULES_VERSION})`); }
-  catch (e) { add("bad", "⑤ 보안 규칙이 옛 것입니다", "새 버전을 받으셨다면 규칙도 바뀌었습니다. 아래 [Firebase 보안 규칙 복사] → 다시 붙여 넣고 [게시]."); }
+  catch (e) {
+    // 규칙 7은 '쓰는 방식(간단판·전체판)' 저장만 더한 것 → 규칙 6이면 지금 쓰는 기능은 다 되므로 빨간불 대신 노란불
+    let six = false; try { await set(ref(rtdb, "setup/rulesVersion"), 6); six = RULES_VERSION === 7; } catch (e2) { /* 더 옛 규칙 */ }
+    if (six) add("warn", "⑤ 보안 규칙이 한 단계 옛 것입니다 (지금 쓰는 기능은 모두 됩니다)", "⚙ 설정의 <b>쓰는 방식(간단판·전체판)</b>을 바꿀 때만 필요합니다. 그때 아래 [Firebase 보안 규칙 복사] → 다시 붙여 넣고 [게시].");
+    else add("bad", "⑤ 보안 규칙이 옛 것입니다", "새 버전을 받으셨다면 규칙도 바뀌었습니다. 아래 [Firebase 보안 규칙 복사] → 다시 붙여 넣고 [게시].");
+  }
   // 6. 교회 설정
   const church = (await get(ref(rtdb, "church")).catch(() => null))?.val();
   add(church && church.name ? "ok" : "warn", church && church.name ? `⑥ 교회 이름: ${esc(church.name)}` : "⑥ 교회 이름을 아직 저장하지 않았습니다", church && church.name ? "" : "<a href='index.html#settings'>홈</a> 오른쪽 위 ⚙ 설정 → ⛪ 교회 설정에서 저장하세요.");

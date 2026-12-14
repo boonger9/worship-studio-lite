@@ -63,13 +63,13 @@ html.setup .wk-only, html:not(.setup) .su-only { display: none !important; }
         <span class="how-p"><b>좋은 점</b> 주보 파일이 없어도 바로 시작합니다. 칸이 가지런히 정리되어 있고, 어느 기기에서나 같은 모양으로 나옵니다.</span>
         <span class="how-m"><b>아쉬운 점</b> 우리 교회만의 디자인이 아닙니다. 배치·색 같은 양식 모양은 바꿀 수 없습니다.</span>
       </button>
-      <a class="how-card" href="bulletin.html?setup=1&amp;how=file">
+      <a class="how-card full-only" href="bulletin.html?setup=1&amp;how=file">
         <span class="how-t">📝 원래 주보 파일 그대로 고치기</span>
         <span class="how-d">한글(.hwp·.hwpx)·파워포인트(.pptx) 주보 파일을 앱이 직접 열어 주보 그림으로 보여 줍니다. 고칠 글을 누르면 그 자리에서 고치고, PDF와 고친 원래 파일을 함께 저장합니다.</span>
         <span class="how-p"><b>좋은 점</b> 주보에 있는 글은 무엇이든(고정된 글까지) 고칠 수 있습니다. 고친 한글·파워포인트 파일도 함께 남습니다.</span>
         <span class="how-m"><b>아쉬운 점</b> 핸드폰에 주보에 쓴 글꼴이 없으면 비슷한 글꼴로 그려서 글자 모양이나 줄 바뀌는 자리가 조금 다를 수 있습니다. 한글 파일은 처음 열 때 30초~1분쯤 걸립니다.</span>
       </a>
-      <a class="how-card" href="bulletin.html?setup=1&amp;how=file">
+      <a class="how-card full-only" href="bulletin.html?setup=1&amp;how=file">
         <span class="how-t">🟦 구글 슬라이드·문서로 바꿔 그리기</span>
         <span class="how-d">파워포인트·워드 주보를 교회 구글 드라이브에서 구글 슬라이드·문서로 바꿔 그립니다. 바뀐 구글 파일은 핸드폰 구글 앱에서도 직접 고칠 수 있습니다.</span>
         <span class="how-p"><b>좋은 점</b> 워드 주보에 잘 맞습니다. 구글 앱에서 고친 모양이 매주 그대로 이어집니다.</span>
@@ -134,6 +134,7 @@ html.setup .wk-only, html:not(.setup) .su-only { display: none !important; }
   <section class="card wk-only" id="wk">
     <div class="row"><select id="wk-tpl" class="grow" style="flex:1"></select><a class="btn" href="index.html#bulletin-setup">⚙ 주보 설정</a></div>
     <p id="wk-auto" class="muted" style="margin:6px 0"></p>
+    <p id="wk-sermon" class="muted" style="margin:6px 0" hidden></p>
     <p class="muted" style="font-size:13px;margin:0">💾 고친 글은 <b>저절로 저장</b>됩니다. 주보 그림의 칸을 누르면 그 칸으로 갑니다.</p>
     <div class="row pv-bar"><span id="wk-st" class="prog"></span></div>
     <div id="wk-pages"></div>
@@ -164,6 +165,7 @@ import { loadBulletin, saveBulletin, previousBulletin, autoValues, isLong } from
 import { FONTS } from "./js/fonts.js";
 import * as BG from "./js/bgform.js";
 import { APP_VERSION } from "./js/version.js";
+import "./js/church.js";   // 간단판이면 <html class="simple"> (원래 파일·구글 방법 숨김)
 
 const $ = (id) => document.getElementById(id);
 const SETUP = document.documentElement.classList.contains("setup");
@@ -411,6 +413,7 @@ requireAdmin($("gate"), async () => {
     $("wk-tpl").innerHTML = list.map((f) => `<option value="${esc(f.name)}">${esc(f.name)}</option>`).join("");
     $("wk-tpl").value = list.some((f) => f.name === curName) ? curName : list[0].name;
     let T = null, bgB = null, bgPdf = null, pv = [], vals = {}, made = null, focusId = null, raf = 0;
+    let sermonId = "", fromMine = false;   // 이 주보에 넣은 설교 원고(드라이브 파일 id), 이번 주에 이미 고치던 주보인지
     const tplKey = () => "bg:" + T.name;
     const st = (t) => $("wk-st").textContent = t || "";
     const ordered = () => [...T.fields].sort((a, b) => a.page - b.page || (T.pages[a.page] && T.pages[a.page].w > T.pages[a.page].h * 1.05 ? (a.x >= T.pages[a.page].w / 2) - (b.x >= T.pages[b.page].w / 2) : 0) || a.y - b.y || a.x - b.x);
@@ -418,6 +421,7 @@ requireAdmin($("gate"), async () => {
     function packValues() {
       const out = T.fields.map((f) => [f.name.slice(0, 30), String(vals[f.id] || "").slice(0, 5000)]);
       try { const t = BG.bulletinText(bgPdf, T.fields, vals, { boxes: T.mode === "sample" }); (t.match(/[\s\S]{1,4800}/g) || []).slice(0, 4).forEach((x) => out.push(["#txt", x])); } catch (e) { /* 주보 글은 건너뜀 */ }
+      if (sermonId) out.push(["#sermon", sermonId.slice(0, 5000)]);
       return out;
     }
     const draw = () => { cancelAnimationFrame(raf); raf = requestAnimationFrame(() => {
@@ -436,6 +440,7 @@ requireAdmin($("gate"), async () => {
         pv = await buildPages($("wk-pages"), bgPdf);
         pv.forEach((p, i) => p.ov.addEventListener("click", (ev) => { const fl = hit(T.fields, i, ptOf(p, ev), 6); if (fl) focusField(fl.id); }));
         await fillValues(); renderForm(); draw(); st("");
+        sermonFill().catch((e) => console.warn("설교 원고 건너뜀", e));
       } catch (e) { st(""); err(newBridge(e)); }
     }
     /** 이번 주 값: 이미 고친 것 > (지난주 값 + 날짜·호수 한 주 넘김 + 예배 준비 내용) > 견본 */
@@ -443,7 +448,8 @@ requireAdmin($("gate"), async () => {
       const date = $("date").value;
       const [deck, mine, prev0] = await Promise.all([loadDeck(date).catch(() => null), loadBulletin(date), previousBulletin(date)]);
       const byName = (b) => new Map(((b && b.values) || []).filter((v) => v && !String(v[0]).startsWith("#")).map((v) => [v[0], v[1]]));
-      if (mine && mine.tplId === tplKey()) { const m = byName(mine); vals = Object.fromEntries(T.fields.map((f) => [f.id, m.has(f.name) ? m.get(f.name) : f.sample || ""])); $("wk-auto").textContent = "이번 주에 고치던 내용입니다."; return; }
+      sermonId = ""; fromMine = false;
+      if (mine && mine.tplId === tplKey()) { const m = byName(mine); fromMine = true; sermonId = String(((mine.values || []).find((v) => v && v[0] === "#sermon") || [])[1] || ""); vals = Object.fromEntries(T.fields.map((f) => [f.id, m.has(f.name) ? m.get(f.name) : f.sample || ""])); $("wk-auto").textContent = "이번 주에 고치던 내용입니다."; return; }
       const prev = prev0 && prev0.tplId === tplKey() ? prev0 : null;
       const pm = byName(prev);
       // 시작 값과 그 날짜 (처음이면 견본 PDF의 글과 그 글 속 날짜)
@@ -456,6 +462,48 @@ requireAdmin($("gate"), async () => {
       const changed = T.fields.filter((f) => vals[f.id] !== start[f.name]).map((f) => f.name);
       $("wk-auto").textContent = (prev ? "지난주 주보에서 시작했습니다." : "처음이라 올린 주보의 글에서 시작했습니다.") + (changed.length ? ` 저절로 바꾼 칸: ${changed.slice(0, 8).join(", ")}${changed.length > 8 ? " 등" : ""}` : "");
       saver.touch();
+    }
+    /**
+     * 설교 원고 → 주보: 드라이브 '예배스튜디오/설교원고' 폴더의 그 주일 원고(파일 이름 속 날짜로 고름)에서
+     * 설교 제목·본문을 읽어 '설교제목'·'본문' 칸에 넣음. 이번 주에 처음 여는 주보면 저절로,
+     * 이미 고치던 주보(직접 고친 글이 있을 수 있음)나 원고가 바뀐 경우는 [넣기]를 눌러야 넣음. force: 단추
+     */
+    async function sermonFill(force, chosen) {
+      const box = $("wk-sermon"), date = $("date").value, myT = T;
+      const key = (n) => String(n || "").replace(/[(（][^)）]*[)）]/g, "").replace(/\s+/g, "");
+      const tf = T.fields.filter((f) => !f.same && !f.rare && /^(설교제목|제목|말씀|설교|말씀제목)$/.test(key(f.name)));
+      const pf = T.fields.filter((f) => !f.same && !f.rare && /^(본문|성경|성경본문|봉독|성경봉독|말씀본문)$/.test(key(f.name)));
+      if (!tf.length && !pf.length) { box.hidden = true; return; }
+      const stale = () => myT !== T || date !== $("date").value;
+      box.hidden = false; box.textContent = "📜 설교원고 폴더에서 이번 주 원고 찾는 중…";
+      const [S, D, B] = await Promise.all([import("./js/sermon.js"), import("./js/drive.js"), import("./js/bible.js")]);
+      let idx; try { idx = await D.loadDriveIndex(); } catch (e) { if (!stale()) box.textContent = "📜 설교 원고: 드라이브 목록을 읽지 못했습니다 (" + (e.message || e) + ")"; return; }
+      if (stale()) return;
+      const list = (idx.sermons || []).filter(S.isSermonFile), md = `${+date.slice(5, 7)}월 ${+date.slice(8, 10)}일`, ex = date.slice(5, 7) + date.slice(8, 10);
+      if (!list.length) { box.innerHTML = `📜 드라이브 <b>예배스튜디오/설교원고</b> 폴더에 원고(한글·워드·구글 문서)를 넣으면 설교 제목·본문이 이 주보에 저절로 들어갑니다. <span class="muted">(파일 이름에 날짜, 예: ${ex} 설교)</span>`; return; }
+      const pick = chosen ? { file: chosen } : S.pickSermon(list, date) || (sermonId && list.find((f) => f.id === sermonId) ? { file: list.find((f) => f.id === sermonId) } : null);
+      const picker = `<select id="wk-sermon-pick" style="max-width:240px;width:auto"><option value="">${pick ? "다른 원고 고르기…" : "원고 고르기…"}</option>${list.map((f) => `<option value="${esc(f.id)}">${esc(f.name)}</option>`).join("")}</select>`;
+      const wire = () => {
+        const sel = $("wk-sermon-pick"); if (sel) sel.onchange = () => { const f = list.find((x) => x.id === sel.value); if (f) sermonFill(true, f); };
+        const b = $("wk-sermon-go"); if (b) b.onclick = () => sermonFill(true, pick && pick.file);
+      };
+      if (!pick) { box.innerHTML = `📜 ${md} 원고를 찾지 못했습니다. 파일 이름에 날짜를 넣거나(예: ${ex} 설교) 고르세요. ${picker}`; wire(); return; }
+      const name = `<b>${esc(pick.file.name)}</b>`;
+      if (!force && sermonId === pick.file.id) { box.innerHTML = `📜 설교 원고 ${name}의 제목·본문이 들어가 있습니다. <button type="button" class="btn" id="wk-sermon-go" style="padding:2px 10px">다시 넣기</button> ${picker}`; wire(); return; }
+      if (!force && fromMine) { box.innerHTML = `📜 이번 주 설교 원고 ${name}가 있습니다. <button type="button" class="btn primary" id="wk-sermon-go" style="padding:2px 10px">제목·본문 넣기</button> ${picker}`; wire(); return; }
+      box.textContent = `📜 설교 원고 ${pick.file.name} 읽는 중…`;
+      const info = S.sermonInfo(await S.sermonLines(pick.file, { callGas, hwpLib: () => import("./js/hwp.js") }));
+      if (stale()) return;
+      const refText = info.ref ? B.refLabel(info.ref) : "", put = [];
+      if (info.title) for (const f of tf) { vals[f.id] = info.title; put.push(`${esc(f.name)} <b>${esc(info.title)}</b>`); }
+      if (refText) for (const f of pf) { vals[f.id] = refText; put.push(`${esc(f.name)} <b>${esc(refText)}</b>`); }
+      const miss = [!info.title && "제목", !info.ref && "본문"].filter(Boolean);
+      sermonId = pick.file.id; fromMine = true;
+      box.innerHTML = `📜 설교 원고 ${name}에서 ` + (put.length ? put.join(", ") + "를 넣었습니다." : "넣은 것이 없습니다.")
+        + (miss.length ? ` 원고 앞부분에서 ${miss.join("·")}을 찾지 못했습니다. (원고 첫머리에 '제목: …', '본문: …'처럼 적으면 확실합니다)` : "")
+        + ` <button type="button" class="btn" id="wk-sermon-go" style="padding:2px 10px">다시 넣기</button> ${picker}`;
+      wire();
+      renderForm(); draw(); made = null; $("result").hidden = true; saver.touch();
     }
     function renderForm() {
       const row = (f) => { const v = vals[f.id] || "", long = f.lines > 1 || isLong(f.name) || v.includes("\n");
@@ -479,7 +527,7 @@ requireAdmin($("gate"), async () => {
       const w = $("wkf-" + id); w.classList.add("hl"); setTimeout(() => w.classList.remove("hl"), 1500);
     }
     $("wk-tpl").onchange = async () => { await saver.flush(); await set(ref(rtdb, "private/bulletinTpl"), "bg:" + $("wk-tpl").value).catch(() => {}); load(); };
-    onDatePick($("date"), async () => { await saver.flush(); saver.reset(); if (T) { await fillValues(); renderForm(); draw(); } });
+    onDatePick($("date"), async () => { await saver.flush(); saver.reset(); if (T) { await fillValues(); renderForm(); draw(); sermonFill().catch((e) => console.warn("설교 원고 건너뜀", e)); } });
 
     // 만들기 → 드라이브 주보PDF/날짜 주보.pdf
     $("make").onclick = async () => {

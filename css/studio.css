@@ -759,3 +759,17 @@ details[open] > :not(summary) { animation: fade-in .3s ease-out; }
 @media (max-width: 640px) { .tile:has(.ic) { padding-right: 36px; } a.tile::after { right: 12px; } }
 .pr-keys { margin-top: 10px; } .pr-keys summary { color: #98989d; }
 .presenter .pr-top .nb-back { padding-right: 6px; }
+
+/* ---------- 간단판 · 전체판 (church/edition, js/church.js가 <html class="simple">) ----------
+   간단판: 설교 원고 → 주보 → 예배 PPT → 송출 네 가지만. 나머지(.full-only)는 숨기기만 함(지우지 않음) */
+html.simple .full-only { display: none !important; }
+html:not(.simple) .simple-only { display: none !important; }
+.ed-pick { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px; margin: 10px 0; }
+.ed-opt { display: grid; gap: 6px; text-align: left; padding: 16px 18px; border-radius: 16px; border: 2px solid var(--line); background: #fff; color: var(--ink); font: inherit; cursor: pointer; }
+.ed-opt:active { transform: scale(.98); }
+.ed-opt b { font-size: 18px; }
+.ed-opt span { color: var(--muted); font-size: 14px; line-height: 1.6; }
+.ed-opt.on { border-color: var(--blue); background: #f0f6ff; }
+.ed-opt.on b::after { content: "  ✓ 쓰는 중"; color: var(--blue); font-size: 14px; }
+.flow-note { margin: 8px 0 0; font-size: 14px; line-height: 1.6; }
+#admin.choosing > .flow { display: none !important; }

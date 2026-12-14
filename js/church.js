@@ -9,7 +9,18 @@ let church = { ...DEFAULT_CHURCH };
 try { church = { ...church, ...JSON.parse(localStorage.getItem(CACHE) || "{}") }; } catch (e) {}
 const listeners = new Set();
 
+/* ---------- 간단판 · 전체판 ----------
+ church/edition = "simple"(간단판) | "full"(전체판). 비어 있으면 전체판(이미 쓰던 교회는 그대로).
+ 간단판이면 <html class="simple"> → studio.css가 .full-only(유튜브·콘티·찬양팀·성도 폰 등)를 숨기고 .simple-only를 보임.
+ 기능을 지우지 않고 숨기기만 하므로, 설정에서 전체판으로 바꾸면 그대로 다 돌아옴 */
+export const isSimple = (c = church) => c.edition === "simple";
+function applyEdition() { try { document.documentElement.classList.toggle("simple", isSimple()); } catch (e) { /* 화면 없음 */ } }
+applyEdition();
+
 export const getChurch = () => church;
+let saved;   // 데이터베이스에 실제로 저장된 값 (아직 못 읽었으면 undefined, 없으면 null)
+/** 데이터베이스에 저장된 교회 설정 그대로 (처음 설치인지 알아볼 때). 아직 못 읽었으면 undefined */
+export const savedChurch = () => saved;
 
 /** 교회 설정이 바뀔 때마다 fn(church). 인터넷이 끊겨도 마지막 값을 먼저 줌 */
 export function watchChurch(fn) {
@@ -19,8 +30,10 @@ export function watchChurch(fn) {
 
 if (configured) {
   onValue(ref(rtdb, "church"), (snap) => {
-    church = { ...DEFAULT_CHURCH, ...(snap.val() || {}) };
+    saved = snap.val() || null;
+    church = { ...DEFAULT_CHURCH, ...(saved || {}) };
     try { localStorage.setItem(CACHE, JSON.stringify(church)); } catch (e) {}
+    applyEdition();
     applyBg(church.color || DEFAULT_CHURCH.color);
     listeners.forEach((fn) => fn(church));
   }, () => {});
@@ -104,6 +117,8 @@ export async function saveChurch(c) {
   // 성경 번역 (예배 준비에서 고름. 예: kornkrv = 개역개정). 고른 적이 있을 때만 (옛 보안 규칙과 부딪히지 않게)
   const bible = String(c.bible || "").toLowerCase().replace(/[^a-z0-9]/g, "").slice(0, 20);
   if (bible) clean.bible = bible;
+  // 간단판·전체판: 고른 적이 있을 때만 (옛 보안 규칙과 부딪히지 않게)
+  if (c.edition === "simple" || c.edition === "full") clean.edition = c.edition;
   await set(ref(rtdb, "church"), clean);
 }
 
