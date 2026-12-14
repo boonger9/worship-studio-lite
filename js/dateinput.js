@@ -22,14 +22,16 @@ export function onDatePick(input, fn) {
 }
 
 /* 마지막으로 작업한 예배 날짜를 이 기기에 기억 → 예배 준비·주보·콘티·인쇄를 오가도 같은 날짜로 열림.
-   지난 날짜(오늘까지)는 버리고 다가오는 주일로 */
+   지난 날짜(오늘까지)는 버리고 다가오는 주일로 (단, 6시간 안에 고른 날짜는 지난 날짜라도 따라감) */
 const KEY = "wsl:workDate";
 const todayKst = () => new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10);
-export function rememberDate(v) { try { if (OK.test(v)) localStorage.setItem(KEY, v); } catch (e) {} }
+export function rememberDate(v) { try { if (OK.test(v)) { localStorage.setItem(KEY, v); localStorage.setItem(KEY + ":at", String(Date.now())); } } catch (e) {} }
 /** 주소의 ?date= > 기억한 날짜(오늘 이후) > fallback */
 export function startDate(fallback) {
   const q = new URLSearchParams(location.search).get("date");
   if (OK.test(q || "")) { rememberDate(q); return q; }
-  let m = ""; try { m = localStorage.getItem(KEY) || ""; } catch (e) {}
-  return OK.test(m) && (m >= fallback || m > todayKst()) ? m : fallback;
+  let m = "", at = 0; try { m = localStorage.getItem(KEY) || ""; at = +localStorage.getItem(KEY + ":at") || 0; } catch (e) {}
+  // 방금(6시간 안) 다른 화면에서 고른 날짜면 지난 날짜라도 그대로 (주보에서 12-13을 만들고 예배 준비로 오면 12-13)
+  const recent = Date.now() - at < 6 * 3600e3;
+  return OK.test(m) && (m >= fallback || m > todayKst() || recent) ? m : fallback;
 }
