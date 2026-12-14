@@ -19,7 +19,7 @@
       "rulesVersion": {
         ".read": true,
         ".write": "auth != null && auth.token.email_verified == true && root.child('admins').child(auth.token.email.toLowerCase().replace('.', ',')).val() == true",
-        ".validate": "newData.isNumber() && newData.val() == 6"
+        ".validate": "newData.isNumber() && newData.val() == 7"
       }
     },
     "church": {
@@ -37,6 +37,9 @@
       },
       "bible": {
         ".validate": "newData.isString() && newData.val().length <= 20 && newData.val().matches(/^[a-z0-9]*$/)"
+      },
+      "edition": {
+        ".validate": "newData.val() == 'simple' || newData.val() == 'full'"
       },
       "$other": {
         ".validate": false
