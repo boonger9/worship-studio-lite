@@ -193,14 +193,18 @@ export function parseLine(line) {
   if (c) parts = [c[1].trim(), c[2].trim(), ...parts.slice(1)];
   if (parts.length < 1) return null;
   // 이름과 값 사이가 조금만 떨어진 주보(파워포인트 PDF 등): "성 시 교 독 21. 시편 34편" → 이름 "성시교독" + 값
-  if (parts.length === 1) {
+  // "설교 큰 은혜 | 이용세 목사"(이름과 제목은 붙고 설교자만 떨어짐)도: 첫 칸 전체가 이름이 아니면 앞 낱말 이름을 떼어 냄
+  if (parts.length === 1 || !splitLabels(parts[0])) {
     const m = parts[0].match(/^(\S{1,8})\s+(.+)$/);
-    if (m && splitLabels(m[1]) && (!splitLabels(m[2]) || /^(사도|니케아)신경$/.test(squash(m[2])))) parts = [m[1], m[2]];   // "묵도 기원"처럼 이름 두 개는 그대로
+    if (m && splitLabels(m[1]) && (!splitLabels(m[2]) || /^(사도|니케아)신경$/.test(squash(m[2])))) parts = [m[1], m[2], ...parts.slice(1)];   // "묵도 기원"처럼 이름 두 개는 그대로
   }
   let label = parts[0], i = 1;
   const hit = NAMES.find(([re]) => re.test(squash(label)) && squash(label).length <= 8);
   if (!hit) return null;
   const rest = parts.slice(i), who = [];
+  // "씨 뿌리는 비유 이용세 목사"처럼 제목 끝에 붙은 '이름 직분'은 떼어 냄
+  const tail = rest.length && rest[rest.length - 1].match(/^(.+\S)\s+([가-힣]{2,4}\s?(?:목사|전도사|강도사|선교사|장로|권사|집사))$/);
+  if (tail) rest.splice(rest.length - 1, 1, tail[1], tail[2]);
   // 끝쪽 사람 이름·'다같이'는 who로
   while (rest.length && (PEOPLE.test(rest[rest.length - 1]) || /^[가-힣]{2,4}$/.test(rest[rest.length - 1]) && rest.length > 1)) who.unshift(rest.pop());
   return { label, kind: hit[1], rest: rest.join(" "), who: who.join(" "), parts: rest };
@@ -247,8 +251,8 @@ function joinWrapped(lines) {
     if (p) {
       open = (p.kind === "sermon" || p.kind === "bible") && !/···/.test(line) && (!p.rest || p.kind === "sermon" && !parseRef(p.rest) && p.rest.length <= 12) ? out.length : -1; n = 0;
       // 이을 줄은 '이름 | 값' 꼴로 (이름과 값 사이가 좁아 한 덩어리로 읽힌 줄: "설교 이용세 목사" → "설교 | 이용세 목사")
-      const m = open >= 0 && !/\|/.test(line) && line.match(new RegExp("^([*＊※]?\\s*" + [...squash(p.label)].join("\\s*") + ")\\s+(.+)$"));
-      out.push(m ? `${m[1]} | ${m[2]}` : line); continue;
+      const m = open >= 0 && line.match(new RegExp("^([*＊※]?\\s*" + [...squash(p.label)].join("\\s*") + ")\\s+([^|]+?)\\s*(\\|.*)?$"));
+      out.push(m ? `${m[1]} | ${m[2]}${m[3] ? " " + m[3] : ""}` : line); continue;
     }
     if (open >= 0 && n < 3 && line && line.length <= 40 && !/^[*＊※]|표는|일어서|예배|기도회|[①-⑳]|^\d+\s*[.)]/.test(line) && (n || !/^[A-Za-z' ]+$/.test(line))) {
       out[open] = out[open] + " | " + line; wrapped.add(out[open]); n++; continue;
@@ -304,7 +308,9 @@ export function itemsFromLines(lines, { title = "", date = "", news = "", all = 
     if (p.kind === "sermon" && p.wrapped) {   // 여러 줄로 적은 설교 칸: "설교 | 이용세 목사 | 막4:1~10 | 더 큰 은혜를 위하여"
       let r = null, w = [], t = [];
       // 제목은 글자 사이 띄어쓰기를 붙이지 않은 원래 글로 ("더 큰 은혜를 위하여"가 "더큰 …"이 되지 않게)
-      const raw = line.split(/\s*(?:···|\|)\s*/).slice(1).map((x) => x.trim()).filter(Boolean);
+      const raw = line.split(/\s*(?:···|\|)\s*/).slice(1).map((x) => x.trim()).filter(Boolean)
+        .flatMap((x) => { const m = x.match(/^(.+\S)\s+([가-힣]{2,4}\s?(?:목사|전도사|강도사|선교사|장로|권사|집사))$/); return m && !/\d/.test(m[1]) ? [m[1], m[2]] : [x]; });   // "씨 뿌리는 비유 이용세 목사"
+
       for (const x0 of raw) {
         const x = PEOPLE.test(tidy(x0)) && tidy(x0).length <= 12 ? tidy(x0) : x0;
         const rx = !r && /\d/.test(x) ? parseRef(x) : null;

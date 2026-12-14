@@ -24,6 +24,7 @@ html.setup .wk-only, html:not(.setup) .su-only { display: none !important; }
 .wkf .warn { color: #c92a2a; font-size: 13px; }
 .wkf .ok { color: #2b8a3e; font-size: 13px; }
 .wkf.hl { background: #fff8e1; }
+.wkc { display: block; width: 100%; max-width: 520px; border: 1px solid var(--line); border-radius: 8px; background: #fff; cursor: pointer; }
 .pick-pages label { display: inline-flex; gap: 4px; align-items: center; margin-right: 12px; }
 .how { display: grid; gap: 8px; }
 .how-card { display: grid; gap: 4px; text-align: left; width: 100%; padding: 12px 14px; border: 1px solid #d0d5dd; border-radius: 14px; background: #fff; color: #1c1c1e; font: inherit; line-height: 1.55; text-decoration: none; cursor: pointer; }
@@ -61,10 +62,16 @@ p.warn { color: #b54708; }
   <!-- ===== 처음 한 번: 주보 등록 ===== -->
   <section class="card su-only" id="su-how">
     <h2>주보 방법 고르기</h2>
-    <p class="muted">교회에 맞는 방법 하나를 고르세요. 나중에 언제든 다른 방법으로 바꿀 수 있습니다.</p>
+    <p class="muted">교회에 맞는 방법 하나를 고르세요. 주보를 한글·파워포인트로 만들면 맨 위 <b>원래 주보 파일 그대로 고치기</b>가 가장 쉽습니다. 나중에 언제든 다른 방법으로 바꿀 수 있습니다.</p>
     <div class="how">
-      <button class="how-card rec" type="button" data-how="bg">
-        <span class="how-t">📄 PDF 배경 방식 <em>추천</em></span>
+      <a class="how-card rec" href="bulletin.html?setup=1&amp;how=file">
+        <span class="how-t">📝 원래 주보 파일 그대로 고치기 <em>한글·파워포인트 주보면 추천</em></span>
+        <span class="how-d">한글(.hwp·.hwpx)·파워포인트(.pptx) 주보 파일을 앱이 직접 열어 주보 그림으로 보여 줍니다. 고칠 글을 누르면 그 자리에서 고치고, PDF와 고친 원래 파일을 함께 저장합니다.</span>
+        <span class="how-p"><b>좋은 점</b> 주보에 있는 글은 무엇이든(고정된 글까지) 고칠 수 있습니다. 고친 한글·파워포인트 파일도 함께 남습니다.</span>
+        <span class="how-m"><b>아쉬운 점</b> 핸드폰에 주보에 쓴 글꼴이 없으면 비슷한 글꼴로 그려서 글자 모양이나 줄 바뀌는 자리가 조금 다를 수 있습니다. 한글 파일은 처음 열 때 30초~1분쯤 걸립니다.</span>
+      </a>
+      <button class="how-card" type="button" data-how="bg">
+        <span class="how-t">📄 PDF 배경 방식 <em>주보가 PDF로만 있으면</em></span>
         <span class="how-d">교회 주보를 PDF로 바탕에 그대로 깔고, 매주 바뀌는 글(날짜·찬송·기도자·설교 제목·소식…)만 그 위에 얹습니다. 처음에 평소 주보 PDF와, 바뀌는 글만 지운 공란 주보 PDF를 올리면 바뀌는 자리를 앱이 찾아 줍니다.</span>
         <span class="how-p"><b>좋은 점</b> 주보 모양이 원본과 똑같습니다. 한글·파워포인트 등 어떤 프로그램으로 만든 주보든 PDF만 있으면 되고, 핸드폰만으로 빠르게 만듭니다.</span>
         <span class="how-m"><b>아쉬운 점</b> 처음에 공란 주보 PDF를 한 번 만들어야 합니다. 표어·교회 정보처럼 바탕에 있는 글을 바꾸려면 PDF를 다시 올려야 합니다. 글이 칸보다 길면 글자가 조금 작아집니다.</span>
@@ -75,12 +82,6 @@ p.warn { color: #b54708; }
         <span class="how-p"><b>좋은 점</b> 주보 파일이 없어도 바로 시작합니다. 칸이 가지런히 정리되어 있고, 어느 기기에서나 같은 모양으로 나옵니다.</span>
         <span class="how-m"><b>아쉬운 점</b> 우리 교회만의 디자인이 아닙니다. 배치·색 같은 양식 모양은 바꿀 수 없습니다.</span>
       </button>
-      <a class="how-card full-only" href="bulletin.html?setup=1&amp;how=file">
-        <span class="how-t">📝 원래 주보 파일 그대로 고치기</span>
-        <span class="how-d">한글(.hwp·.hwpx)·파워포인트(.pptx) 주보 파일을 앱이 직접 열어 주보 그림으로 보여 줍니다. 고칠 글을 누르면 그 자리에서 고치고, PDF와 고친 원래 파일을 함께 저장합니다.</span>
-        <span class="how-p"><b>좋은 점</b> 주보에 있는 글은 무엇이든(고정된 글까지) 고칠 수 있습니다. 고친 한글·파워포인트 파일도 함께 남습니다.</span>
-        <span class="how-m"><b>아쉬운 점</b> 핸드폰에 주보에 쓴 글꼴이 없으면 비슷한 글꼴로 그려서 글자 모양이나 줄 바뀌는 자리가 조금 다를 수 있습니다. 한글 파일은 처음 열 때 30초~1분쯤 걸립니다.</span>
-      </a>
       <a class="how-card full-only" href="bulletin.html?setup=1&amp;how=file">
         <span class="how-t">🟦 구글 슬라이드·문서로 바꿔 그리기</span>
         <span class="how-d">파워포인트·워드 주보를 교회 구글 드라이브에서 구글 슬라이드·문서로 바꿔 그립니다. 바뀐 구글 파일은 핸드폰 구글 앱에서도 직접 고칠 수 있습니다.</span>
@@ -159,7 +160,7 @@ p.warn { color: #b54708; }
       </div>
       <div class="wk-step"><h3><span class="wk-no">2</span> 나머지 칸 채우기</h3>
         <p id="wk-auto" class="muted" style="margin:0 0 4px"></p>
-        <p class="muted" style="font-size:13px;margin:0">💾 고친 글은 <b>저절로 저장</b>됩니다. 주보 그림의 칸을 누르면 그 칸으로 갑니다.</p>
+        <p class="muted" style="font-size:13px;margin:0">💾 고친 글은 <b>저절로 저장</b>됩니다. 주보 그림의 칸을 누르면 그 칸으로 갑니다. 칸마다 <b style="color:#e8590c">주황 네모</b>가 주보에서 그 글이 들어가는 자리입니다.</p>
         <div class="row pv-bar"><span id="wk-st" class="prog"></span></div>
         <div id="wk-pages"></div>
         <div id="wk-fields"></div>
@@ -210,6 +211,18 @@ const PX = () => Math.min(2, window.devicePixelRatio || 1);
 
 /* ---------- 쪽 그리기 (배경 그림 + 얹은 글 캔버스) ---------- */
 /** el 안에 쪽마다 <div.bgp><img><canvas> */
+/** 예전 방식으로 찾은 칸(글자 조각·'칸1' 이름)을 새 방식으로 다시 찾아 틀을 고쳐 저장. 사람이 직접 만든 칸은 그대로 둠.
+ *  tpl.fv = 칸 찾기 판 (2 = 낱말 단위·주보 이름표). 돌려줌: 새 틀 파일 id 또는 "" */
+const FIND_VERSION = 2;
+async function refindFields(tpl, K) {
+  if (tpl.mode !== "diff" || (tpl.fv || 0) >= FIND_VERSION || !tpl.filled || tpl.filled === tpl.bg) return "";
+  const F = await BG.openPdf(await fileBytes(tpl.filled));
+  if (F.pages.length !== K.pages.length) return "";
+  const found = BG.findFields(F, K); if (!found.length) return "";
+  const hand = tpl.fields.filter((f) => !f.orig);   // [＋ 칸 추가]로 사람이 만든 칸
+  tpl.fields = BG.uniqueNames([...found, ...hand]); tpl.fv = FIND_VERSION; tpl.at = Date.now();
+  return (await callGas("bgPut", { kind: "tpl", name: tpl.name, base64: b64(new TextEncoder().encode(BG.packTemplate(tpl))) })).id || "";
+}
 async function buildPages(el, pdf, onCanvas) {
   el.innerHTML = "";
   const cw = Math.max(320, Math.min(1400, el.clientWidth || 800)) * PX();
@@ -221,7 +234,7 @@ async function buildPages(el, pdf, onCanvas) {
     const ov = document.createElement("canvas"); ov.width = c.width; ov.height = c.height;
     const no = document.createElement("span"); no.className = "pno"; no.textContent = (i + 1) + "쪽";
     box.append(img, ov, no); el.appendChild(box); c.width = c.height = 0;
-    out.push({ box, ov, k: ov.width / pdf.pages[i].w });
+    out.push({ box, ov, img, k: ov.width / pdf.pages[i].w });
     onCanvas && onCanvas(out[i], i);
   }
   return out;
@@ -237,6 +250,8 @@ requireAdmin($("gate"), async () => {
   const bgFiles = () => files.filter((f) => f.kind === "bg");
   const cur = (await get(ref(rtdb, "private/bulletinTpl")).catch(() => null))?.val() || "";
   await churchFontsReady();
+  // 원래 주보 파일(한글·파워포인트) 방법을 쓰는 교회는 매주 화면도 그쪽으로 (베이직 홈의 주보 타일도 여기로 옴)
+  if (!SETUP && cur && !String(cur).startsWith("bg:")) { location.replace("bulletin.html" + location.search + location.hash); return; }
   if (SETUP) setup(cur); else week(cur);
 
   /* =================== 처음 한 번: 등록 =================== */
@@ -286,6 +301,7 @@ requireAdmin($("gate"), async () => {
         $("su-st").textContent = "불러오는 중…";
         const tpl = JSON.parse(new TextDecoder().decode(await fileBytes(id)));
         const bgB = await fileBytes(tpl.bg), K = await BG.openPdf(bgB);
+        try { await refindFields(tpl, K); } catch (e) { console.warn("칸 다시 찾기 건너뜀", e); }
         let filledB = null, F = null;
         if (tpl.filled && tpl.filled !== tpl.bg) { try { filledB = await fileBytes(tpl.filled); F = await BG.openPdf(filledB); } catch (e) { /* 견본 없어도 됨 */ } }
         $("su-up").hidden = false;
@@ -452,7 +468,7 @@ requireAdmin($("gate"), async () => {
         const bgId = S.saved && S.blank && S.blank.id ? S.blank.id : await put("pdf", name + (S.mode === "cover" ? " 평소" : " 공란"), bgBytes);
         let filledId = S.mode === "cover" ? bgId : S.filled && S.filled.id ? S.filled.id : S.filled ? await put("pdf", name + " 평소", S.filled.bytes) : "";
         st("칸 저장 중…");
-        const tpl = { name, mode: S.mode, bg: bgId, filled: filledId, pages: bgPdf.pages.map((p) => ({ w: p.w, h: p.h })), fields, at: Date.now() };
+        const tpl = { name, mode: S.mode, bg: bgId, filled: filledId, pages: bgPdf.pages.map((p) => ({ w: p.w, h: p.h })), fields, at: Date.now(), fv: FIND_VERSION };
         await put("tpl", name, new TextEncoder().encode(BG.packTemplate(tpl)));
         await set(ref(rtdb, "private/bulletinTpl"), "bg:" + name);
         st("✔ 저장했습니다. 이제 📰 주보 화면에서 매주 바뀌는 칸만 고치면 됩니다.");
@@ -526,10 +542,13 @@ requireAdmin($("gate"), async () => {
         const f = list.find((x) => x.name === $("wk-tpl").value);
         T = JSON.parse(new TextDecoder().decode(await fileBytes(f.id)));
         bgB = await fileBytes(T.bg); bgPdf = await BG.openPdf(bgB);
+        let renewed = false;
+        try { st("주보 칸을 새 방식으로 다시 찾는 중…"); const id = await refindFields(T, bgPdf); if (id) { f.id = id; renewed = true; } } catch (e) { console.warn("칸 다시 찾기 건너뜀", e); }
         await BG.prepareFonts(T.fields);
         pv = await buildPages($("wk-pages"), bgPdf);
         pv.forEach((p, i) => p.ov.addEventListener("click", (ev) => { const fl = hit(T.fields, i, ptOf(p, ev), 6); if (fl) focusField(fl.id); }));
         await fillValues(); renderForm(); draw(); st("");
+        if (renewed) $("wk-auto").textContent = `주보 칸을 새로 찾았습니다: 주보에 적힌 이름(${T.fields.slice(0, 6).map((x) => x.name).join(", ")}${T.fields.length > 6 ? " …" : ""})으로 부르고, 칸마다 주보의 자리를 주황 네모로 보여 드립니다.`;
         sermonHint().catch((e) => console.warn("설교 원고 건너뜀", e));
       } catch (e) { st(""); err(newBridge(e)); }
     }
@@ -575,7 +594,9 @@ requireAdmin($("gate"), async () => {
       // '설교' 이름 칸이 여러 개면(설교자·장절·제목을 따로 적는 주보) 견본 글로 가름: 장절 → 본문, 사람 이름 → 그대로 둠, 나머지 → 제목
       const pf = cand.filter((f) => isP(f) || isT(f) && refLike(f));
       const tf = cand.filter((f) => isT(f) && !refLike(f) && !PERSON.test(String(f.sample || vals[f.id] || "")));
-      return { tf, pf };
+      // 본문 칸이 여럿이면(수요예배 본문 등) 설교 제목 칸 가까이(같은 쪽, 위아래 80pt 안)에 있는 것만
+      const nearT = tf.length ? pf.filter((p) => tf.some((t) => t.page === p.page && Math.abs(t.y - p.y) < 80)) : [];
+      return { tf, pf: nearT.length ? nearT : pf };
     }
     async function sermonHint() {
       const box = $("wk-sermon"), date = $("date").value, myT = T;
@@ -634,6 +655,7 @@ requireAdmin($("gate"), async () => {
     function renderForm() {
       const row = (f) => { const v = vals[f.id] || "", long = f.lines > 1 || isLong(f.name) || v.includes("\n");
         return `<div class="wkf" id="wkf-${f.id}"><label for="in-${f.id}">${esc(f.name)}${T.pages.length > 1 ? ` <span class="muted" style="font-weight:400">(${f.page + 1}쪽)</span>` : ""}</label>
+          <canvas class="wkc" data-c="${f.id}" title="주보에서 이 칸의 자리 (누르면 큰 주보 그림에서 보여 줌)"></canvas>
           ${long ? `<textarea id="in-${f.id}" data-id="${f.id}" rows="${Math.min(12, Math.max(2, (f.lines || 1) + 1))}">${esc(v)}</textarea>` : `<input type="text" id="in-${f.id}" data-id="${f.id}" value="${esc(v)}" enterkeyhint="next">`}
           <span data-w="${f.id}"></span></div>`; };
       const all = ordered().filter((f) => !f.same);   // 다른 칸과 같은 값을 쓰는 칸은 따로 묻지 않음
@@ -641,10 +663,31 @@ requireAdmin($("gate"), async () => {
       const rare = all.filter((f) => f.rare);
       $("wk-rare").hidden = !rare.length; $("wk-rare-sum").textContent = `가끔 바뀌는 칸 ${rare.length}개 (표어 등)`; $("wk-rare-fields").innerHTML = rare.map(row).join("");
       document.querySelectorAll("[data-id]").forEach((el) => {
-        el.oninput = () => { vals[el.dataset.id] = el.value; out = null; $("result").hidden = true; draw(); saver.touch(); };
+        el.oninput = () => { vals[el.dataset.id] = el.value; out = null; $("result").hidden = true; draw(); paintCrop(el.dataset.id); saver.touch(); };
         el.onfocus = () => { focusId = el.dataset.id; draw(); };
         el.onblur = () => setTimeout(() => { if (!document.activeElement || !document.activeElement.dataset || !document.activeElement.dataset.id) { focusId = null; draw(); } }, 150);
       });
+      document.querySelectorAll("canvas.wkc").forEach((cv) => { cv.onclick = () => { const p = pv[(T.fields.find((f) => f.id === cv.dataset.c) || {}).page]; focusId = cv.dataset.c; draw(); if (p) p.box.scrollIntoView({ behavior: "smooth", block: "center" }); }; });
+      paintCrops();
+    }
+    /** 칸마다 '주보의 이 자리' 작은 그림: 공란 주보에서 칸 둘레(왼쪽 이름표까지)를 잘라 이번 주 글을 얹고 주황 네모 */
+    function paintCrops() { for (const f of T.fields) paintCrop(f.id); }
+    function paintCrop(id) {
+      const cv = document.querySelector(`canvas.wkc[data-c="${id}"]`), f = T.fields.find((x) => x.id === id), P = f && bgPdf.pages[f.page], img = f && pv[f.page] && pv[f.page].img;
+      if (!cv || !P || !img) return;
+      if (!img.complete || !img.naturalWidth) { img.addEventListener("load", () => paintCrop(id), { once: true }); return; }
+      // 왼쪽은 같은 줄의 이름표(찬송·설교…)까지 보이게 (멀어도 300pt 안), 너비는 적어도 220pt
+      const lab = P.chars.filter((c) => c.ch.trim() && Math.abs(c.base - f.base) < f.fs * 0.7 && c.x < f.x - 1 && c.x > f.x - 300);
+      let x0 = Math.max(0, Math.min(f.x - 40, lab.length ? Math.min(...lab.map((c) => c.x)) - 10 : f.x - Math.max(110, f.fs * 10)));
+      if (f.x + f.w + 24 - x0 > Math.max(240, f.fs * 30)) x0 = Math.max(0, f.x - 40);   // 작은 글(표 칸)은 이름표까지 넣으면 너무 작아짐 → 칸 둘레만
+      const x1 = Math.min(P.w, Math.max(f.x + f.w + 24, x0 + 220)), y0 = Math.max(0, f.y - f.fs * 1.6), y1 = Math.min(P.h, f.y + f.h + f.fs * 1.6);
+      x0 = Math.max(0, Math.min(x0, x1 - 220));
+      const css = Math.max(200, Math.min(520, cv.parentElement.clientWidth || 360)), k = css / (x1 - x0), dpr = Math.min(3, window.devicePixelRatio || 1), s = img.naturalWidth / P.w;
+      cv.width = Math.round(css * dpr); cv.height = Math.round((y1 - y0) * k * dpr); cv.style.height = (y1 - y0) * k + "px";
+      const g = cv.getContext("2d"); g.fillStyle = "#fff"; g.fillRect(0, 0, cv.width, cv.height);
+      g.drawImage(img, x0 * s, y0 * s, (x1 - x0) * s, (y1 - y0) * s, 0, 0, cv.width, cv.height);
+      g.save(); g.translate(-x0 * k * dpr, -y0 * k * dpr); BG.drawPage(g, T.fields.filter((x) => x.page === f.page), vals, k * dpr, {}); g.restore();
+      g.strokeStyle = "#e8590c"; g.lineWidth = 2.5 * dpr; g.strokeRect((f.x - x0) * k * dpr - 3 * dpr, (f.y - y0) * k * dpr - 2 * dpr, f.w * k * dpr + 6 * dpr, f.h * k * dpr + 4 * dpr);
     }
     function focusField(id) {
       const el = $("in-" + id); if (!el) return;
@@ -737,7 +780,7 @@ function shiftWeek(map, from, to) {
       const n = new Date(dt.getTime() + days * 864e5), pad = (x, like) => (like.length === 2 && x < 10 ? "0" + x : String(x));
       return `${n.getUTCFullYear()}${s1}${pad(n.getUTCMonth() + 1, m)}${s2}${pad(n.getUTCDate(), d)}`;
     });
-    if (weeks > 0) t = t.replace(/(제\s*)(\d{2,5})(\s*호)/g, (a, p, n, q) => p + (+n + weeks) + q);
+    if (weeks > 0) t = t.replace(/(제\s*)(\d{2,5})(\s*호)/g, (a, p, n, q) => p + (+n + weeks) + q).replace(/(권\s*)(\d{1,5})(\s*호|$)/g, (a, p, n, q) => p + (+n + weeks) + q);   // 제 33권 50호
     out[k] = t;
   }
   return out;
