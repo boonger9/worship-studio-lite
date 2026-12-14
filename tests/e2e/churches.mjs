@@ -14,7 +14,8 @@ if (SHOTS) fs.mkdirSync(SHOTS, { recursive: true });
 /* ---------- 교회 목록 ---------- */
 const churches = [];
 for (const d of fs.readdirSync(path.join(ROOT, "tests/churches")).sort()) {
-  const dir = path.join(ROOT, "tests/churches", d), meta = JSON.parse(fs.readFileSync(path.join(dir, "church.json"), "utf8"));
+  const dir = path.join(ROOT, "tests/churches", d); if (!fs.existsSync(path.join(dir, "church.json"))) continue;   // README 등은 건너뜀
+  const meta = JSON.parse(fs.readFileSync(path.join(dir, "church.json"), "utf8"));
   churches.push({ id: d, dir, ...meta });
 }
 const idx = JSON.parse(fs.readFileSync(path.join(ROOT, "bulletin-samples/index.json"), "utf8"));
