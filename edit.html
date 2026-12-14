@@ -33,6 +33,7 @@ addEventListener("error", function (e) {
     <button class="btn" id="keep" hidden title="발표자 화면에서 바꾼 지금 순서를 앞으로의 기본 순서로">✔ 지금 순서를 기본으로</button>
     <button class="btn primary" id="from-bul" title="이번 주 주보에 적힌 이 예배의 순서·찬송·본문·설교 제목·기도자로 채웁니다">📰 주보에서 채우기</button>
     <button class="btn" id="starter">기본 순서 넣기</button>
+    <button class="btn" id="clear" title="이 예배 방의 순서를 모두 비우고 새로 시작합니다 (지난 회 기록은 그 날짜에 그대로 남음)">🧹 지우기</button>
     <button class="btn" id="from-sermon" title="드라이브 설교원고 폴더의 이 날짜 원고에서 인용한 성경 구절, 같은 날짜 이름의 설교 PPT를 설교 순서 뒤에 넣습니다">📜 설교 원고에서 성경·PPT</button>
     <label class="btn" title="이 컴퓨터의 PowerPoint·PDF·그림 파일을 고른 순서 바로 뒤에 넣습니다">＋ 내 PPT 넣기<input type="file" id="add-ppt" accept=".pptx,.ppt,.odp,.pdf,image/*,application/pdf" hidden></label>
   </div>
@@ -151,27 +152,48 @@ requireAdmin($("gate"), () => {
         if (same) dropDraft("deck:" + id); else restored = true;
       }
       else if (dr) dropDraft("deck:" + id);
+      // 지난 회 기록: 이 날짜에 아직 아무것도 없으면 같은 방의 지난 회(1~8주 전) 순서를 그대로 보여 줌 (고치기 전에는 저장하지 않음)
+      carried = "";
+      if (!deck) { const pv = await previousDeck(id); if (id !== idNow()) return; if (pv) { carried = pv.id.slice(0, 10); deck = carryOver(pv.deck, carried, id.slice(0, 10)); } }
       items = deck ? (Array.isArray(deck.items) ? deck.items : Object.values(deck.items || {})).filter(Boolean).map((it) => ({ ...it, type: uiType(it) })) : [];
       $("title").value = deck ? deck.title || "" : roomOf(room).name;
       base = deck && deck.base ? (Array.isArray(deck.base) ? deck.base : Object.values(deck.base)).filter(Boolean).map((it) => ({ ...it, type: uiType(it) })) : null;
       $("reset").hidden = $("keep").hidden = !base;
       const label = `${id.slice(0, 10)} ${roomOf(room).name}`;
       $("status").textContent = !deck ? `${label}는 아직 없습니다. [기본 순서 넣기]나 [＋ 순서 추가]로 시작하세요.`
+        : carried ? `${label}는 아직 없어 지난 회(${mmdd(carried)}) 순서를 그대로 가져왔습니다. 바뀐 곳만 고치면 이 날짜로 저장됩니다. 새로 시작하려면 [🧹 지우기]를 누르세요.`
         : (restored ? "저장이 끝나기 전에 닫혔던 고친 내용을 되살렸습니다. " : "")
         + (base ? `${label}를 불러왔습니다. ⚠ 발표자 화면에서 순서를 바꿔 둔 상태입니다. 원래 순서로 돌리려면 [↺ 기본 정렬], 지금 순서를 앞으로의 기본으로 쓰려면 [✔ 지금 순서를 기본으로]를 누르세요.`
         : `${label}를 불러왔습니다.`);
       curDate = id;
       if (restored) saver.touch();
-      if (items.some(needsMedia)) { clearTimeout(mediaT); mediaT = setTimeout(mediaPass, 1500); }   // 지난번에 그림 준비를 못 끝냈으면 이어서
-      loadedAt = deck ? +deck.updatedAt || 0 : 0;
+      if (!carried && items.some(needsMedia)) { clearTimeout(mediaT); mediaT = setTimeout(mediaPass, 1500); }   // 지난번에 그림 준비를 못 끝냈으면 이어서 (지난 회에서 가져온 것은 고칠 때 준비 → 그 전엔 이 날짜로 저장 안 함)
+      loadedAt = deck && !carried ? +deck.updatedAt || 0 : 0;
     } catch (e) { items = []; $("status").textContent = "불러오지 못했습니다: " + e.message; }
     sel = 0; page = 0; paint();
-    checkBulletin(id, !items.length);
+    checkBulletin(id, !items.length || !!carried);   // 지난 회에서 가져온 것이면 이번 주 주보가 있을 때 주보 순서가 우선
   }
   /* ---------- 📰 주보에서 채우기 ----------
    그 주 주일 주보(수요·금요기도회는 바로 앞 주일 주보)의 글(#txt, 주보 화면이 저장)에서 이 예배 순서를 찾아 채움.
    예배가 아직 없으면 저절로 채우고, 주보가 예배보다 나중에 바뀌었으면 [다시 채우기]를 권함 */
   let loadedAt = 0, fbFound = null;
+  let carried = "";   // 지난 회에서 가져와 보여 주는 중이면 그 날짜 (아직 이 날짜로 저장 안 됨)
+  const mmdd = (d) => `${+d.slice(5, 7)}월 ${+d.slice(8, 10)}일`;
+  /** 같은 방의 지난 회 예배 (1~8주 전 같은 요일) → { id, deck } */
+  async function previousDeck(id) {
+    const { date, room: rk } = parseDeckId(id), t = Date.parse(date + "T12:00:00Z");
+    for (let i = 1; i <= 8; i++) {
+      const pid = deckIdOf(new Date(t - i * 7 * 864e5).toISOString().slice(0, 10), rk);
+      const d = await loadDeck(pid).catch(() => null);
+      if (d && d.items && Object.keys(d.items).length) return { id: pid, deck: d };
+    }
+    return null;
+  }
+  /** 지난 회 순서 → 이번 날짜용 (표지 날짜만 바꾸고, 발표자에서 바꾼 순서 표시는 뺌) */
+  function carryOver(d, from, to) {
+    const list = (Array.isArray(d.items) ? d.items : Object.values(d.items || {})).filter(Boolean);
+    return { title: d.title || "", items: list.map((it) => (it.type === "cover" && (!it.subtitle || it.subtitle === from) ? { ...it, subtitle: to } : { ...it })) };
+  }
   const sundayOf = (date) => { const d = new Date(date + "T12:00:00Z"); d.setUTCDate(d.getUTCDate() - d.getUTCDay()); return d.toISOString().slice(0, 10); };
   const ROOM_NAMES = { am: "주일 낮 예배", pm: "주일 오후·저녁 예배", wed: "수요기도회", fri: "금요기도회" };
   async function readBulletin(date) {
@@ -298,7 +320,7 @@ requireAdmin($("gate"), () => {
     const cfg = await loadBackend();
     if (!cfg.gasUrl) { driveErr = "드라이브가 아직 연결되지 않았습니다 (홈 오른쪽 위 ⚙ 설정 → 드라이브 연결)"; paint(); return; }
     try { driveIndex = await loadDriveIndex(); $("gospel-list").innerHTML = driveIndex.gospelTitles.map((t) => `<option value="${esc(t)}">`).join("");
-      if (items.some(needsMedia)) { clearTimeout(mediaT); mediaT = setTimeout(mediaPass, 1500); } }   // 고를 파일이 바뀐 순서(악보→PPT)는 저절로 다시 준비
+      if (!carried && items.some(needsMedia)) { clearTimeout(mediaT); mediaT = setTimeout(mediaPass, 1500); } }   // 고를 파일이 바뀐 순서(악보→PPT)는 저절로 다시 준비
     catch (e) { driveErr = e.message; }
     paintBible();
     paint();
@@ -547,6 +569,17 @@ requireAdmin($("gate"), () => {
   $("starter").onclick = () => {
     if (items.length && !confirm("지금 순서를 지우고 기본 순서로 바꿀까요?")) return;
     items = starterFor(room, $("date").value) || starterItems($("date").value).map((it, i) => (i === 0 ? { ...it, title: roomOf(room).name } : it)); sel = 0; mark(); paint();
+  };
+  /* ---------- 🧹 지우기 (방마다): 이 날짜·이 방만 비움. 지난 회 기록은 그 날짜에 그대로 ----------
+   데이터베이스는 빈 목록을 저장하지 못하고, 아예 지우면 다음에 열 때 지난 회가 다시 들어오므로 표지 한 장만 남김 */
+  $("clear").onclick = () => {
+    const label = `${mmdd($("date").value)} ${roomOf(room).name}`;
+    if (!confirm(`${label}의 순서를 모두 지우고 깨끗하게 새로 시작할까요?\n(지난 회 기록은 그 날짜에 그대로 남아 있습니다)`)) return;
+    items = [{ section: "예배 전", type: "cover", title: roomOf(room).name, subtitle: $("date").value }];
+    base = null; carried = ""; $("reset").hidden = $("keep").hidden = true; $("fb").hidden = true;
+    $("title").value = roomOf(room).name;
+    sel = 0; page = 0; mark(); paint();
+    $("status").textContent = `🧹 ${label}를 비웠습니다 (표지 한 장만 남김). [📰 주보에서 채우기]·[기본 순서 넣기]·[＋ 순서 추가]로 새로 채우세요.`;
   };
   // ◀ ▶ : 전체 예배 화면을 한 장씩 미리 넘겨 봄 (순서 끝에 닿으면 다음·앞 순서로 넘어가 그 순서를 골라 줌)
   const pagesOf = (i) => items[i] ? Math.max(1, expandItems([items[i]], idNow()).length) : 0;
