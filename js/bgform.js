@@ -6,7 +6,7 @@
 // 자리 단위는 PDF 점(pt, 1/72인치), 쪽 왼쪽 위가 0
 import { loadPdfJs } from "./drive.js";
 import { FONTS, planFonts, useFonts } from "./fonts.js";
-import { linesOf } from "./order.js";
+import { linesOf, parseLine, splitLabels } from "./order.js";
 
 /* ---------- PDF 읽기 ---------- */
 /** PDF 바이트 → { doc, pages: [{ w, h, rot, chars, fontsOf }] } (글자마다 자리·크기·글꼴) */
@@ -369,6 +369,83 @@ export function textUnits(pdf) {
   });
   return out.map(({ page, cur }) => { const cs = cur.cs.filter((c) => !sp(c.ch)); if (!cs.length) return null; const a = cs[0], z = cs[cs.length - 1], y = Math.min(...cs.map((c) => c.y));
     return { page, x: a.x, y, w: z.x + z.w - a.x, h: Math.max(...cs.map((c) => c.y + c.hh)) - y, base: most(cs.map((c) => Math.round(c.base * 2) / 2)), fs: most(cs.map((c) => Math.round(c.fs * 2) / 2)), src: most(cs.map((c) => c.font)) || "", sample: textOf(cs) }; }).filter(Boolean);
+}
+/** 예배 순서의 값 자리(찬송 장수·기도자·설교 제목·본문·설교자…)와 날짜를 칸으로.
+ *  공란 PDF를 완전히 비우지 못해 두 PDF가 거의 같아도(값이 바탕에 그대로 남음), 평소 주보만 있어도 매주 바뀌는 자리를 잡음.
+ *  pdf: 값이 들어 있는 PDF(바탕으로 쓰는 것), have: 이미 찾은 칸(겹치면 건너뜀). 돌려줌: 새 칸들(바탕 글을 가리고 얹음) */
+const STATIC_WHO = /^(다같이|인도자|회중|일동|다함께|성도)$/;
+const MARK = /^[\u0000-\u001f\ue000-\uf8ff❋✻✱✲✳*＊※•·◆◇■□▶►◎●○†\-–\s]+/;   // 앞 표시(일어서는 순서 ❋ 등). 글꼴에 없어 깨진 글자(\u0000·사용자 영역)도
+export function orderFields(pdf, have = []) {
+  const out = [], all = () => [...have, ...out];
+  const hit = (u) => all().some((f) => { if (f.page !== u.page) return false;   // 반 넘게 겹칠 때만 (윗줄 칸 끝에 살짝 닿는 것은 다른 자리)
+    const w = Math.min(u.x + u.w, f.x + f.w) - Math.max(u.x, f.x), h = Math.min(u.y + u.h, f.y + f.h) - Math.max(u.y, f.y);
+    return w > 0 && h > 0 && w * h > 0.4 * Math.min(u.w * u.h, f.w * f.h); });
+  const unitOf = (cs, page) => { const a = cs[0], z = cs[cs.length - 1], y = Math.min(...cs.map((c) => c.y));
+    return { page, x: a.x, y, w: z.x + z.w - a.x, h: Math.max(...cs.map((c) => c.y + c.hh)) - y, base: most(cs.map((c) => Math.round(c.base * 2) / 2)), fs: most(cs.map((c) => Math.round(c.fs * 2) / 2)), src: most(cs.map((c) => c.font)) || "", sample: textOf(cs) }; };
+  const words = (cs, k) => { const w = []; let cur = null; for (const c of cs) { const p = cur && cur[cur.length - 1]; if (cur && (c.x - (p.x + p.w) < c.fs * k || c.ch === "/" || p.ch === "/")) cur.push(c); else w.push(cur = [c]); } return w; };   // '찬송/봉헌'은 한 낱말
+  const isLabel = (cs) => { const t = textOf(cs).replace(MARK, "").replace(/[\s/·,]/g, ""); return t.length >= 2 && t.length <= 8 && !!splitLabels(t); };
+  const add = (cs, page, name) => {
+    const u = unitOf(cs, page); if (!u.sample || hit(u)) return;
+    const f = coverField(u, pdf); f.name = name; f.auto = "order"; out.push(f);
+  };
+  const nameFor = (kind, label, v) => {
+    if (kind === "hymn" || /^\d{1,3}\s*장/.test(v)) return "찬송";
+    if (kind === "responsive") return "성시교독";
+    if (kind === "bible") return "본문";
+    if (kind === "sermon") return /\d+\s*[:：장]\s*\d*/.test(v) && /[가-힣]/.test(v) && v.length <= 20 ? "본문" : /(목사|전도사|강도사|선교사|장로)$/.test(v) ? "설교자" : "설교제목";
+    if (kind === "prayer") return label.replace(MARK, "").replace(/\s+/g, "") || "대표기도";
+    return label.replace(MARK, "").replace(/\s+/g, "").slice(0, 12) + (/(목사|장로|권사|집사|전도사)$/.test(v) ? " 맡은이" : "");
+  };
+  pdf.pages.forEach((P, pi) => {
+    const L = lines(P.chars.filter((c) => !sp(c.ch)));
+    const cuts = columnsOf(P.chars.filter((c) => !sp(c.ch)), P.w, P.h), colEnd = (x) => Math.min(P.w, ...cuts.filter((c) => c > x + 4));   // 이 단의 오른쪽 끝(접는 자리·단 사이)
+    // 날짜 (2026. 12. 13 · 2026년 12월 13일)
+    for (const l of L) for (const g of words(l.cs, 1.2)) if (/^20\d\d\s*[.\-년]\s*\d{1,2}\s*[.\-월]\s*\d{1,2}\s*[.일]?$/.test(textOf(g))) add(g, pi, "날짜");
+    // 순서 줄: 맨 앞 낱말이 순서 이름(찬송·기도·설교…)이고 줄 전체가 순서로 읽히는 줄
+    const rows = [];
+    for (const l of L) {
+      const ws = words(l.cs, 0.6);
+      // 한 줄에 옆 단 글(교회 소식 등)이 같은 높이로 있을 수 있음 → 앞 글과 멀리 떨어진(단이 바뀐) 순서 이름부터
+      for (let k = 0; k < ws.length; k++) {
+        const prevEnd = k ? ws[k - 1][ws[k - 1].length - 1] : null;
+        if (prevEnd && ws[k][0].x - (prevEnd.x + prevEnd.w) < ws[k][0].fs * 3 && textOf(ws[k - 1]).replace(MARK, "") !== "") continue;
+        if (!isLabel(ws[k])) continue;
+        const end = colEnd(ws[k][0].x);
+        let e = k + 1; while (e < ws.length && ws[e][0].x < end && ws[e][0].x - (ws[e - 1][ws[e - 1].length - 1].x + ws[e - 1][ws[e - 1].length - 1].w) < ws[e][0].fs * 24) e++;   // 다음 단 전까지 (오른쪽 끝 맞춤 맡은이도)
+        const label = textOf(ws[k]), p = parseLine(ws.slice(k, e).map(textOf).join(" ").replace(MARK, "").trim()); if (!p) continue;
+        rows.push({ l, ws: ws.slice(k + 1, e), label, kind: p.kind || "", x: ws[k][0].x, base: l.base });
+        break;
+      }
+    }
+    if (rows.length < 3) return;   // 순서 표가 있는 쪽만
+    const xs = rows.map((r) => r.x), x0 = Math.min(...xs) - 6, x1 = Math.min(x0 + 400, colEnd(x0 + 6));
+    const vxs = rows.filter((r) => r.ws.length).map((r) => r.ws[0][0].x).sort((a, b) => a - b), vx = vxs.length ? vxs[Math.floor(vxs.length / 2)] - 8 : x0 + 30;   // 값이 시작하는 자리(가운데 값)
+    rows.forEach((r, i) => {
+      const groups = []; for (const w of r.ws) { const last = groups[groups.length - 1]; if (last && w[0].x - (last[last.length - 1].x + last[last.length - 1].w) < w[0].fs * 2.2) last.push(...w); else groups.push([...w]); }
+      for (const g of groups) { const v = textOf(g); if (!STATIC_WHO.test(v.replace(/\s+/g, "")) && !/^(장|번|절)$/.test(v)) add(g, pi, nameFor(r.kind, r.label, v)); }
+      // 설교·성경처럼 값이 이름표 위아래 줄로 접힌 것: 이 줄과 다음 순서 줄 사이(또는 바로 위 한 줄)의 이름표 없는 짧은 줄
+      if (r.kind === "sermon" || r.kind === "bible") {
+        const prev = rows[i - 1], next = rows[i + 1], lo = prev ? prev.base + 2 : r.base - 30, hi = next ? next.base - 2 : r.base + 40;
+        for (const l of L) {
+          if (l === r.l || l.base <= lo || l.base >= hi || rows.some((q) => q.l === l)) continue;
+          const cs = l.cs.filter((c) => c.x >= vx && c.x <= x1); if (!cs.length) continue;
+          for (const g of words(cs, 2.2)) { const v = textOf(g); if (v.length <= 30 && !STATIC_WHO.test(v.replace(/\s+/g, "")) && !/^(장|번|절)$/.test(v)) add(g, pi, nameFor(r.kind, r.label, v)); }
+        }
+      }
+    });
+  });
+  return out;
+}
+/** 주보 설정에서 쓰는 칸 찾기 전체: 두 PDF 비교(바뀐 곳) + 예배 순서 값·날짜(공란 PDF에 글이 남아 있어도) → 주보 읽는 차례로 이름 붙임.
+ *  filled·blank 중 없는 것은 null. 사람 이름이 칸 이름이 되면(옆 글을 이름표로 잘못 봄) '섬기는 분'으로 */
+export function findAllFields(filled, blank) {
+  const found = filled && blank ? findFields(filled, blank) : [];
+  const base = blank || filled, more = base ? orderFields(base, found) : [];
+  const all = [...found, ...more];
+  for (const f of all) if (/^[가-힣]{2,4}\s?(목사|장로|권사|집사|전도사|성도)\d*$/.test(f.name)) f.name = "섬기는 분";
+  const side = (f) => { const P = base.pages[f.page]; return P && P.w > P.h * 1.05 ? Math.floor(f.x / (P.w / 3)) : 0; };
+  all.sort((a, b) => a.page - b.page || side(a) - side(b) || a.y - b.y || a.x - b.x);
+  return uniqueNames(all);
 }
 /** 기입본 글 줄 → 가리고 얹는 칸 */
 export function coverField(u, pdf) {
