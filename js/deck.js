@@ -301,17 +301,22 @@ export function starterItems(date) {
   ];
 }
 
-/** [기본 정렬]: 예배 준비에서 저장한 순서(base)로 되돌림.
- *  발표자 화면에서 나눈 조각은 원래 순서로 다시 합치고, 빠진 순서는 되살림.
- *  발표자 화면에서 새로 넣은 PPT 등(base에 없는 것)은 버리지 않고, 바로 앞에 있던 원래 순서 뒤에 그대로 둠 */
+/** 발표자 화면에서 그때그때 넣은 것인지: 예배 준비 순서(base)에 없는 PPT·유튜브·'설교 중 성경' */
+export function addedLive(it) { const k = uiType(it); return k === "ppt" || k === "video" || it.section === "설교 중 성경"; }
+
+/** [기본 정렬]: 예배 준비에서 저장한 순서(base) 그대로 되돌림.
+ *  ★2026-12-14 목사님: 발표자 화면에서 넣은 PPT가 기본 정렬에 남아 있으면 '기본'이 아님 → 그런 것(addedLive)은 뺌.
+ *  예배 준비에서 나중에 더한 순서(찬송·본문 등 base에 없는 것)는 지우지 않고 바로 앞 순서 뒤에 둠 */
+export const sameItem = (a, b) => !!(a && b && uiType(a) === uiType(b) && (a.section || "") === (b.section || "") && (a.title || "") === (b.title || "")
+  && (a.mkey || "") === (b.mkey || "") && (+a.no || 0) === (+b.no || 0));
 export function restoreBase(items, base) {
-  const same = (a, b) => a && b && a.type === b.type && (a.section || "") === (b.section || "") && (a.title || "") === (b.title || "")
-    && (a.mkey || "") === (b.mkey || "") && (+a.no || 0) === (+b.no || 0);
+  const same = sameItem;
   const out = base.map((b) => ({ b, extras: [] })), head = [];
   let anchor = -1;
   for (const it of items) {
     const bi = base.findIndex((b) => same(b, it));
     if (bi >= 0) { anchor = bi; continue; }
+    if (addedLive(it)) continue;
     (anchor < 0 ? head : out[anchor].extras).push(it);
   }
   return [...head, ...out.flatMap((o) => [o.b, ...o.extras])];
