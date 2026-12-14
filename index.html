@@ -436,7 +436,20 @@ else {
     var h = Math.ceil(bottom + (parseFloat(cs.paddingBottom) || 0) + (parseFloat(cs.marginBottom) || 0) + 12);
     if (h > 0 && Math.abs(h - f.offsetHeight) > 4) f.style.height = Math.max(320, h) + "px";
   } catch (e) {} }
-  setInterval(function () { if (d.open && f.src) fit(); }, 700);
+  // 🔍 크게 보고 고치기: 틀을 화면 가득 (그동안은 높이 맞추기 쉼)
+  var bigOn = false;
+  function big(on) {
+    bigOn = !!on;
+    f.style.position = on ? "fixed" : ""; f.style.inset = on ? "0" : ""; f.style.zIndex = on ? "2147483000" : "";
+    f.style.width = on ? "100vw" : "100%"; f.style.borderRadius = on ? "0" : "10px"; f.style.border = on ? "0" : "1px solid var(--line)";
+    if (on) f.style.height = window.innerHeight + "px"; else fit();
+    document.documentElement.style.overflow = on ? "hidden" : "";
+    // 위 막대(⚙ 등)가 크게 보기 위에 겹치지 않게 잠깐 숨김
+    document.querySelectorAll(".nb, #gear").forEach(function (el) { el.style.visibility = on ? "hidden" : ""; });
+  }
+  addEventListener("message", function (e) { if (e.origin === location.origin && e.data && e.data.type === "bulletin-big") big(e.data.on); });
+  addEventListener("resize", function () { if (bigOn) f.style.height = window.innerHeight + "px"; });
+  setInterval(function () { if (d.open && f.src && !bigOn) fit(); }, 700);
   function hash() { if (location.hash === "#bulletin-setup") { if (window.wslOpenSettings) window.wslOpenSettings(); d.open = true; open(); setTimeout(function () { d.scrollIntoView({ block: "start" }); }, 600); } }
   addEventListener("hashchange", hash); setTimeout(hash, 800); setTimeout(hash, 2500);
 })();

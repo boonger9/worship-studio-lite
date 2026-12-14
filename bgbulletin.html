@@ -47,6 +47,20 @@ html.setup .wk-only, html:not(.setup) .su-only { display: none !important; }
 .wk-done.dirty { border-color: #ff9500; background: #fff8eb; }
 .wk-done.dirty b { color: #b54708; }
 p.warn { color: #b54708; }
+/* 🔍 크게 보고 고치기: 주보를 화면 가득, 확대·옮기기, 누르면 아래에서 묻기 */
+#ed-big-bar { display: none; }
+html.big, html.big body { overflow: hidden; }
+html.big main.page, html.big #su-ed { transform: none !important; animation: none !important; filter: none !important; }   /* 화면 가득 칸이 화면 기준이 되게 (바깥 화면 등장 효과 끔) */
+html.big #ed-pages { position: fixed; inset: 0; z-index: 60; overflow: auto; background: #3a3a3c; padding: 62px 10px 55vh; overscroll-behavior: contain; }
+html.big #ed-pages .bgp { width: calc(var(--z, 1) * (100vw - 20px)); margin: 0 0 14px; touch-action: pan-x pan-y; }
+html.big #ed-big-bar { display: flex; position: fixed; top: 0; left: 0; right: 0; z-index: 62; gap: 8px; align-items: center; padding: 8px 10px; background: rgba(255,255,255,.97); box-shadow: 0 2px 10px rgba(0,0,0,.25); }
+html.big #ed-big-bar .btn { padding: 6px 12px; white-space: nowrap; flex: none; }
+html.big .fp { position: fixed; left: 0; right: 0; bottom: 0; z-index: 63; max-height: 52vh; overflow: auto; border-radius: 16px 16px 0 0; }
+.tapq .btn { font-size: 16px; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.chips .btn { padding: 4px 10px; font-size: 14px; }
+.chips .btn.on { background: var(--blue, #1971c2); color: #fff; }
+#ed-big { font-weight: 700; }
 .how .btn small { display: block; color: #3a3a3c; font-weight: 400; }
 </style>
 </head>
@@ -120,22 +134,34 @@ p.warn { color: #b54708; }
     <h2>② 칸 확인하기</h2>
     <p id="su-lead" style="line-height:1.7"></p>
     <div class="row" style="position:sticky;top:0;z-index:25;background:var(--card,#fff);padding:6px 0">
+      <button class="btn primary" id="ed-big" type="button">🔍 크게 보고 고치기</button>
       <button class="btn" id="ed-add" type="button">＋ 칸 추가</button>
       <label class="row" style="font-size:14px"><input type="checkbox" id="ed-sample" checked> 견본 글 보기</label>
       <span class="grow"></span><span class="prog" id="ed-st"></span>
     </div>
+    <div id="ed-big-bar"><button class="btn" id="zb-out" type="button" aria-label="작게">−</button><b id="zb-z">100%</b><button class="btn" id="zb-in" type="button" aria-label="크게">＋</button><span class="grow" style="font-size:13px;color:#3a3a3c;line-height:1.3;min-width:0">글을 눌러 고르세요</span><button class="btn primary" id="zb-done" type="button">✔ 다 됐어요</button></div>
     <div id="ed-pages"></div>
+    <div class="fp tapq" id="tapq" hidden>
+      <b style="font-size:17px">이 글은 매주 바뀌나요?</b>
+      <p id="tq-t" style="margin:0;padding:6px 10px;background:#f2f2f7;border-radius:8px;font-size:15px"></p>
+      <div class="row"><button class="btn primary" id="tq-var" type="button">📝 매주 바뀜 (고칠 칸으로)</button><button class="btn" id="tq-fix" type="button">📌 고정 (그대로 둠)</button><button class="btn" id="tq-x" type="button">취소</button></div>
+    </div>
     <div id="su-check" class="su-check"></div>
     <div class="fp" id="fp" hidden>
-      <div class="row"><b>칸 이름</b><input type="text" id="fp-name" maxlength="30" style="flex:1;min-width:120px"><button class="btn" id="fp-x" type="button">✕</button></div>
+      <div class="row"><b>칸 이름</b><input type="text" id="fp-name" maxlength="30" style="flex:1;min-width:120px"><button class="btn" id="fp-x" type="button" aria-label="닫기">✕</button></div>
+      <div class="chips" id="fp-chips"></div>
       <p class="muted" id="fp-sample" style="margin:0;font-size:13px"></p>
+      <div class="row"><button class="btn" id="fp-del" type="button">📌 고정으로 두기 (이 칸 빼기)</button><span class="grow"></span><button class="btn primary" id="fp-ok" type="button">✔ 됐어요</button></div>
+      <details><summary style="font-size:14px">자세히: 글자 크기·줄·정렬·글꼴</summary>
+      <div style="display:grid;gap:8px;margin-top:8px">
       <div class="row"><span>크기</span><button class="btn" data-fs="-0.5" type="button">−</button><input type="number" id="fp-fs" step="0.5" min="4" max="80"><button class="btn" data-fs="0.5" type="button">＋</button>
         <span>줄</span><input type="number" id="fp-lines" min="1" max="40" step="1"></div>
       <div class="row seg"><span>정렬</span><button class="btn" data-al="left" type="button">왼쪽</button><button class="btn" data-al="center" type="button">가운데</button><button class="btn" data-al="right" type="button">오른쪽</button><button class="btn" data-al="distribute" type="button">고르게</button>
         <label class="row" style="font-size:14px"><input type="checkbox" id="fp-bold"> 굵게</label><input type="color" id="fp-color" title="글자 색"></div>
       <div class="row"><span>글꼴</span><select id="fp-font" style="flex:1;min-width:160px"></select></div>
-      <div class="row"><label class="row" style="font-size:14px"><input type="checkbox" id="fp-rare"> 가끔 바뀜(표어처럼)</label><span class="grow"></span><button class="btn" id="fp-del" type="button">🗑 이 칸 지우기</button></div>
+      <div class="row"><label class="row" style="font-size:14px"><input type="checkbox" id="fp-rare"> 가끔 바뀜(표어처럼)</label></div>
       <p class="muted" style="margin:0;font-size:13px">칸을 끌어 옮기고, 오른쪽 아래 파란 점을 끌어 크기를 바꿉니다.</p>
+      </div></details>
     </div>
     <details style="margin-top:8px"><summary>🔤 글꼴 (하고 싶을 때만: 원래 글꼴 파일 올리기)</summary>
       <p class="muted" style="font-size:14px;line-height:1.7">주보에 쓰던 글꼴 파일(.ttf·.otf)을 올리면 얹는 글씨를 그 글꼴로 그립니다. 올리지 않으면 비슷한 무료 글꼴로 그립니다. 칸마다 글꼴을 따로 고를 수도 있습니다(위 칸 고르기 → 글꼴).</p>
@@ -225,9 +251,9 @@ async function refindFields(tpl, K) {
   tpl.fields = BG.uniqueNames([...found, ...hand]); tpl.fv = FIND_VERSION; tpl.at = Date.now();
   return (await callGas("bgPut", { kind: "tpl", name: tpl.name, base64: b64(new TextEncoder().encode(BG.packTemplate(tpl))) })).id || "";
 }
-async function buildPages(el, pdf, onCanvas) {
+async function buildPages(el, pdf, onCanvas, minPx = 0) {
   el.innerHTML = "";
-  const cw = Math.max(320, Math.min(1400, el.clientWidth || 800)) * PX();
+  const cw = Math.max(minPx, Math.max(320, Math.min(1400, el.clientWidth || 800)) * PX());
   const out = [];
   for (let i = 0; i < pdf.pages.length; i++) {
     const c = await BG.pageImage(pdf, i, cw), box = document.createElement("div");
@@ -348,19 +374,24 @@ requireAdmin($("gate"), async () => {
   async function editor(S) {
     const sec = $("su-ed"); sec.hidden = false;
     const bgPdf = S.mode === "cover" ? S.F : S.K;
-    let fields = S.fields.map((f) => ({ ...f })), sel = null, adding = false;
+    let fields = S.fields.map((f) => ({ ...f })), sel = null, adding = false, asking = null, pinching = false;
+    // '고정'으로 고른 글 자리 (점선 네모를 다시 띄우지 않음, 틀에 저장)
+    const fixed = ((S.saved && S.saved.fixed) || []).map((r) => ({ ...r }));
     // 누르면 칸이 되는 글(점선 네모): 평소 주보만 올렸을 때는 그 글, 두 PDF를 올렸을 때는 공란 주보에 남아 있는 글
     // (공란 PDF를 완전히 비우지 못해 바뀌는 자리를 몇 곳만 찾았어도, 매주 바뀌는 글을 눌러 칸으로 더할 수 있게)
     const unitPdf = S.mode === "cover" ? S.F : S.mode === "diff" ? S.K : null;
     const units = unitPdf ? BG.textUnits(unitPdf) : [];
     const overlaps = (u, f) => f.page === u.page && u.x < f.x + f.w && f.x < u.x + u.w && u.y < f.y + f.h && f.y < u.y + u.h;
     const leftover = S.mode === "diff" && S.K ? BG.textUnits(S.K).length : 0;
-    $("su-lead").innerHTML = S.mode === "diff" ? `두 PDF를 겹쳐 보고 예배 순서를 읽어 <b>매주 바뀔 자리 ${fields.length}곳</b>을 찾아 두었습니다(파란 네모). <b>이것은 앱의 제안입니다.</b> 주보를 보며 맞는지 확인해 주세요. 이름이 틀리면 칸을 눌러 고치세요. <b>빠진 곳은 주보 그림에서 그 글(주황 점선 네모)을 누르면 바로 칸이 됩니다.</b> 글이 없는 빈자리는 [＋ 칸 추가] 뒤 그 자리를 누르세요. 필요 없는 칸은 눌러서 [🗑 지우기].`
+    $("su-lead").innerHTML = S.mode === "diff" ? `앱이 <b>매주 바뀔 자리 ${fields.length}곳</b>을 찾아 두었습니다(파란 네모, 앱의 제안). <b>[🔍 크게 보고 고치기]</b>를 눌러 주보를 크게 보면서 확인해 주세요.<br>· <b>파란 네모</b>를 누르면 이름을 고르거나 [📌 고정으로 두기]로 뺄 수 있습니다.<br>· 빠진 곳은 그 글(<b>주황 점선</b>)을 누르면 "매주 바뀜 / 고정"을 묻습니다.<br>· 글이 없는 빈자리는 [＋ 칸 추가] 뒤 그 자리를 누르세요.`
         + (fields.length < 10 && leftover > 15 ? `<br><span class="warn">⚠ 공란 주보 PDF에 아직 글이 많이 남아 있어 바뀌는 자리를 ${fields.length}곳만 찾았습니다. 찬송·기도자·설교 제목처럼 <b>매주 바뀌는 글을 눌러</b> 칸으로 더해 주세요. (공란 PDF를 새로 만들지 않아도 됩니다)</span>` : "")
       : S.mode === "blank" ? `공란 주보만 올리셨습니다. [＋ 칸 추가]를 누르고 <b>글이 들어갈 빈칸을 하나씩 누르세요</b>. 칸이 생기면 이름(예: 설교제목·찬송1·대표기도)을 적어 주세요.`
       : S.mode === "sample" ? `추천 양식입니다. 칸 이름·자리는 이미 정해져 있습니다. 바꾸고 싶은 칸만 눌러 고치세요.`
       : `평소 주보만 올리셨습니다(차선책). 예배 순서에서 매주 바뀔 자리 ${fields.length}곳을 찾아 두었습니다(앱의 제안). 빠진 곳은 <b>매주 바뀌는 글을 눌러</b> 더하세요. 고른 글은 바탕색 네모로 가리고 그 위에 새 글을 얹습니다. 공란 주보 PDF를 함께 올리면 더 깔끔합니다.`;
-    const pv = await buildPages($("ed-pages"), bgPdf);
+    const pv = await buildPages($("ed-pages"), bgPdf, null, 2400);   // 크게 키워 봐도 또렷하게
+    const sc = (p) => p.ov.width / (p.ov.getBoundingClientRect().width || p.ov.width);   // 화면 1px = 그림 몇 px (확대해도 글·선 굵기 그대로)
+    const isFixed = (u) => fixed.some((r) => r.page === u.page && Math.abs(r.x - u.x) < 1.5 && Math.abs(r.y - u.y) < 1.5);
+    const free = (u) => !fields.some((f) => overlaps(u, f)) && !isFixed(u);
     await BG.prepareFonts(fields);
     // 글꼴 고르기 목록 (원래 글꼴 따르기 + 무료 글꼴 + 교회 글꼴)
     const fontOpts = () => `<option value="">원래 글꼴 따르기 (이 기기 > 교회 글꼴 > 비슷한 무료 글꼴)</option>` + Object.entries(FONTS).map(([k, v]) => `<option value="${esc(k)}">${esc(v[1])}</option>`).join("");
@@ -369,15 +400,24 @@ requireAdmin($("gate"), async () => {
     const draw = () => { cancelAnimationFrame(raf); raf = requestAnimationFrame(() => {
       pv.forEach((p, i) => {
         const g = p.ov.getContext("2d"); g.clearRect(0, 0, p.ov.width, p.ov.height);
-        if (units.length) { g.save(); g.scale(p.k, p.k); g.setLineDash([2, 2]); g.strokeStyle = "rgba(217,119,6,.7)"; g.lineWidth = 1 / p.k * PX();
-          for (const u of units) if (u.page === i && !fields.some((f) => overlaps(u, f))) g.strokeRect(u.x - 1, u.y - 1, u.w + 2, u.h + 2); g.restore(); }
-        BG.drawPage(g, fields.filter((f) => f.page === i), {}, p.k, { boxes: true, labels: true, sel: sel && sel.id, sample: $("ed-sample").checked, px: PX() });
+        const s1 = sc(p);
+        if (units.length) { g.save(); g.scale(p.k, p.k); g.setLineDash([2 * s1 / p.k, 2 * s1 / p.k]); g.strokeStyle = "rgba(217,119,6,.75)"; g.lineWidth = 1.2 / p.k * s1;
+          for (const u of units) if (u.page === i && free(u)) g.strokeRect(u.x - 1, u.y - 1, u.w + 2, u.h + 2);
+          if (asking && asking.page === i) { g.setLineDash([]); g.fillStyle = "rgba(255,149,0,.25)"; g.fillRect(asking.x - 2, asking.y - 2, asking.w + 4, asking.h + 4); g.strokeStyle = "#ff9500"; g.lineWidth = 3 / p.k * s1; g.strokeRect(asking.x - 2, asking.y - 2, asking.w + 4, asking.h + 4); }
+          g.restore(); }
+        BG.drawPage(g, fields.filter((f) => f.page === i), {}, p.k, { boxes: true, labels: true, sel: sel && sel.id, sample: $("ed-sample").checked, px: s1 });
       });
       $("ed-st").textContent = `칸 ${fields.length}개`;
     }); };
     $("ed-sample").onchange = draw;
+    // 칸 이름 고르기 (예배 PPT와 주고받는 이름 + 이 주보에서 찾은 이름)
+    const CHIPS = ["날짜", "호수", "찬송", "성시교독", "신앙고백", "대표기도", "본문", "설교제목", "설교자", "교회소식", "헌금", "축도", "안내", "섬기는 분"];
     const panel = () => {
       $("fp").hidden = !sel; if (!sel) return;
+      $("tapq").hidden = true; asking = null;
+      const base = sel.name.replace(/\d+$/, ""), list = [...new Set([...CHIPS, base])];
+      $("fp-chips").innerHTML = list.map((n) => `<button class="btn${n === base ? " on" : ""}" type="button" data-chip="${esc(n)}">${esc(n)}</button>`).join("");
+      $("fp-chips").querySelectorAll("[data-chip]").forEach((b) => b.onclick = () => change((f) => { f.name = b.dataset.chip; BG.uniqueNames(fields); }).then(panel));
       $("fp-name").value = sel.name; $("fp-fs").value = Math.round(sel.fs * 10) / 10; $("fp-lines").value = sel.lines || 1;
       $("fp-sample").textContent = sel.sample ? "견본: " + sel.sample.replace(/\n/g, " / ").slice(0, 80) : "";
       document.querySelectorAll("[data-al]").forEach((b) => b.classList.toggle("on", b.dataset.al === sel.align));
@@ -395,7 +435,42 @@ requireAdmin($("gate"), async () => {
     $("fp-color").oninput = () => change((f) => f.color = $("fp-color").value);
     $("fp-font").onchange = () => change((f) => f.font = $("fp-font").value);
     $("fp-rare").onchange = () => change((f) => f.rare = $("fp-rare").checked ? "yearly" : "");
-    $("fp-del").onclick = () => { fields = fields.filter((f) => f !== sel); sel = null; panel(); draw(); checkSoon(); };
+    $("fp-del").onclick = () => { const o = sel.orig || sel; fixed.push({ page: sel.page, x: o.x, y: o.y, w: o.w, h: o.h }); fields = fields.filter((f) => f !== sel); sel = null; panel(); draw(); checkSoon(); };
+    $("fp-ok").onclick = () => { sel = null; panel(); draw(); };
+    // 점선 글을 눌렀을 때: 매주 바뀌는 칸 / 고정
+    // 크게 보기에서 고른 글이 아래 물음 창에 가리지 않게 위쪽으로 옮김
+    const reveal = (r) => { if (!document.documentElement.classList.contains("big")) return; const p = pv[r.page], b = p.ov.getBoundingClientRect(), y = b.top + (r.y + r.h / 2) * p.k / sc(p), x = b.left + (r.x + r.w / 2) * p.k / sc(p), box = $("ed-pages");
+      if (y > innerHeight * 0.42 || y < 70) box.scrollTop += y - innerHeight * 0.28; if (x < 10 || x > innerWidth - 10) box.scrollLeft += x - innerWidth / 2; };
+    const ask = (u) => { reveal(u); sel = null; $("fp").hidden = true; asking = u; $("tq-t").textContent = u.sample; $("tapq").hidden = false; draw(); };
+    const unask = () => { asking = null; $("tapq").hidden = true; draw(); };
+    $("tq-x").onclick = unask;
+    $("tq-fix").onclick = () => { if (asking) fixed.push({ page: asking.page, x: asking.x, y: asking.y, w: asking.w, h: asking.h }); unask(); };
+    $("tq-var").onclick = () => { const u = asking; if (!u) return; unask(); const nf = BG.coverField(u, unitPdf); fields.push(nf); BG.uniqueNames(fields); sel = nf; BG.prepareFonts(fields).then(draw); panel(); reveal(nf); draw(); checkSoon(); };
+    // 🔍 크게 보고 고치기: 주보를 화면 가득 (설정 창 안에서 열려도 부모 화면이 이 틀을 화면 가득 키움)
+    let Z = 1;
+    const setZ = (z) => {
+      const box = $("ed-pages"), cx = (box.scrollLeft + box.clientWidth / 2) / (box.scrollWidth || 1), cy = (box.scrollTop + box.clientHeight / 2) / (box.scrollHeight || 1);
+      Z = Math.max(1, Math.min(5, z)); box.style.setProperty("--z", Z); $("zb-z").textContent = Math.round(Z * 100) + "%";
+      box.scrollLeft = cx * box.scrollWidth - box.clientWidth / 2; box.scrollTop = cy * box.scrollHeight - box.clientHeight / 2; draw();
+    };
+    const big = (on) => {
+      document.documentElement.classList.toggle("big", on);
+      try { parent !== window && parent.postMessage({ type: "bulletin-big", on }, location.origin); } catch (e) { /* 혼자 열림 */ }
+      if (on) setZ(Z); else { $("ed-pages").style.removeProperty("--z"); sec.scrollIntoView({ block: "start" }); }
+      setTimeout(draw, 60);
+    };
+    $("ed-big").onclick = () => big(true);
+    $("zb-done").onclick = () => { sel = null; unask(); panel(); big(false); };
+    $("zb-in").onclick = () => setZ(Z * 1.5);
+    $("zb-out").onclick = () => setZ(Z / 1.5);
+    addEventListener("resize", () => draw());
+    // 두 손가락으로 키우기·줄이기 (크게 보기에서)
+    { const box = $("ed-pages"); let d0 = 0, z0 = 1;
+      const dist = (t) => Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY);
+      box.addEventListener("touchstart", (e) => { if (e.touches.length === 2 && document.documentElement.classList.contains("big")) { pinching = true; d0 = dist(e.touches); z0 = Z; } }, { passive: true });
+      box.addEventListener("touchmove", (e) => { if (pinching && e.touches.length === 2) { e.preventDefault(); const z = z0 * dist(e.touches) / (d0 || 1); if (Math.abs(z - Z) > 0.04) setZ(z); } }, { passive: false });
+      box.addEventListener("touchend", (e) => { if (!e.touches.length) setTimeout(() => pinching = false, 250); });
+    }
     let chkT = 0; const checkSoon = () => { clearTimeout(chkT); chkT = setTimeout(checkOrder, 800); };
     $("fp-x").onclick = () => { sel = null; panel(); draw(); };
     $("ed-add").onclick = () => { adding = !adding; $("ed-add").classList.toggle("primary", adding); $("ed-add").textContent = adding ? "＋ 칸 추가: 넣을 자리를 누르세요 (취소)" : "＋ 칸 추가"; pv.forEach((p) => p.box.classList.toggle("adding", adding)); };
@@ -403,7 +478,8 @@ requireAdmin($("gate"), async () => {
     pv.forEach((p, i) => {
       let drag = null;
       p.ov.addEventListener("pointerdown", (ev) => {
-        const q = ptOf(p, ev), hs = 10 / p.k * PX();
+        if (pinching) { drag = null; return; }
+        const q = ptOf(p, ev), hs = 14 / p.k * sc(p);
         if (sel && sel.page === i && Math.abs(q.x - (sel.x + sel.w)) < hs && Math.abs(q.y - (sel.y + sel.h)) < hs) drag = { mode: "size", f: sel, q, w: sel.w, h: sel.h, moved: false };
         else { const f = hit(fields, i, q); if (f) drag = { mode: "move", f, q, x: f.x, y: f.y, base: f.base, cov: f.cover && { ...f.cover }, moved: false }; else drag = { mode: "tap", q }; }
         if (drag.mode !== "tap") { p.ov.setPointerCapture(ev.pointerId); ev.preventDefault(); }
@@ -411,24 +487,28 @@ requireAdmin($("gate"), async () => {
       p.ov.addEventListener("pointermove", (ev) => {
         if (!drag || drag.mode === "tap") return;
         const q = ptOf(p, ev), dx = q.x - drag.q.x, dy = q.y - drag.q.y;
-        if (!drag.moved && Math.hypot(dx, dy) * p.k < 6 * PX()) return;
+        if (pinching) { drag = null; return; }
+        if (!drag.moved && Math.hypot(dx, dy) * p.k < 8 * sc(p)) return;
         drag.moved = true; ev.preventDefault();
         if (drag.mode === "move") { drag.f.x = drag.x + dx; drag.f.y = drag.y + dy; drag.f.base = drag.base + dy; if (drag.cov) drag.f.cover = { ...drag.cov, x: drag.cov.x + dx, y: drag.cov.y + dy }; }
         else { drag.f.w = Math.max(8, drag.w + dx); drag.f.h = Math.max(drag.f.fs * 0.9, drag.h + dy); }
         sel = drag.f; draw();
       });
       p.ov.addEventListener("pointerup", (ev) => {
-        const d = drag; drag = null; if (!d) return;
+        const d = drag; drag = null; if (!d || pinching) return;
         if (d.moved) { panel(); checkSoon(); return; }
         const q = ptOf(p, ev);
         if (adding) { const f = BG.blankField(i, q.x, q.y, sel ? sel.fs : 10); f.name = "칸"; fields.push(f); BG.uniqueNames(fields); sel = f; $("ed-add").onclick(); BG.prepareFonts(fields).then(draw); panel(); draw(); $("fp-name").focus(); $("fp-name").select(); return; }
         const f = hit(fields, i, q);
-        if (f) { sel = f; panel(); draw(); return; }
-        if (units.length) { const u = units.find((u) => u.page === i && q.x >= u.x - 2 && q.x <= u.x + u.w + 2 && q.y >= u.y - 2 && q.y <= u.y + u.h + 2); if (u && !fields.some((f) => overlaps(u, f))) { const nf = BG.coverField(u, unitPdf); fields.push(nf); BG.uniqueNames(fields); sel = nf; BG.prepareFonts(fields).then(draw); panel(); draw(); return; } }
-        sel = null; panel(); draw();
+        if (f) { sel = f; panel(); reveal(f); draw(); return; }
+        if (units.length) { const pad = 4 / p.k * sc(p), u = units.filter((u) => u.page === i && q.x >= u.x - pad && q.x <= u.x + u.w + pad && q.y >= u.y - pad && q.y <= u.y + u.h + pad && !fields.some((f) => overlaps(u, f))).sort((a, b) => a.w * a.h - b.w * b.h)[0];
+          if (u) { if (isFixed(u)) fixed.splice(fixed.findIndex((r) => r.page === u.page && Math.abs(r.x - u.x) < 1.5 && Math.abs(r.y - u.y) < 1.5), 1); ask(u); return; } }   // 고정으로 둔 글도 다시 누르면 다시 물음
+        sel = null; unask(); panel(); draw();
       });
     });
     draw(); panel();
+    // 자동 시험이 칸·글 자리를 볼 수 있게 (화면에는 영향 없음)
+    window.__bgEd = { units: () => units.filter(free).map((u) => { const p = pv[u.page], r = p.ov.getBoundingClientRect(); return { sample: u.sample, x: r.left + (u.x + u.w / 2) * p.k / sc(p), y: r.top + (u.y + u.h / 2) * p.k / sc(p) }; }), fields: () => fields.map((f) => ({ name: f.name, sample: f.sample })), fixed: () => fixed.length, sel: () => sel && sel.name };
     sec.scrollIntoView({ behavior: "smooth", block: "start" });
     checkOrder();
 
@@ -477,7 +557,7 @@ requireAdmin($("gate"), async () => {
         const bgId = S.saved && S.blank && S.blank.id ? S.blank.id : await put("pdf", name + (S.mode === "cover" ? " 평소" : " 공란"), bgBytes);
         let filledId = S.mode === "cover" ? bgId : S.filled && S.filled.id ? S.filled.id : S.filled ? await put("pdf", name + " 평소", S.filled.bytes) : "";
         st("칸 저장 중…");
-        const tpl = { name, mode: S.mode, bg: bgId, filled: filledId, pages: bgPdf.pages.map((p) => ({ w: p.w, h: p.h })), fields, at: Date.now(), fv: FIND_VERSION };
+        const tpl = { name, mode: S.mode, bg: bgId, filled: filledId, pages: bgPdf.pages.map((p) => ({ w: p.w, h: p.h })), fields, fixed, at: Date.now(), fv: FIND_VERSION };
         await put("tpl", name, new TextEncoder().encode(BG.packTemplate(tpl)));
         await set(ref(rtdb, "private/bulletinTpl"), "bg:" + name);
         st("✔ 저장했습니다. 이제 📰 주보 화면에서 매주 바뀌는 칸만 고치면 됩니다.");
