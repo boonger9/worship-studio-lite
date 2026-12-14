@@ -185,7 +185,7 @@ body.presenter { background: #000; color: #f2f2f7; }
 .pr-top { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .pr-top .grow { flex: 1; }
 .pr-top input[type=date] { width: auto; }
-.pr-main { display: grid; grid-template-columns: clamp(250px, 22vw, 380px) minmax(0, 2fr) minmax(0, 1fr); gap: 10px; min-height: 0; }
+.pr-main { display: grid; grid-template-columns: clamp(190px, 24vw, 380px) minmax(0, 1fr); gap: 12px; min-height: 0; }
 .pr-main .cap { font-size: 13px; color: #98989d; margin-bottom: 4px; }
 .pr-cur, .pr-next { aspect-ratio: 16/9; border-radius: 8px; }
 .pr-side { display: flex; flex-direction: column; min-height: 0; background: #1c1c1e; border-radius: 10px; }
@@ -236,7 +236,6 @@ body.presenter { background: #000; color: #f2f2f7; }
 .pr-pad .btn.next { flex: 2; background: var(--blue); border-color: var(--blue); color: #fff; }
 .presenter .btn:not(.primary):not(.next):not(.on) { background: #2c2c2e; border-color: #3a3a3c; color: #f2f2f7; }
 .presenter .pill { background: #2c2c2e; }
-@media (max-width: 900px) { .pr-main { grid-template-columns: 1fr; overflow: auto; } .pr-side { order: 3; max-height: 70vh; } }
 
 /* ---------- 폰 리모컨 ---------- */
 body.remote { background: #000; color: #f2f2f7; }
@@ -339,7 +338,6 @@ body.live { background: #000; color: #fff; overflow: hidden; }
 body.pr-dragging, body.pr-dragging * { cursor: grabbing !important; }
 .pr-ghost { position: fixed; z-index: 60; pointer-events: none; background: #007aff; color: #fff; padding: 6px 10px; border-radius: 8px; font-size: 13px; max-width: 280px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; box-shadow: 0 6px 20px rgba(0,0,0,.4); }
 .pr-side-msg { margin: 0 10px 6px; font-size: 12px; color: #ffd27a; line-height: 1.5; }
-.pr-right { display: flex; flex-direction: column; min-height: 0; overflow: auto; }
 .pr-yt { margin-top: 10px; background: #1c1c1e; border-radius: 10px; padding: 10px; display: grid; gap: 8px; border: 2px solid transparent; }
 .pr-yt.on { border-color: #e62117; }
 .pr-yt input { width: 100%; }
@@ -362,7 +360,6 @@ body.pr-dragging, body.pr-dragging * { cursor: grabbing !important; }
 .logo-row { align-items: center; }
 .logo-prev { display: inline-flex; align-items: center; justify-content: center; width: 120px; height: 64px; border: 1px dashed var(--line); border-radius: 8px; background: #14213d; overflow: hidden; }
 .logo-prev img { max-width: 100%; max-height: 100%; }
-.pr-right > * { flex-shrink: 0; } .pr-right .pr-next { width: 100%; }
 
 /* ---------- 주보: 순서 안내 · 주보 그림 위에서 고치기 ---------- */
 .steps ol { margin: 0; padding-left: 22px; line-height: 1.8; }
@@ -760,16 +757,65 @@ details[open] > :not(summary) { animation: fade-in .3s ease-out; }
 .pr-keys { margin-top: 10px; } .pr-keys summary { color: #98989d; }
 .presenter .pr-top .nb-back { padding-right: 6px; }
 
-/* ---------- 간단판 · 전체판 (church/edition, js/church.js가 <html class="simple">) ----------
-   간단판: 설교 원고 → 주보 → 예배 PPT → 송출 네 가지만. 나머지(.full-only)는 숨기기만 함(지우지 않음) */
+/* ---------- 모드: 베이직(simple) · 프로(full) (church/edition, js/church.js가 <html class="simple">) ----------
+   베이직: 설교 원고 → 주보 → 예배 PPT → 송출 네 가지만. 나머지(.full-only)는 숨기기만 함(지우지 않음) */
 html.simple .full-only { display: none !important; }
 html:not(.simple) .simple-only { display: none !important; }
 .ed-pick { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px; margin: 10px 0; }
 .ed-opt { display: grid; gap: 6px; text-align: left; padding: 16px 18px; border-radius: 16px; border: 2px solid var(--line); background: #fff; color: var(--ink); font: inherit; cursor: pointer; }
 .ed-opt:active { transform: scale(.98); }
-.ed-opt b { font-size: 18px; }
+.ed-opt b { font-size: 18px; letter-spacing: -.2px; }
+.ed-opt b em { font-style: normal; font-size: 11px; font-weight: 700; letter-spacing: 1.2px; color: var(--blue); background: #eaf2ff; border-radius: 6px; padding: 2px 7px; margin-left: 6px; vertical-align: 3px; }
 .ed-opt span { color: var(--muted); font-size: 14px; line-height: 1.6; }
 .ed-opt.on { border-color: var(--blue); background: #f0f6ff; }
 .ed-opt.on b::after { content: "  ✓ 쓰는 중"; color: var(--blue); font-size: 14px; }
 .flow-note { margin: 8px 0 0; font-size: 14px; line-height: 1.6; }
 #admin.choosing > .flow { display: none !important; }
+
+/* ---------- 발표자 화면 배치 (2026-12-14): 왼쪽 전체 장 목록은 창이 좁아도 늘 그대로,
+   오른쪽은 '지금'을 창 높이에 맞춰 가장 크게 + 옆(좁으면 아래)에 '다음'·'이어서'·도구 ---------- */
+.pr-side { container-type: inline-size; }
+@container (max-width: 250px) {
+  .tg-slides { grid-template-columns: minmax(0, 1fr); } .pr-side-tip, .tg-tag, .tg-n, #count { display: none; }
+  .pr-side-hd { flex-wrap: wrap; } .pr-side-hd .grow { flex-basis: 100%; height: 0; } .pr-side-hd .btn { flex: 1; padding: 6px 4px; }
+  .tg-b { padding: 2px 3px; }
+}
+.pr-verse input { min-width: 110px; }
+.pr-stage { container-type: size; min-height: 0; min-width: 0; overflow: auto; }
+.pr-grid { display: grid; gap: 14px;
+  grid-template-columns: minmax(0, 1fr) clamp(220px, 30cqw, 440px); align-content: start; }
+.pr-nowcol, .pr-nextcol { display: flex; flex-direction: column; min-width: 0; }
+/* 지금: 오른쪽 칸 너비와 높이(아래 도구 줄 자리 빼고) 중 작은 쪽에 맞춤 → 큰 화면에서도 잘리지 않고 가장 크게 */
+.pr-cur { width: min(100%, calc((100cqh - 150px) * 16 / 9)); min-width: 200px; }
+.pr-now { font-size: 20px; line-height: 1.35; margin-top: 8px; }
+.pr-tools { display: flex; gap: 10px; flex-wrap: wrap; align-items: stretch; margin-top: 10px; }
+.pr-tools .pr-verse { margin: 0; flex: 3 1 300px; }
+.pr-tools .pr-colors { margin: 0; flex: 1 1 160px; display: flex; align-items: center; padding: 6px; }
+.pr-tools .pr-colors > .btn { width: 100%; justify-content: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pr-nextcol .pr-next { width: 100%; }
+.pr-nextname { font-size: 16px; font-weight: 600; margin-top: 6px; color: #e5e5ea; line-height: 1.35; }
+.pr-up { margin-top: 14px; background: #1c1c1e; border-radius: 14px; padding: 10px 12px; }
+.pr-up ol { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
+.pr-up li { display: flex; gap: 8px; align-items: baseline; font-size: 15px; padding: 5px 0; border-bottom: 1px solid #2c2c2e; color: #d1d1d6; }
+.pr-up li:last-child { border-bottom: 0; }
+.pr-up .no { color: #8e8e93; font-size: 13px; min-width: 22px; font-variant-numeric: tabular-nums; }
+.pr-up .nm { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pr-up .n { font-size: 12px; color: #aeaeb2; background: #2c2c2e; padding: 0 6px; border-radius: 6px; }
+/* 오른쪽이 좁으면(창을 반으로 줄였을 때): 지금 → 그 아래 '다음'과 '이어서' 나란히 → 도구 */
+@container (max-width: 620px) {
+  .pr-grid { grid-template-columns: minmax(0, 1fr); }
+  .pr-cur { width: 100%; min-width: 0; }
+  .pr-nextcol { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); column-gap: 12px; align-items: start; }
+  .pr-nextcol > .cap:first-child, .pr-nextcol .pr-next, .pr-nextcol .pr-nextname { grid-column: 1; }
+  .pr-nextcol .pr-up { grid-column: 2; grid-row: 1 / span 3; margin-top: 0; }
+  .pr-nextcol > :is(#md-root, .pr-keys) { grid-column: 1 / -1; }
+  .pr-now { font-size: 17px; }
+}
+@container (max-width: 360px) {
+  .pr-nextcol { display: flex; }
+  .pr-nextcol .pr-up { margin-top: 10px; width: 100%; }
+}
+@media (max-width: 700px) { .pr-pad .btn { padding: 12px 6px; font-size: 15px; } .pr-top { gap: 6px; } }
+.ed-done { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; margin-top: 16px; padding: 14px 16px; border: 2px solid var(--blue); }
+.ed-done .grow { flex: 1; min-width: 200px; display: grid; gap: 2px; }
+.ed-done .btn { padding: 12px 18px; font-size: 16px; }

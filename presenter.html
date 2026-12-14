@@ -41,24 +41,32 @@ addEventListener("error", function (e) {
       <p class="pr-side-msg" id="side-msg" hidden></p>
       <div class="pr-list" id="list"></div>
     </aside>
-    <div class="pr-center"><div class="cap">지금 (예배당 화면)</div><div class="pr-cur" id="cur"></div><div class="pr-now" id="now"></div>
-      <form class="pr-verse" id="verse-f" autocomplete="off" title="설교 중 갑자기 인용하는 성경: 장절을 치고 엔터 → 지금 장 바로 다음에 넣고 곧바로 송출. 다 보면 → 로 원래 순서를 이어 갑니다">
-        <span>📖 성경 바로 띄우기</span>
-        <input id="verse-in" placeholder="예) 요 3:16, 롬 8:28-30, 시편 23편" enterkeyhint="go">
-        <button class="btn primary sm" id="verse-go">띄우기</button>
-        <span class="cap" id="verse-msg"></span>
-      </form>
-      <section class="pr-colors">
-        <button class="btn" id="bg-btn"><span class="bg-dot" id="bg-dot"></span>🎨 바탕 바꾸기 · <b id="bg-name"></b></button> <span class="cap" id="col-msg"></span>
-        <div class="pr-bgpop" id="bg-pop" hidden>
-          <div class="row" style="justify-content:space-between"><b>바탕 고르기</b><span class="cap">누르면 큰 화면·성도 폰에 바로 바뀝니다</span><button class="btn sm" id="bg-close">닫기</button></div>
-          <div class="pr-swatches" id="swatches"></div>
+    <div class="pr-stage"><div class="pr-grid">
+      <div class="pr-nowcol">
+        <div class="cap">지금 (예배당 화면)</div><div class="pr-cur" id="cur"></div><div class="pr-now" id="now"></div>
+        <div class="pr-tools">
+          <form class="pr-verse" id="verse-f" autocomplete="off" title="설교 중 갑자기 인용하는 성경: 장절을 치고 엔터 → 지금 장 바로 다음에 넣고 곧바로 송출. 다 보면 → 로 원래 순서를 이어 갑니다">
+            <span>📖 성경 바로 띄우기</span>
+            <input id="verse-in" placeholder="예) 요 3:16, 롬 8:28-30" enterkeyhint="go">
+            <button class="btn primary sm" id="verse-go">띄우기</button>
+            <span class="cap" id="verse-msg"></span>
+          </form>
+          <section class="pr-colors">
+            <button class="btn" id="bg-btn"><span class="bg-dot" id="bg-dot"></span>🎨 바탕 · <b id="bg-name"></b></button> <span class="cap" id="col-msg"></span>
+            <div class="pr-bgpop" id="bg-pop" hidden>
+              <div class="row" style="justify-content:space-between"><b>바탕 고르기</b><span class="cap">누르면 큰 화면·성도 폰에 바로 바뀝니다</span><button class="btn sm" id="bg-close">닫기</button></div>
+              <div class="pr-swatches" id="swatches"></div>
+            </div>
+          </section>
         </div>
-      </section>
-    </div>
-    <div class="pr-right"><div class="cap">다음</div><div class="pr-next" id="next"></div>
-      <section id="md-root" class="full-only"></section>
-      <details class="pr-keys"><summary class="cap">키보드로 넘기기</summary><p class="cap" style="margin:6px 0 0;line-height:1.7">→ · 스페이스 · PageDown: 다음 · ← · PageUp: 이전<span class="full-only"><br>유튜브가 나오는 동안 스페이스 = 멈춤/재생</span><br>B: 검은 화면 · L: 로고 · 무선 클리커도 그대로 됩니다.</p></details></div>
+      </div>
+      <div class="pr-nextcol">
+        <div class="cap">다음</div><div class="pr-next" id="next"></div><div class="pr-nextname" id="next-name"></div>
+        <div class="pr-up"><div class="cap">이어서</div><ol id="upcoming"></ol></div>
+        <section id="md-root" class="full-only"></section>
+        <details class="pr-keys"><summary class="cap">키보드로 넘기기</summary><p class="cap" style="margin:6px 0 0;line-height:1.7">→ · 스페이스 · PageDown: 다음 · ← · PageUp: 이전<span class="full-only"><br>유튜브가 나오는 동안 스페이스 = 멈춤/재생</span><br>B: 검은 화면 · L: 로고 · 무선 클리커도 그대로 됩니다.</p></details>
+      </div>
+    </div></div>
   </div>
   <div class="pr-pad">
     <button class="btn" id="m-black">검은 화면 (B)</button>
@@ -85,7 +93,7 @@ import { watchRooms, getRooms, deckIdOf, parseDeckId, MAIN_ROOM } from "./js/roo
 import { requireAdmin } from "./js/firebase.js";
 import { mountStage, slideLabel, preloadSlides, esc } from "./js/render.js";
 import { watchChurch, SLIDE_THEMES, slideLayers, saveSlideColor, getChurch } from "./js/church.js";
-import { watchDeck, expandItems, upcomingSunday, validDeckId, cleanDeck, uiType, seqOf, itemsFromSeq, restoreBase } from "./js/deck.js";
+import { watchDeck, expandItems, upcomingSunday, validDeckId, cleanDeck, uiType, seqOf, itemsFromSeq, restoreBase, addedLive } from "./js/deck.js";
 import { createLive, clamp, keepAwake, watchDisplayPresence } from "./js/live.js";
 import { mountViewerButton } from "./js/viewers.js";
 import { createMediaCtl, mountMediaUI, createEngine, testEmbed } from "./js/player.js";   // testEmbed: 새 부품인지 확인용
@@ -128,6 +136,15 @@ requireAdmin($("gate"), () => {
     ytLive = mctl.screenNow();
     drawCur(ytLive ? { type: "video", vid: ytLive.vid, title: ytLive.title || "유튜브" } : s.mode === "black" ? { type: "black" } : s.mode === "logo" ? { type: "logo" } : slides[i]);
     drawNext(slides[i + 1] || { type: "black" });
+    $("next-name").textContent = slides[i + 1] ? `${i + 2} · ${slideLabel(slides[i + 1])}` : slides.length ? "마지막 장입니다" : "";
+    // 이어서: 다음 장 뒤로 순서 몇 개 (순서마다 한 줄, 여러 장이면 장 수)
+    const up = []; let lastItem = slides[i + 1] ? slides[i + 1].itemIndex : -1;
+    for (let j = i + 2; j < slides.length && up.length < 6; j++) {
+      const sl = slides[j]; if (sl.itemIndex === lastItem) continue; lastItem = sl.itemIndex;
+      const n = slides.filter((x) => x.itemIndex === sl.itemIndex).length, it = items[sl.itemIndex] || {};
+      up.push(`<li><span class="no">${j + 1}</span><span class="nm">${esc(it.section || slideLabel(sl))}</span>${n > 1 ? `<span class="n">${n}장</span>` : ""}</li>`);
+    }
+    $("upcoming").innerHTML = up.join("") || `<li class="muted">—</li>`;
     $("now").textContent = ytLive ? "📺 유튜브를 큰 화면에 송출 중 · 스페이스 = 멈춤/재생 · [■ 끄기] 또는 [다음 ▶]을 누르면 슬라이드로 돌아갑니다"
       : !slides.length ? "이 날짜에 준비된 예배가 없습니다. [📝 고치기]에서 만들거나 왼쪽 [＋ PPT]로 시작하세요."
       : s.mode === "black" ? "검은 화면 송출 중" : s.mode === "logo" ? "교회 로고 송출 중" : `${i + 1} / ${slides.length} · ${slideLabel(slides[i])}${slides[i] && slides[i].type === "video" ? " · 큰 화면에서 저절로 재생 · 조절은 오른쪽 유튜브 칸 (스페이스 = 멈춤/재생)" : ""}`;
@@ -220,7 +237,8 @@ requireAdmin($("gate"), () => {
 
   $("reset").onclick = () => {
     if (!base) return;
-    if (!confirm("예배 준비에서 저장한 원래 예배 순서대로 되돌릴까요?\n(여기서 새로 넣은 PPT는 지우지 않고, 바로 앞에 있던 순서 뒤에 둡니다)")) return;
+    const gone = items.filter((it) => addedLive(it) && !base.some((b) => b.mkey ? b.mkey === it.mkey : (b.section === it.section && b.title === it.title && b.body === it.body)));
+    if (!confirm("예배 준비에서 만든 원래 예배 순서대로 되돌릴까요?" + (gone.length ? `\n\n이 화면에서 넣은 ${gone.map((it) => `'${it.section || it.title || "PPT"}'`).join(", ")}은(는) 빠집니다. (필요하면 ＋ 로 다시 넣을 수 있습니다)` : ""))) return;
     commit(null, restoreBase(items, base));
   };
 
@@ -484,6 +502,10 @@ requireAdmin($("gate"), () => {
     const k = new Date(Date.now() + (9 * 60 + new Date().getTimezoneOffset()) * 60000), p = (n) => String(n).padStart(2, "0");
     const today = `${k.getFullYear()}-${p(k.getMonth() + 1)}-${p(k.getDate())}`, wd = k.getDay();
     const todays = wd === 0 ? MAIN_ROOM : (getRooms().find((r) => r.day === wd) || {}).key;
+    // 예배 준비에서 [✔ 완성]을 누르고 왔으면: 그 날짜·그 방 예배를 곧바로
+    const q = new URLSearchParams(location.search), qid = q.get("date") ? deckIdOf(q.get("date"), q.get("room") || MAIN_ROOM) : "";
+    if (qid) history.replaceState(null, "", location.pathname);
+    if (validDeckId(qid)) { if (qid === cur) useDeck(cur); else { useDeck(qid); go({ deckId: qid, index: 0, mode: "slide" }); } return; }
     const want = todays ? deckIdOf(today, todays) : upcomingSunday();
     const cd = validDeckId(cur) ? parseDeckId(cur).date : "";
     if (!cd || cd < today) { useDeck(want); go({ deckId: want, index: 0, mode: "slide" }); }

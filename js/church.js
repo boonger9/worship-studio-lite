@@ -9,10 +9,10 @@ let church = { ...DEFAULT_CHURCH };
 try { church = { ...church, ...JSON.parse(localStorage.getItem(CACHE) || "{}") }; } catch (e) {}
 const listeners = new Set();
 
-/* ---------- 간단판 · 전체판 ----------
- church/edition = "simple"(간단판) | "full"(전체판). 비어 있으면 전체판(이미 쓰던 교회는 그대로).
- 간단판이면 <html class="simple"> → studio.css가 .full-only(유튜브·콘티·찬양팀·성도 폰 등)를 숨기고 .simple-only를 보임.
- 기능을 지우지 않고 숨기기만 하므로, 설정에서 전체판으로 바꾸면 그대로 다 돌아옴 */
+/* ---------- 모드: 베이직 · 프로 (화면에 보이는 이름. 2026-12-14 '간단판·전체판'에서 바꿈) ----------
+ church/edition = "simple"(베이직) | "full"(프로). 비어 있으면 프로(이미 쓰던 교회는 그대로).
+ 베이직이면 <html class="simple"> → studio.css가 .full-only(유튜브·콘티·찬양팀·성도 폰 등)를 숨기고 .simple-only를 보임.
+ 기능을 지우지 않고 숨기기만 하므로, 설정에서 프로로 바꾸면 그대로 다 돌아옴 */
 export const isSimple = (c = church) => c.edition === "simple";
 function applyEdition() { try { document.documentElement.classList.toggle("simple", isSimple()); } catch (e) { /* 화면 없음 */ } }
 applyEdition();
@@ -117,7 +117,7 @@ export async function saveChurch(c) {
   // 성경 번역 (예배 준비에서 고름. 예: kornkrv = 개역개정). 고른 적이 있을 때만 (옛 보안 규칙과 부딪히지 않게)
   const bible = String(c.bible || "").toLowerCase().replace(/[^a-z0-9]/g, "").slice(0, 20);
   if (bible) clean.bible = bible;
-  // 간단판·전체판: 고른 적이 있을 때만 (옛 보안 규칙과 부딪히지 않게)
+  // 모드(베이직·프로): 고른 적이 있을 때만 (옛 보안 규칙과 부딪히지 않게)
   if (c.edition === "simple" || c.edition === "full") clean.edition = c.edition;
   await set(ref(rtdb, "church"), clean);
 }
