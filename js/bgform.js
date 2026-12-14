@@ -367,7 +367,15 @@ export function textUnits(pdf) {
       }
     }
   });
-  return out.map(({ page, cur }) => { const cs = cur.cs.filter((c) => !sp(c.ch)); if (!cs.length) return null; const a = cs[0], z = cs[cs.length - 1], y = Math.min(...cs.map((c) => c.y));
+  // '감 사 헌 금 ❙구정우…'·'안내 : 김순이'처럼 짧은 이름표 + 가름표 + 값은 둘로 (값만 누를 수 있게, 이름은 이름표로)
+  const parts = [];
+  for (const o of out) {
+    const cs = o.cur.cs, k = cs.findIndex((c) => /^[❙|│｜:：]$/.test(c.ch));
+    const head = k > 0 ? cs.slice(0, k).filter((c) => !sp(c.ch)) : [];
+    if (k > 0 && head.length >= 1 && head.length <= 8 && cs.slice(k + 1).some((c) => !sp(c.ch))) { parts.push({ page: o.page, cur: { cs: cs.slice(0, k) } }, { page: o.page, cur: { cs: cs.slice(k + 1) } }); }
+    else parts.push(o);
+  }
+  return parts.map(({ page, cur }) => { const cs = cur.cs.filter((c) => !sp(c.ch)); if (!cs.length) return null; const a = cs[0], z = cs[cs.length - 1], y = Math.min(...cs.map((c) => c.y));
     return { page, x: a.x, y, w: z.x + z.w - a.x, h: Math.max(...cs.map((c) => c.y + c.hh)) - y, base: most(cs.map((c) => Math.round(c.base * 2) / 2)), fs: most(cs.map((c) => Math.round(c.fs * 2) / 2)), src: most(cs.map((c) => c.font)) || "", sample: textOf(cs) }; }).filter(Boolean);
 }
 /** 예배 순서의 값 자리(찬송 장수·기도자·설교 제목·본문·설교자…)와 날짜를 칸으로.
@@ -422,19 +430,44 @@ export function orderFields(pdf, have = []) {
     const vxs = rows.filter((r) => r.ws.length).map((r) => r.ws[0][0].x).sort((a, b) => a - b), vx = vxs.length ? vxs[Math.floor(vxs.length / 2)] - 8 : x0 + 30;   // 값이 시작하는 자리(가운데 값)
     rows.forEach((r, i) => {
       const groups = []; for (const w of r.ws) { const last = groups[groups.length - 1]; if (last && w[0].x - (last[last.length - 1].x + last[last.length - 1].w) < w[0].fs * 2.2) last.push(...w); else groups.push([...w]); }
-      for (const g of groups) { const v = textOf(g); if (!STATIC_WHO.test(v.replace(/\s+/g, "")) && !/^(장|번|절)$/.test(v)) add(g, pi, nameFor(r.kind, r.label, v)); }
+      for (const g of groups) { const v = textOf(g); if (!STATIC_WHO.test(v.replace(/\s+/g, "")) && !/^(장|번|절)$/.test(v) && !/^[·.…‥\-–—_\s]+$/.test(v)) add(g, pi, nameFor(r.kind, r.label, v.replace(/^[·.…‥\s]+|[·.…‥\s]+$/g, ""))); }
       // 설교·성경처럼 값이 이름표 위아래 줄로 접힌 것: 이 줄과 다음 순서 줄 사이(또는 바로 위 한 줄)의 이름표 없는 짧은 줄
       if (r.kind === "sermon" || r.kind === "bible") {
         const prev = rows[i - 1], next = rows[i + 1], lo = prev ? prev.base + 2 : r.base - 30, hi = next ? next.base - 2 : r.base + 40;
         for (const l of L) {
           if (l === r.l || l.base <= lo || l.base >= hi || rows.some((q) => q.l === l)) continue;
           const cs = l.cs.filter((c) => c.x >= vx && c.x <= x1); if (!cs.length) continue;
-          for (const g of words(cs, 2.2)) { const v = textOf(g); if (v.length <= 30 && !STATIC_WHO.test(v.replace(/\s+/g, "")) && !/^(장|번|절)$/.test(v)) add(g, pi, nameFor(r.kind, r.label, v)); }
+          for (const g of words(cs, 2.2)) { const v = textOf(g); if (v.length <= 30 && !/^[·.…‥\-–—_\s]+$/.test(v) && !STATIC_WHO.test(v.replace(/\s+/g, "")) && !/^(장|번|절)$/.test(v)) add(g, pi, nameFor(r.kind, r.label, v)); }
         }
       }
     });
   });
   return out;
+}
+const WHERE_NAME = /^(왼쪽|오른쪽|가운데)( (위|아래|가운데))? ?칸\d*$/;
+/** '가운데 칸'처럼 자리로만 지은 이름 → 같은 줄 맨 앞 순서 이름표(설교·기도…) 또는 글 모양(소식·기도 제목·사람)으로 */
+function betterName(f, pdf) {
+  const v = String(f.sample || "").replace(/\s+/g, " ").trim(), person = /(목사|전도사|강도사|선교사|장로|권사|집사)$/.test(v);
+  const P = pdf && pdf.pages[f.page];
+  if (P) {
+    // 같은 줄 왼쪽 글을 오른쪽부터 낱말로 보며 처음 나오는 순서 이름(점선·다른 값은 건너뜀)
+    const cs = P.chars.filter((c) => !sp(c.ch) && c.x + c.w <= f.x + 1 && Math.abs(c.base - f.base) < f.fs * 0.6).sort((a, b) => a.x - b.x);
+    const ws = []; for (const c of cs) { const w = ws[ws.length - 1], q = w && w[w.length - 1]; if (w && c.x - (q.x + q.w) < c.fs * 1.2) w.push(c); else ws.push([c]); }
+    let lab = "";
+    for (let i = ws.length - 1; i >= 0 && !lab; i--) { const t = textOf(ws[i]).replace(MARK, "").replace(/[\s·.…‥:：|❙]/g, ""); if (t.length >= 2 && t.length <= 8 && splitLabels(t)) lab = t; }
+    const p = lab && lab.length <= 8 && splitLabels(lab) ? parseLine(lab + " | " + v) : null;
+    if (p) {
+      if (p.kind === "sermon") return REF_RE.test(v) ? "본문" : person ? "설교자" : "설교제목";
+      if (p.kind === "hymn" || /^\d{1,3}\s*장/.test(v)) return "찬송";
+      if (p.kind === "prayer") return lab;
+      return lab + (person ? " 맡은이" : "");
+    }
+  }
+  if (/기도\s*제목/.test(v)) return "기도제목";
+  if (/^\d+\s*[.)]\s*\S/.test(v) || (f.lines || 1) > 1) return "교회소식";
+  if (person) return "섬기는 분";
+  if (/^\d{1,2}\s*일$/.test(v)) return "날짜";
+  return v.length > 12 ? v.slice(0, 12).trim() + "…" : v || "칸";
 }
 /** 주보 설정에서 쓰는 칸 찾기 전체: 두 PDF 비교(바뀐 곳) + 예배 순서 값·날짜(공란 PDF에 글이 남아 있어도) → 주보 읽는 차례로 이름 붙임.
  *  filled·blank 중 없는 것은 null. 사람 이름이 칸 이름이 되면(옆 글을 이름표로 잘못 봄) '섬기는 분'으로 */
@@ -443,6 +476,7 @@ export function findAllFields(filled, blank) {
   const base = blank || filled, more = base ? orderFields(base, found) : [];
   const all = [...found, ...more];
   for (const f of all) if (/^[가-힣]{2,4}\s?(목사|장로|권사|집사|전도사|성도)\d*$/.test(f.name)) f.name = "섬기는 분";
+  for (const f of all) if (WHERE_NAME.test(f.name) || /^찬송\d*$/.test(f.name) && !/\d/.test(f.sample || "")) f.name = betterName(f, base);   // 숫자 없는 '찬송'(기도자 이름 등)도 다시
   const side = (f) => { const P = base.pages[f.page]; return P && P.w > P.h * 1.05 ? Math.floor(f.x / (P.w / 3)) : 0; };
   all.sort((a, b) => a.page - b.page || side(a) - side(b) || a.y - b.y || a.x - b.x);
   return uniqueNames(all);
@@ -450,7 +484,18 @@ export function findAllFields(filled, blank) {
 /** 기입본 글 줄 → 가리고 얹는 칸 */
 export function coverField(u, pdf) {
   const P = pdf.pages[u.page], col = colorAt(P, u), pad = u.fs * 0.15;
-  return { id: newId(), name: guessName(u, [], P), page: u.page, x: u.x, y: u.y, w: u.w, h: u.h, base: u.base, fs: u.fs, lh: u.fs * 1.6, lines: 1, align: "left", src: u.src, color: col.fg, sample: u.sample,
+  // 이름: 같은 줄 왼쪽(또는 위)의 이름표를 봄 — 이 글 자신은 빼고 (뜻 없는 '오른쪽 아래 칸' 대신 '감사헌금')
+  const own = (c) => c.x >= u.x - 0.5 && c.x + c.w <= u.x + u.w + 0.5 && c.y + c.hh > u.y && c.y < u.y + u.h;
+  const fixed = lines(P.chars.filter((c) => !sp(c.ch) && !own(c)));
+  const pg = { w: P.w, h: P.h, cols: columnsOf(P.chars.filter((c) => !sp(c.ch)), P.w, P.h) };
+  let name = guessName({ ...u, lines: 1 }, fixed, pg);
+  const where = / 칸$/.test(name);   // 자리로만 지은 이름 (오른쪽 아래 칸)
+  name = name.replace(/[❙|│｜:：*＊❋]/g, " ").replace(/(?<![가-힣])((?:[가-힣] )+[가-힣])(?![가-힣])/g, (m) => m.replace(/ /g, "")).replace(/\s+/g, " ").trim();
+  if (where) {   // '대표기도 조윤길 집사'처럼 이름표까지 한 덩어리면 그 이름표, 아니면 글 첫머리 (주보에서 바로 알아보게)
+    const t = String(u.sample || "").replace(MARK, "").trim(), w = t.split(/\s+/)[0] || "";
+    name = w.length <= 6 && splitLabels(w) ? w : t.length > 12 ? t.slice(0, 12).trim() + "…" : t || name;
+  }
+  return { id: newId(), name: name || "칸", page: u.page, x: u.x, y: u.y, w: u.w, h: u.h, base: u.base, fs: u.fs, lh: u.fs * 1.6, lines: 1, align: "left", src: u.src, color: col.fg, sample: u.sample,
     cover: { x: u.x - pad, y: u.y - pad, w: u.w + pad * 2, h: u.h + pad * 2, c: col.bg }, orig: { x: u.x, y: u.y, w: u.w, h: u.h } };
 }
 /** 공란본만 있을 때: 누른 자리에 새 칸 */

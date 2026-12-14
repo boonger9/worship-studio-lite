@@ -104,11 +104,43 @@ async function runChurch(ch, edition) {
       await pg.setInputFiles("#su-filled", pdfIn("filled.pdf")); await pg.setInputFiles("#su-blank", pdfIn("blank.pdf"));
       await pg.fill("#su-name", ch.name + " 주보");
       await pg.click("#su-find"); await pg.waitForSelector("#su-check h3", { timeout: 60000 }); await pg.waitForTimeout(1500);
+      // 🔍 크게 보고 고치기: 화면 가득 → 키우기 → 점선 글 눌러 '매주 바뀜'(이름 고르기)·'고정'
+      await pg.click("#ed-big"); await pg.waitForTimeout(300);
+      ok(await pg.evaluate(() => { const r = document.getElementById("ed-pages").getBoundingClientRect(); return document.documentElement.classList.contains("big") && r.top <= 1 && r.height >= innerHeight - 2 && r.width >= innerWidth - 2; }), "크게 보고 고치기: 주보가 화면 가득");
+      await pg.click("#zb-in"); await pg.click("#zb-in"); await pg.waitForTimeout(300);
+      ok(/225%/.test(await txt("#zb-z")), "확대 " + await txt("#zb-z")); await shot("크게");
+      let tries = 0;
+      const tapUnit = async (any) => {
+        // 예배 순서 줄은 건드리지 않음(시험이 순서 읽기를 바꾸지 않게): 순서 이름이 없는 글
+        const us = (await pg.evaluate(() => window.__bgEd.units())).filter((u) => any || u.sample.length >= 2 && !/찬|송|기도|교독|설교|말씀|성경|본문|예배|축도|봉헌|신앙|묵|부름|광고|소식|헌금|·/.test(u.sample)); if (!us.length) return null;
+        const u = us[Math.floor(us.length / 2) + tries]; if (!u) return null;
+        await pg.evaluate(([x, y]) => { const b = document.getElementById("ed-pages"); b.scrollLeft += x - innerWidth / 2; b.scrollTop += y - innerHeight / 3; }, [u.x, u.y]); await pg.waitForTimeout(200);
+        const v = (await pg.evaluate(() => window.__bgEd.units())).find((x) => x.sample === u.sample); if (!v) return null;
+        if (PHONE) await pg.touchscreen.tap(v.x, v.y); else await pg.mouse.click(v.x, v.y);
+        await pg.waitForTimeout(250); return v;
+      };
+      if (await pg.evaluate(() => window.__bgEd.units().length >= 2)) {
+        const n0 = (await pg.evaluate(() => window.__bgEd.fields())).length;
+        const u1 = await tapUnit();
+        await shot("물음");
+        ok(u1 && await pg.isVisible("#tapq"), "점선 글 누르면 '매주 바뀜 / 고정' 물음" + (u1 ? ": " + u1.sample.slice(0, 16) : ""));
+        await pg.click("#tq-var"); await pg.waitForTimeout(200);
+        ok((await pg.evaluate(() => window.__bgEd.fields())).length === n0 + 1 && await pg.isVisible("#fp-chips"), "매주 바뀜 → 칸이 되고 이름 고르기가 나옴");
+        await pg.click('#fp-chips [data-chip="헌금"]'); await pg.waitForTimeout(200); await shot("이름");
+        ok(/^헌금/.test(await pg.evaluate(() => window.__bgEd.sel())), "이름 고르기: " + await pg.evaluate(() => window.__bgEd.sel()));
+        await pg.click("#fp-ok");
+        let u2 = null; for (tries = 1; tries < 5; tries++) { u2 = await tapUnit(true); if (u2 && await pg.isVisible("#tapq")) break; if (await pg.isVisible("#fp")) await pg.click("#fp-ok"); u2 = null; }
+        if (u2) await pg.click("#tq-fix");
+        ok(await pg.evaluate(() => window.__bgEd.fixed()) >= 1 && (await pg.evaluate(() => window.__bgEd.fields())).length === n0 + 1, "고정 → 칸은 그대로, 점선 사라짐");
+      }
+      await pg.click("#zb-done"); await pg.waitForTimeout(300);
+      ok(!(await pg.evaluate(() => document.documentElement.classList.contains("big"))), "✔ 다 됐어요 → 원래 화면");
       res.notes.push("설정 점검: " + (await txt("#su-check")).slice(0, 160));
       ok(/됩니다/.test(await txt("#su-check h3")), "주보 설정: 예배 PPT 순서 읽기 점검 '됩니다'");
       await pg.click("#su-save"); await waitFor(() => String((C.tree().private || {}).bulletinTpl || "").startsWith("bg:"), 30000);
       // 찾은 칸: 개수·이름 (공란 PDF를 덜 비운 교회도 매주 바뀌는 자리를 다 잡는지)
       const tpl = C.tpl(), names = tpl ? tpl.fields.map((f) => f.name) : [];
+      ok(!tpl || !tpl.fields.some((f) => / 칸\d*$/.test(f.name)), "뜻 없는 칸 이름('오른쪽 아래 칸') 없음");
       res.notes.push(`찾은 칸 ${names.length}개: ` + (tpl ? tpl.fields.map((f) => f.name + "=" + String(f.sample || "").replace(/\s+/g, " ").slice(0, 20)).join(" / ") : ""));
       const EF = ch.expectFields || { min: 5, names: ["찬송"] };
       ok(names.length >= EF.min, `찾은 칸 ${names.length}개 (${EF.min}개 넘게 있어야 함)`);
