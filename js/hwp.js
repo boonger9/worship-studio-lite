@@ -196,6 +196,31 @@ const hits = (doc, q) => { try { return JSON.parse(doc.searchAllText(q, true, tr
 /** 찾은 자리가 든 문단을 다루는 도구 (표 칸·글상자 안이든 본문이든 같은 모양으로) */
 function para(doc, h) {
   const c = h.cellContext;
+  if (c && c.path) {
+    // 표 칸 안의 표·글상자 (겹친 자리): 경로(path)로 다루는 rhwp 기능을 씀
+    const s = h.sec, pp = c.parentPara, pj = JSON.stringify(c.path), cpi = c.cellPara;
+    const rect = (o) => JSON.parse(doc.getCursorRectByPath(s, pp, pj, o));
+    return {
+      doc, h,
+      len: () => doc.getCellParagraphLengthByPath(s, pp, pj),
+      text() { return doc.getTextInCellByPath(s, pp, pj, 0, this.len()); },
+      ins: (o, t) => doc.insertTextInCellByPath(s, pp, pj, o, t),
+      del: (o, n) => doc.deleteTextInCellByPath(s, pp, pj, o, n),
+      lines() {   // 줄 수 = 선택 네모들의 서로 다른 높이 수
+        const n = this.len(); if (!n) return 1;
+        const r = JSON.parse(doc.getSelectionRectsInCellByPath(s, pp, pj, cpi, 0, cpi, n));
+        return new Set((Array.isArray(r) ? r : r.rects || []).map((q) => Math.round(q.y))).size || 1;
+      },
+      xAt: (o) => rect(o).x,
+      yAt: (o) => rect(o).y,
+      rect,
+      sel: (a, e) => JSON.parse(doc.getSelectionRectsInCellByPath(s, pp, pj, cpi, a, cpi, e)),
+      props: () => JSON.parse(doc.getCellParaPropertiesAtByPath(s, pp, pj)),
+      charAt: (o) => JSON.parse(doc.getCellCharPropertiesAtByPath(s, pp, pj, o)),
+      fmt: (a, e, o) => doc.applyCharFormatInCellByPath(s, pp, pj, a, e, JSON.stringify(o)),
+      setProps: (o) => doc.applyParaFormatInCellByPath(s, pp, pj, JSON.stringify(o)),
+    };
+  }
   if (c) {
     const a = [h.sec, c.parentPara, c.ctrlIdx, c.cellIdx, c.cellPara];
     return {
@@ -523,7 +548,7 @@ export function settleHwp(doc) {
       p.y = () => p.yAt(Math.min(off || 0, p.len()));   // 값의 첫 글자 높이로 잼
       if (Math.abs(y - p.y()) < 0.05) continue;
       let sp = null, box = false;
-      if (c && c.cellPara === 0) {
+      if (c && !c.path && c.cellPara === 0) {
         try { doc.getTableDimensions(h.sec, c.parentPara, c.ctrlIdx); } catch (e) { try { sp = JSON.parse(doc.getShapeProperties(h.sec, c.parentPara, c.ctrlIdx)); box = sp && "tbMarginTop" in sp; } catch (e2) { /* 글상자 아님 */ } }
       }
       if (box) {   // 글상자 첫 문단: 글상자 안쪽 위 여백으로 (테두리는 그대로)
@@ -611,7 +636,7 @@ function edgeOf(p, lim) {
 }
 /** 글상자 문단의 오른쪽 끝(쪽 그림 px). 종이 기준 글상자만 (fixTabs가 넓히기 전 너비로) */
 function rightLimit(p) {
-  const c = p.h && p.h.cellContext; if (!c) return null;
+  const c = p.h && p.h.cellContext; if (!c || c.path) return null;
   try {
     const sp = JSON.parse(p.doc.getShapeProperties(p.h.sec, c.parentPara, c.ctrlIdx));
     if (sp.horzRelTo !== "Paper") return null;
@@ -894,7 +919,7 @@ export function toB64(bytes) {
  *  - 낱말마다 따로 놓인 글상자 줄은 조각들을 한 글상자로 합쳐 씀
  * ===================================================================== */
 const SEP_DOT = /[·…]/;
-const hkeyOf = (h) => h.cellContext ? `${h.sec}|${h.cellContext.parentPara}|${h.cellContext.ctrlIdx}|${h.cellContext.cellIdx}|${h.cellContext.cellPara}` : `${h.sec}|${h.para}`;
+const hkeyOf = (h) => h.cellContext ? `${h.sec}|${h.cellContext.parentPara}|${h.cellContext.ctrlIdx}|${h.cellContext.cellIdx}|${h.cellContext.cellPara}` + (h.cellContext.path ? "|" + JSON.stringify(h.cellContext.path) : "") : `${h.sec}|${h.para}`;
 /** 쪽의 글자들 [{ ch, x, w, y, hh, fs, fam, bold, color, ratio, h, off, key }] (y는 글자 위쪽) */
 export function pageChars(doc, page) {
   const cache = doc.__chars || (doc.__chars = new Map());
@@ -902,8 +927,10 @@ export function pageChars(doc, page) {
   let L = []; try { L = JSON.parse(doc.getPageTextLayout(page)).runs || []; } catch (e) { /* 없음 */ }
   const out = [];
   for (const r of L) {
-    const cp = r.cellPath || []; if (cp.length > 1 || !r.charX) continue;
-    const h = cp.length ? { sec: r.secIdx, para: r.parentParaIdx, cellContext: { parentPara: r.parentParaIdx, ctrlIdx: cp[0].controlIndex, cellIdx: cp[0].cellIndex, cellPara: cp[0].cellParaIndex } } : { sec: r.secIdx, para: r.paraIdx };
+    const cp = r.cellPath || []; if (!r.charX) continue;
+    // 표 칸 안에 또 든 표·글상자(헌금 명단·봉사 위원 표 등)는 경로(path)째 기억 → 그 자리도 눌러 고칠 수 있게
+    const last = cp[cp.length - 1];
+    const h = cp.length ? { sec: r.secIdx, para: r.parentParaIdx, cellContext: { parentPara: r.parentParaIdx, ctrlIdx: cp[0].controlIndex, cellIdx: cp[0].cellIndex, cellPara: last.cellParaIndex, ...(cp.length > 1 ? { path: cp.map((q) => ({ controlIndex: q.controlIndex, cellIndex: q.cellIndex, cellParaIndex: q.cellParaIndex })) } : {}) } } : { sec: r.secIdx, para: r.paraIdx };
     const key = hkeyOf(h), chars = [...r.text];
     chars.forEach((ch, i) => out.push({ ch, x: r.x + r.charX[i], w: (r.charX[i + 1] ?? r.charX[i]) - r.charX[i], y: r.y, hh: r.h, fs: r.fontSize, fam: r.fontFamily, bold: r.bold, color: r.textColor, ratio: r.ratio, h, off: r.charStart + i, key }));
   }
@@ -925,6 +952,14 @@ function chainAt(chars, x, y) {
   while (a > 0 && !far(line[a - 1], line[a])) a--;
   while (b < line.length - 1 && !far(line[b], line[b + 1])) b++;
   return { hit, chars: line.slice(a, b + 1) };
+}
+/** 두 자리가 같은 표의 서로 다른 칸인지 (표 칸 안에 든 표도: 마지막 단계의 표가 같고 칸이 다름) */
+function sameTableOtherCell(a, b) {
+  const pa = a.cellContext, pb = b.cellContext; if (!pa || !pb || pa.parentPara !== pb.parentPara) return false;
+  const P = (c) => c.path || [{ controlIndex: c.ctrlIdx, cellIndex: c.cellIdx, cellParaIndex: c.cellPara }];
+  const x = P(pa), y = P(pb); if (x.length !== y.length) return false;
+  for (let i = 0; i < x.length - 1; i++) if (x[i].controlIndex !== y[i].controlIndex || x[i].cellIndex !== y[i].cellIndex || x[i].cellParaIndex !== y[i].cellParaIndex) return false;
+  const l = x.length - 1; return x[l].controlIndex === y[l].controlIndex && x[l].cellIndex !== y[l].cellIndex;
 }
 /** 줄 덩어리를 글 조각으로 나눔: 점선(점 3개 이상)·탭·넓은 틈이 경계. 낱글자만 띄어 놓은 것("다 같 이")은 한 조각 */
 function segmentsOf(chain) {
@@ -951,7 +986,7 @@ function segmentsOf(chain) {
   cs.forEach((c, i) => {
     if (kind[i] !== "t") { close(); if (segs.length && segs[segs.length - 1].after == null) segs[segs.length - 1].after = kind[i]; return; }
     const prev = cur && cur.chars[cur.chars.length - 1];
-    const otherCell = prev && prev.h.cellContext && c.h.cellContext && prev.h.cellContext.ctrlIdx === c.h.cellContext.ctrlIdx && prev.h.cellContext.cellIdx !== c.h.cellContext.cellIdx;   // 같은 표의 다른 칸
+    const otherCell = prev && sameTableOtherCell(prev.h, c.h);   // 같은 표의 다른 칸 (겹친 표도)
     const pp = cur && cur.chars[cur.chars.length - 2];
     const labelEnd = prev && /[:：]/.test(prev.ch) && prev.key !== c.key && !(pp && /\d/.test(pp.ch));   // "합 계:" 다음 글상자는 값 (장:절 "6:14"는 아님)
     if (prev && (otherCell || labelEnd || c.x - (prev.x + prev.w) > Math.max(9, (c.fs || 13) * 0.9))) close();
@@ -1116,7 +1151,7 @@ export function setUnit(doc, u, v, quick) {
       const p = u.parts[0];
       fillMark(doc, { h: p.h, start: p.start, end: p.end, dy: 0 }, v);
       alignDash(doc, u, p, v);
-    } else if (u.parts.every(whole) && u.dotParts.every((d) => { try { return DOTS.test(para(doc, d.h).text()); } catch (e) { return false; } })) {
+    } else if (!u.parts.some((p) => p.h.cellContext && p.h.cellContext.path) && u.parts.every(whole) && u.dotParts.every((d) => { try { return DOTS.test(para(doc, d.h).text()); } catch (e) { return false; } })) {
       // 낱말마다 따로 놓인 글상자: 조각(+양옆 점선 글상자)을 한 글상자로 합쳐 씀
       const mk = (p) => ({ h: p.h, start: 0, end: para(doc, p.h).len(), dy: 0 });
       fillBoxes(doc, mk(u.parts[0]), [...u.parts.slice(1), ...u.dotParts].map(mk), v);
