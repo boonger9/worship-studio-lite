@@ -75,7 +75,7 @@ export function pptText(slides) {
 }
 const overlapY = (a, b) => Math.max(0, Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y));
 // 순서 이름 낱말 (긴 것부터 맞춤)
-const LABEL_WORDS = ["예배의부름", "묵도기원", "신앙고백", "사도신경", "성시교독", "교독문", "폐회찬송", "결단찬송", "봉헌찬송", "헌금찬송", "경배와찬양", "성경봉독", "말씀봉독", "대표기도", "목회기도", "봉헌기도", "헌금기도", "중보기도", "교회소식", "주기도문", "입례송", "헌금송", "묵도", "기원", "교독", "찬송", "찬양", "특송", "성경", "본문", "말씀", "설교", "기도", "봉헌", "헌금", "광고", "축도", "폐회", "송영", "환영", "인사", "축복"].sort((a, b) => b.length - a.length);
+const LABEL_WORDS = ["폐회송", "파송찬송", "결단송", "축복송", "예배의부름", "묵도기원", "신앙고백", "사도신경", "성시교독", "교독문", "폐회찬송", "결단찬송", "봉헌찬송", "헌금찬송", "경배와찬양", "성경봉독", "말씀봉독", "대표기도", "목회기도", "봉헌기도", "헌금기도", "중보기도", "교회소식", "주기도문", "입례송", "헌금송", "묵도", "기원", "교독", "찬송", "찬양", "특송", "성경", "본문", "말씀", "설교", "기도", "봉헌", "헌금", "광고", "축도", "폐회", "송영", "환영", "인사", "축복"].sort((a, b) => b.length - a.length);
 /** "묵도기원찬송성시교독신앙고백…" → ["묵도기원","찬송","성시교독",…]. 순서 이름만으로 된 글이 아니면 null */
 export function splitLabels(text) {
   const q = String(text || "").replace(/[*＊\s·.,:()]/g, ""); if (!q || q.length > 80) return null;
@@ -121,10 +121,25 @@ export function splitServices(text) {
     blank = 0;
     const h = isHead(line);
     if (h && !(out[h] && out[h].filter((l) => /···/.test(l)).length >= 2)) { cur = h; out[cur] = out[cur] || []; out[cur].head = line; continue; }
-    if (!/···/.test(line) && STOP.test(squash(line).replace(/^[*＊]/, "")) || (!h && isOtherHead(line))) { cur = null; continue; }
+    // 다른 칸 제목(교회 소식·광고…)에서 멈춤. 단 '교회소식 | 인도자'처럼 순서 이름 + 값인 순서 줄은 멈추지 않음
+    if (!/···/.test(line) && !isOrderRow(line) && STOP.test(squash(line).replace(/^[*＊※]/, "")) || (!h && isOtherHead(line))) { cur = null; continue; }
     if (cur) out[cur].push(line);
   }
+  if (!Object.keys(out).length) { const run = orderRun(lines); if (run) out.am = run; }   // 예배 이름 줄이 없는 주보(한 예배만): 순서 줄이 이어진 곳
   return out;
+}
+/** 순서 이름 + 값으로 된 줄인가 ("교회소식 | 인도자", "찬송 ··· 31장") */
+const isOrderRow = (line) => { const p = parseLine(line); return !!(p && (p.rest || p.who)); };
+/** 예배 이름 줄이 없을 때: 순서 줄(이름표 + 값)이 4개 이상 이어진 가장 긴 곳 (사이에 모르는 줄 2개까지) */
+function orderRun(lines) {
+  let best = null, cur = null, gap = 0;
+  for (const raw of lines) {
+    const line = raw.trim(); if (!line) continue;
+    if (isOrderRow(line)) { if (!cur) cur = []; cur.push(line); gap = 0; if (!best || cur.filter(isOrderRow).length > best.filter(isOrderRow).length) best = cur; continue; }
+    if (cur && ++gap <= 2) { cur.push(line); continue; }
+    cur = null; gap = 0;
+  }
+  return best && best.filter(isOrderRow).length >= 4 ? best : null;
 }
 const isOtherHead = (line) => line.length <= 30 && !/···/.test(line) && /(예배|기도회)\s*$|(예배|기도회)\s*[(（]/.test(line) && /새벽|학교|부\s*예배|청년|중고등|유년|영아/.test(line);
 /** 교회 소식 칸 (교회소식 줄 다음의 번호 붙은 줄들) → 화면용 글 */
@@ -173,17 +188,22 @@ const PEOPLE = /(목사|장로|권사|집사|전도사|강도사|선교사|성�
 
 /** 순서 한 줄 → { label, kind, rest, who } . "찬 양 ··· 438장 [내 주 되신 주를] ··· 다같이" */
 export function parseLine(line) {
-  let parts = line.split(/\s*(?:···|\|)\s*/).map((s) => tidy(s)).filter(Boolean);
+  let parts = line.split(/\s*(?:···|\|)\s*/).map((s) => tidy(s).replace(/^[:：]\s*/, "")).filter(Boolean);
   const c = parts[0] && parts[0].match(/^([가-힣 ,]{1,10}?)\s*[:：]\s+(.+)$/);   // "설교 : 이상후 목사"
   if (c) parts = [c[1].trim(), c[2].trim(), ...parts.slice(1)];
   if (parts.length < 1) return null;
+  // 이름과 값 사이가 조금만 떨어진 주보(파워포인트 PDF 등): "성 시 교 독 21. 시편 34편" → 이름 "성시교독" + 값
+  if (parts.length === 1) {
+    const m = parts[0].match(/^(\S{1,8})\s+(.+)$/);
+    if (m && splitLabels(m[1]) && (!splitLabels(m[2]) || /^(사도|니케아)신경$/.test(squash(m[2])))) parts = [m[1], m[2]];   // "묵도 기원"처럼 이름 두 개는 그대로
+  }
   let label = parts[0], i = 1;
   const hit = NAMES.find(([re]) => re.test(squash(label)) && squash(label).length <= 8);
   if (!hit) return null;
   const rest = parts.slice(i), who = [];
   // 끝쪽 사람 이름·'다같이'는 who로
   while (rest.length && (PEOPLE.test(rest[rest.length - 1]) || /^[가-힣]{2,4}$/.test(rest[rest.length - 1]) && rest.length > 1)) who.unshift(rest.pop());
-  return { label, kind: hit[1], rest: rest.join(" "), who: who.join(" ") };
+  return { label, kind: hit[1], rest: rest.join(" "), who: who.join(" "), parts: rest };
 }
 const hymnNo = (s) => { const m = String(s).match(/(\d{1,3})\s*장/) || String(s).match(/^(\d{1,3})(?!\d|:)/); return m ? +m[1] : 0; };
 const respNo = (s) => { const m = String(s).match(/(\d{1,3})\s*번/) || String(s).match(/(?:^|\s)(\d{1,3})(?!\d|:)/); return m ? +m[1] : 0; };
@@ -212,13 +232,40 @@ function fullerRef(r, rest, next, all) {
   for (const l of all || []) { const x = parseRef(l); if (same(x)) return x; }
   return r;
 }
+/**
+ * 줄이 접혀 다음 줄로 넘어간 설교·성경봉독 칸 잇기. 이름표 줄의 값이 사람 이름뿐(또는 비었)고 다음 줄들이 이름표 없는 짧은 줄이면 한 줄로:
+ *   "설교 | 이용세 목사" + "막4:1~10" + "더 큰 은혜를 위하여" → "설교 | 이용세 목사 | 막4:1~10 | 더 큰 은혜를 위하여"
+ * (점선 ··· 순서 줄처럼 한 줄에 다 적힌 주보는 그대로)
+ */
+const wrapped = new Set();
+function joinWrapped(lines) {
+  const out = [];
+  let open = -1, n = 0;
+  for (const raw of lines) {
+    const line = String(raw || "").trim();
+    const p = line && !numberedSongs(line) ? parseLine(line) : null;
+    if (p) {
+      open = (p.kind === "sermon" || p.kind === "bible") && !/···/.test(line) && (!p.rest || p.kind === "sermon" && !parseRef(p.rest) && p.rest.length <= 12) ? out.length : -1; n = 0;
+      // 이을 줄은 '이름 | 값' 꼴로 (이름과 값 사이가 좁아 한 덩어리로 읽힌 줄: "설교 이용세 목사" → "설교 | 이용세 목사")
+      const m = open >= 0 && !/\|/.test(line) && line.match(new RegExp("^([*＊※]?\\s*" + [...squash(p.label)].join("\\s*") + ")\\s+(.+)$"));
+      out.push(m ? `${m[1]} | ${m[2]}` : line); continue;
+    }
+    if (open >= 0 && n < 3 && line && line.length <= 40 && !/^[*＊※]|표는|일어서|예배|기도회|[①-⑳]|^\d+\s*[.)]/.test(line) && (n || !/^[A-Za-z' ]+$/.test(line))) {
+      out[open] = out[open] + " | " + line; wrapped.add(out[open]); n++; continue;
+    }
+    out.push(line); open = -1;
+  }
+  return out;
+}
 export function itemsFromLines(lines, { title = "", date = "", news = "", all = null } = {}) {
   const items = [{ section: "예배 전", type: "cover", title, subtitle: date }], notes = [];
   let lastSermonRef = null, preacher = "";
   const songs = (lines || []).flatMap((l) => numberedSongs(l) || []).sort((a, b) => a[0] - b[0]);
-  for (const [li, line] of (lines || []).entries()) {
+  lines = joinWrapped(lines || []);
+  for (const [li, line] of lines.entries()) {
     if (numberedSongs(line)) continue;
     const p = parseLine(line); if (!p) continue;
+    if (wrapped.has(line)) p.wrapped = true;
     const sec = p.label.slice(0, 20);
     if (p.kind === "sermon" && !p.rest && p.who && !/···/.test(line)) { preacher = p.who; continue; }   // "설교 : 이상후 목사" (설교자 안내 줄)
     if (p.kind !== "responsive" && p.kind !== "hymn" && p.kind !== "song" && /^\d{1,3}\s*장/.test(p.rest)) p.kind = "hymn";   // "봉헌 ··· 310장"
@@ -254,6 +301,22 @@ export function itemsFromLines(lines, { title = "", date = "", news = "", all = 
       else items.push({ section: sec, type: "title", title: p.rest || sec, subtitle: who });
       continue;
     }
+    if (p.kind === "sermon" && p.wrapped) {   // 여러 줄로 적은 설교 칸: "설교 | 이용세 목사 | 막4:1~10 | 더 큰 은혜를 위하여"
+      let r = null, w = [], t = [];
+      // 제목은 글자 사이 띄어쓰기를 붙이지 않은 원래 글로 ("더 큰 은혜를 위하여"가 "더큰 …"이 되지 않게)
+      const raw = line.split(/\s*(?:···|\|)\s*/).slice(1).map((x) => x.trim()).filter(Boolean);
+      for (const x0 of raw) {
+        const x = PEOPLE.test(tidy(x0)) && tidy(x0).length <= 12 ? tidy(x0) : x0;
+        const rx = !r && /\d/.test(x) ? parseRef(x) : null;
+        if (rx) { r = rx; const out = cleanTitle(x.replace(/[(（]?[1-3]?\s?[가-힣A-Za-z]+\.?\s*\d+\s*[:장]\s*[\d~∼～\-,\s절]*[)）]?/, "")); if (out) t.push(out); }
+        else if (PEOPLE.test(x) && x.length <= 12) w.push(x);
+        else t.push(x);
+      }
+      const title = cleanTitle(t.join(" ")) || "설교", wh = w.join(" ").replace(/\s*다\s*같\s*이\s*/, "").trim() || preacher;
+      if (r && !lastSermonRef) items.push({ section: "성경봉독", type: "text", title: refLabel(r), body: "" });
+      items.push({ section: sec, type: "title", title, subtitle: wh }); notes.push(`${sec}: ${title}${wh ? " · " + wh : ""}`);
+      continue;
+    }
     if (p.kind === "sermon") {
       const r = parseRef(p.rest);
       const t = cleanTitle(p.rest.replace(/[(（][^)）]*\d+:\d+[^)）]*[)）]/, "")) || "설교";
@@ -268,4 +331,27 @@ export function itemsFromLines(lines, { title = "", date = "", news = "", all = 
   }
   items.push({ section: "예배 후", type: "logo" });
   return { items, notes };
+}
+
+/* ---------- 4) 점검·보여 주기 ---------- */
+const ROOM_LABEL = { am: "주일 낮 예배", pm: "주일 오후·저녁 예배", wed: "수요기도회", fri: "금요기도회" };
+/** 항목들 → 한 줄 요약 ("찬송 36장 → 성시교독 21번 → 대표기도 (이미자 권사) → …") */
+export function itemsSummary(items) {
+  return (items || []).filter((it) => it.type !== "cover" && it.type !== "logo").map((it) => it.type === "hymn" ? `${it.section} ${it.no}장` : it.type === "responsive" ? `${it.section} ${it.no}번` : it.type === "gospel" ? `${it.section} ‘${it.title}’` : it.type === "text" && it.title !== "교회 소식" ? `${it.section} ${it.title}` : it.type === "title" && it.title !== it.section && !/^교회\s*소식$/.test(it.title) ? `${it.section} ‘${it.title}’${it.subtitle ? ` (${it.subtitle})` : ""}` : it.subtitle ? `${it.title} (${it.subtitle})` : it.title).join(" → ");
+}
+/**
+ * 주보 글 → 예배 PPT가 읽을 순서 (예배마다). 예배 준비의 [주보에서 채우기]와 똑같은 방법.
+ * 돌려줌 { services: [{ key, name, head, items, notes, summary }], why } — 못 읽으면 services 빈 배열, why = 까닭
+ */
+export function readOrder(text) {
+  const t = String(text || ""), all = t.split("\n"), news = newsOf(t);
+  const sv = usableServices(splitServices(t));
+  const services = Object.entries(sv).map(([key, lines]) => { const r = itemsFromLines(lines, { all, news }); return { key, name: ROOM_LABEL[key] || key, head: lines.head || "", items: r.items, notes: r.notes, summary: itemsSummary(r.items) }; });
+  let why = "";
+  if (!services.length) {
+    const hangul = (t.match(/[가-힣]/g) || []).length;
+    why = hangul < 20 ? "주보에서 글자를 읽지 못했습니다. 사진(그림)으로 된 PDF이거나 글자가 깨진 PDF입니다. 한글·파워포인트에서 [PDF로 저장]한 파일을 올려 주세요."
+      : "주보 글은 읽었지만 예배 순서를 찾지 못했습니다. 예배 이름(예: 주일 낮 예배)과 순서 이름(묵도·찬송·기도·설교…)이 글자로 들어 있는지 봐 주세요.";
+  }
+  return { services, why };
 }

@@ -26,6 +26,19 @@ export function pickSermon(files, date) {
   if (list.length === 1 && !nameDate(list[0].name) && !nameDate(list[0].dir || "")) return { file: list[0], how: "only" };   // 날짜 없는 원고 하나
   return null;
 }
+/**
+ * 주보 화면 [최신 설교 원고로 채우기]: 그 주일 원고(이름 속 날짜) → 없으면 그 주일 전까지 가장 가까운 날짜 원고 → 원고가 하나뿐이면 그것.
+ * 돌려줌 { file, how: "date"|"latest"|"only" } 또는 null (고르기 목록을 보여 줌)
+ */
+export function latestSermon(files, date) {
+  const exact = pickSermon(files, date); if (exact) return exact;
+  const list = (files || []).filter(isSermonFile); if (!list.length) return null;
+  const t = Date.parse(date + "T00:00:00Z"), y = +date.slice(0, 4);
+  const back = (md) => { if (!md) return Infinity; let d = Date.parse(`${y}-${md}T00:00:00Z`); if (d > t + 864e5) d = Date.parse(`${y - 1}-${md}T00:00:00Z`); const days = (t - d) / 864e5; return days >= -1 && days <= 120 ? days : Infinity; };
+  const best = list.map((f) => ({ f, d: Math.min(back(nameDate(f.name)), back(nameDate(f.dir || ""))) })).filter((x) => x.d < Infinity).sort((a, b) => a.d - b.d)[0];
+  if (best) return { file: best.f, how: "latest" };
+  return list.length === 1 ? { file: list[0], how: "only" } : null;
+}
 /** 이름 속 날짜 "12-13", "1213", "2026.12.13", "12월 13일" → "MM-DD" (없으면 "") */
 export function nameDate(name) {
   const s = String(name || "");
@@ -46,6 +59,44 @@ export async function sermonLines(file, { callGas, hwpLib }) {
     finally { try { doc.free && doc.free(); } catch (e) { /* 그대로 */ } }
   }
   return (await callGas("docParagraphs", { id: file.id })).paragraphs || [];
+}
+
+/** 이 기기에서 고른 원고 파일(File) → 글 줄들. 한글(hwp·hwpx)·워드(docx)·글(txt) */
+export async function sermonLinesFromFile(file, { hwpLib }) {
+  const name = file.name || "", bytes = new Uint8Array(await file.arrayBuffer());
+  if (/\.hwpx?$/i.test(name)) {
+    const H = await hwpLib(), doc = await H.openHwp(bytes);
+    try { return (await H.hwpLines(doc)).flatMap((t) => String(t || "").split(/\n/)); }
+    finally { try { doc.free && doc.free(); } catch (e) { /* 그대로 */ } }
+  }
+  if (/\.docx$/i.test(name) || bytes[0] === 0x50 && bytes[1] === 0x4b) {
+    const xml = await zipEntry(bytes, "word/document.xml");
+    if (!xml) throw new Error("워드 파일을 읽지 못했습니다");
+    const doc = new DOMParser().parseFromString(new TextDecoder().decode(xml), "application/xml");
+    const W = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
+    return [...doc.getElementsByTagNameNS(W, "p")].map((p) => [...p.getElementsByTagNameNS(W, "t")].map((t) => t.textContent).join("")).filter((t) => t.trim());
+  }
+  if (/\.doc$/i.test(name)) throw new Error("옛 워드(.doc) 파일은 읽지 못합니다. 워드에서 .docx로 저장하거나 한글·구글 문서로 올려 주세요.");
+  let text = new TextDecoder("utf-8", { fatal: false }).decode(bytes);
+  if ((text.match(/\uFFFD/g) || []).length > 5) try { text = new TextDecoder("euc-kr").decode(bytes); } catch (e) { /* 그대로 */ }
+  return text.split(/\r?\n/);
+}
+/** zip 안 파일 하나 (가운데 목록으로 찾고, 압축은 브라우저 내장으로 풂) */
+async function zipEntry(u, want) {
+  const dv = new DataView(u.buffer, u.byteOffset, u.byteLength);
+  let e = u.length - 22; while (e >= 0 && dv.getUint32(e, true) !== 0x06054b50) e--;
+  if (e < 0) return null;
+  let p = dv.getUint32(e + 16, true); const n = dv.getUint16(e + 10, true);
+  for (let i = 0; i < n; i++) {
+    const method = dv.getUint16(p + 10, true), csize = dv.getUint32(p + 20, true), nl = dv.getUint16(p + 28, true), xl = dv.getUint16(p + 30, true), cl = dv.getUint16(p + 32, true), off = dv.getUint32(p + 42, true);
+    const nm = new TextDecoder().decode(u.subarray(p + 46, p + 46 + nl));
+    if (nm === want) {
+      const start = off + 30 + dv.getUint16(off + 26, true) + dv.getUint16(off + 28, true), raw = u.subarray(start, start + csize);
+      return method === 0 ? raw : new Uint8Array(await new Response(new Blob([raw]).stream().pipeThrough(new DecompressionStream("deflate-raw"))).arrayBuffer());
+    }
+    p += 46 + nl + xl + cl;
+  }
+  return null;
 }
 
 const unquote = (s) => String(s || "").replace(/^[\s"'“”‘’「」『』《》<>〈〉\[\]]+|[\s"'“”‘’「」『』《》<>〈〉\[\]]+$/g, "").trim();
