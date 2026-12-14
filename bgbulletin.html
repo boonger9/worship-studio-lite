@@ -497,6 +497,7 @@ requireAdmin($("gate"), async () => {
     function packValues() {
       const out = T.fields.map((f) => [f.name.slice(0, 30), String(vals[f.id] || "").slice(0, 5000)]);
       try { (bulletinTextNow().match(/[\s\S]{1,4800}/g) || []).slice(0, 4).forEach((x) => out.push(["#txt", x])); } catch (e) { /* 주보 글은 건너뜀 */ }
+      out.push(["#tpl", "PDF 배경 · " + String(T.name || "").slice(0, 180)]);   // 어느 주보로 만든 것인지 (예배 준비가 알려 줌)
       if (sermonId) out.push(["#sermon", sermonId.slice(0, 5000)]);
       if (made) out.push(["#made", `${made.at}|${made.hash}`]);
       return out;
