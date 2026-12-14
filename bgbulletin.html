@@ -34,6 +34,18 @@ html.setup .wk-only, html:not(.setup) .su-only { display: none !important; }
 .how-d, .how-p, .how-m { font-size: 14px; color: #3a3a3c; }
 .how-p b { color: #1b7f3b; } .how-m b { color: #b54708; }
 .how .btn { display: block; text-align: left; white-space: normal; padding: 10px 12px; line-height: 1.5; background: #fff; color: #1c1c1e; border: 1px solid #d0d5dd; }
+.su-check { margin-top: 10px; padding: 12px 14px; border-radius: 14px; border: 1px solid #d0d5dd; background: #f7f8fa; line-height: 1.7; font-size: 14px; }
+.su-check.good { border-color: #34c759; background: #f0fbf3; }
+.su-check.bad { border-color: #ff9500; background: #fff8eb; }
+.su-check h3 { margin: 0 0 4px; font-size: 16px; }
+.wk-step { border-top: 1px solid var(--line); padding: 12px 0 4px; margin-top: 10px; }
+.wk-step h3 { margin: 0 0 6px; font-size: 17px; display: flex; align-items: center; gap: 8px; }
+.wk-no { display: inline-grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; background: #0a84ff; color: #fff; font-size: 14px; }
+.wk-done { margin-top: 10px; padding: 12px 14px; border: 2px solid #34c759; border-radius: 14px; background: #f0fbf3; }
+.wk-done b { font-size: 17px; color: #1b7f3b; }
+.wk-done.dirty { border-color: #ff9500; background: #fff8eb; }
+.wk-done.dirty b { color: #b54708; }
+p.warn { color: #b54708; }
 .how .btn small { display: block; color: #3a3a3c; font-weight: 400; }
 </style>
 </head>
@@ -112,6 +124,7 @@ html.setup .wk-only, html:not(.setup) .su-only { display: none !important; }
       <span class="grow"></span><span class="prog" id="ed-st"></span>
     </div>
     <div id="ed-pages"></div>
+    <div id="su-check" class="su-check"></div>
     <div class="fp" id="fp" hidden>
       <div class="row"><b>칸 이름</b><input type="text" id="fp-name" maxlength="30" style="flex:1;min-width:120px"><button class="btn" id="fp-x" type="button">✕</button></div>
       <p class="muted" id="fp-sample" style="margin:0;font-size:13px"></p>
@@ -130,25 +143,43 @@ html.setup .wk-only, html:not(.setup) .su-only { display: none !important; }
     <div class="row" style="margin-top:12px"><button class="btn primary big" id="su-save" type="button">💾 이 주보로 정하기</button><span class="prog" id="su-save-st"></span></div>
   </section>
 
-  <!-- ===== 매주: 바뀌는 칸만 ===== -->
+  <!-- ===== 매주: ① 날짜(위) → ② 설교 원고로 채우기 → ③ 나머지 칸 → ④ 주보 만들기(PDF). 완성 뒤에도 언제든 다시 고치기 ===== -->
   <section class="card wk-only" id="wk">
     <div class="row"><select id="wk-tpl" class="grow" style="flex:1"></select><button class="btn" id="wk-clear" type="button" title="이번 주 칸을 모두 비우고 새로 적습니다 (날짜·호수·표어 같은 가끔 바뀌는 칸은 그대로, 지난주 주보는 그대로 남음)">🧹 지우기</button><a class="btn" href="index.html#bulletin-setup">⚙ 주보 설정</a></div>
-    <p id="wk-auto" class="muted" style="margin:6px 0"></p>
-    <p id="wk-sermon" class="muted" style="margin:6px 0" hidden></p>
-    <p class="muted" style="font-size:13px;margin:0">💾 고친 글은 <b>저절로 저장</b>됩니다. 주보 그림의 칸을 누르면 그 칸으로 갑니다.</p>
-    <div class="row pv-bar"><span id="wk-st" class="prog"></span></div>
-    <div id="wk-pages"></div>
-    <div id="wk-fields"></div>
-    <details id="wk-rare" hidden><summary id="wk-rare-sum"></summary><div id="wk-rare-fields"></div></details>
-    <div class="row" style="margin-top:12px"><button class="btn primary big" id="make" type="button">📰 주보 만들기</button><span class="prog" id="prog"></span></div>
+    <div id="wk-done" class="wk-done" hidden>
+      <div class="row"><b class="grow" id="wk-done-t">✔ 주보 완성</b></div>
+      <p id="wk-done-d" class="muted" style="margin:4px 0 8px"></p>
+      <div class="row"><a class="btn" id="wk-done-pdf" target="_blank" rel="noopener">📄 만든 PDF 보기</a><button class="btn primary" id="wk-edit" type="button">✏ 다시 고치기</button></div>
+    </div>
+    <div id="wk-body">
+      <div class="wk-step"><h3><span class="wk-no">1</span> 설교 원고로 채우기</h3>
+        <p class="muted" style="margin:0 0 6px;font-size:14px">위에서 <b>예배 날짜</b>를 고르고 누르세요. 원고에서 읽을 수 있는 설교 제목·본문이 주보에 먼저 들어갑니다.</p>
+        <div class="row"><button class="btn primary" id="wk-sermon-go" type="button">📜 최신 설교 원고로 채우기</button><label class="btn" style="cursor:pointer">📎 이 기기에서 원고 고르기<input type="file" id="wk-sermon-file" accept=".hwp,.hwpx,.docx,.txt,text/plain,application/vnd.openxmlformats-officedocument.wordprocessingml.document" hidden></label></div>
+        <p id="wk-sermon" class="muted" style="margin:6px 0 0"></p>
+      </div>
+      <div class="wk-step"><h3><span class="wk-no">2</span> 나머지 칸 채우기</h3>
+        <p id="wk-auto" class="muted" style="margin:0 0 4px"></p>
+        <p class="muted" style="font-size:13px;margin:0">💾 고친 글은 <b>저절로 저장</b>됩니다. 주보 그림의 칸을 누르면 그 칸으로 갑니다.</p>
+        <div class="row pv-bar"><span id="wk-st" class="prog"></span></div>
+        <div id="wk-pages"></div>
+        <div id="wk-fields"></div>
+        <details id="wk-rare" hidden><summary id="wk-rare-sum"></summary><div id="wk-rare-fields"></div></details>
+        <details id="wk-order" style="margin-top:10px"><summary>⛪ 예배 PPT로 넘어갈 순서 보기</summary><div id="wk-order-b" class="muted" style="font-size:14px;line-height:1.7;padding:6px 0"></div></details>
+      </div>
+      <div class="wk-step"><h3><span class="wk-no">3</span> 주보 만들기</h3>
+        <p id="wk-dirty" class="warn" hidden>✏ 주보를 만든 뒤에 고친 곳이 있습니다. [주보 다시 만들기]를 누르면 드라이브의 PDF가 새 것으로 바뀝니다.</p>
+        <div class="row"><button class="btn primary big" id="make" type="button">📰 주보 만들기</button><span class="prog" id="prog"></span></div>
+      </div>
+    </div>
   </section>
   <section class="card wk-only" id="result" hidden>
-    <h2>✔ 주보가 만들어졌습니다</h2>
-    <p class="muted">드라이브 <b>예배스튜디오/주보PDF</b> 폴더에 저장했습니다.</p>
+    <h2 id="r-title">✔ 주보가 만들어졌습니다</h2>
+    <p class="muted" id="r-where">드라이브 <b>예배스튜디오/주보PDF</b> 폴더에 저장했습니다.</p>
     <p id="r-warn" class="warn" hidden></p>
     <p style="margin:6px 0 4px"><b>인쇄할 쪽</b></p>
     <div class="pick-pages" id="r-pages"></div>
     <div class="row" style="margin-top:8px"><button class="btn primary" id="r-view" type="button">📄 쪽마다 보기</button><button class="btn" id="r-share" type="button">🖨 고른 쪽 인쇄·공유</button><a class="btn" id="r-down">⬇ 내려받기</a><a class="btn" id="r-drive" target="_blank" rel="noopener">📂 드라이브에서 보기</a></div>
+    <p class="muted" style="margin:10px 0 0;font-size:14px">틀린 곳이 있거나 광고가 늦게 들어오면 <b>✏ 다시 고치기</b>로 고친 뒤 다시 만들면 됩니다. 드라이브의 PDF는 새 것으로 바뀝니다.</p>
   </section>
   <p class="err" id="err"></p>
 </main>
@@ -329,7 +360,7 @@ requireAdmin($("gate"), async () => {
       $("fp-color").value = /^#[0-9a-f]{6}$/i.test(sel.color || "") ? sel.color : "#000000";
       $("fp-font").value = sel.font || ""; $("fp-rare").checked = !!sel.rare;
     };
-    const change = async (fn) => { if (!sel) return; fn(sel); if ("font" in sel) await BG.prepareFonts(fields); draw(); };
+    const change = async (fn) => { if (!sel) return; fn(sel); if ("font" in sel) await BG.prepareFonts(fields); draw(); checkSoon(); };
     $("fp-name").oninput = () => change((f) => f.name = $("fp-name").value.trim().slice(0, 30) || "칸");
     $("fp-fs").oninput = () => change((f) => { const v = +$("fp-fs").value; if (v >= 4) { f.lh = f.lh * v / f.fs; f.base = f.y + (f.base - f.y) * v / f.fs; f.fs = v; } });
     document.querySelectorAll("[data-fs]").forEach((b) => b.onclick = () => { $("fp-fs").value = Math.max(4, +$("fp-fs").value + +b.dataset.fs); $("fp-fs").oninput(); });
@@ -339,7 +370,8 @@ requireAdmin($("gate"), async () => {
     $("fp-color").oninput = () => change((f) => f.color = $("fp-color").value);
     $("fp-font").onchange = () => change((f) => f.font = $("fp-font").value);
     $("fp-rare").onchange = () => change((f) => f.rare = $("fp-rare").checked ? "yearly" : "");
-    $("fp-del").onclick = () => { fields = fields.filter((f) => f !== sel); sel = null; panel(); draw(); };
+    $("fp-del").onclick = () => { fields = fields.filter((f) => f !== sel); sel = null; panel(); draw(); checkSoon(); };
+    let chkT = 0; const checkSoon = () => { clearTimeout(chkT); chkT = setTimeout(checkOrder, 800); };
     $("fp-x").onclick = () => { sel = null; panel(); draw(); };
     $("ed-add").onclick = () => { adding = !adding; $("ed-add").classList.toggle("primary", adding); $("ed-add").textContent = adding ? "＋ 칸 추가: 넣을 자리를 누르세요 (취소)" : "＋ 칸 추가"; pv.forEach((p) => p.box.classList.toggle("adding", adding)); };
     // 끌기: 칸 옮기기 / 오른쪽 아래 점으로 크기
@@ -362,7 +394,7 @@ requireAdmin($("gate"), async () => {
       });
       p.ov.addEventListener("pointerup", (ev) => {
         const d = drag; drag = null; if (!d) return;
-        if (d.moved) { panel(); return; }
+        if (d.moved) { panel(); checkSoon(); return; }
         const q = ptOf(p, ev);
         if (adding) { const f = BG.blankField(i, q.x, q.y, sel ? sel.fs : 10); f.name = "칸"; fields.push(f); BG.uniqueNames(fields); sel = f; $("ed-add").onclick(); BG.prepareFonts(fields).then(draw); panel(); draw(); $("fp-name").focus(); $("fp-name").select(); return; }
         const f = hit(fields, i, q);
@@ -373,6 +405,31 @@ requireAdmin($("gate"), async () => {
     });
     draw(); panel();
     sec.scrollIntoView({ behavior: "smooth", block: "start" });
+    checkOrder();
+
+    /** 🔎 예배 PPT 순서 읽기 점검: 이 주보(견본 글을 넣은 모습)에서 예배 PPT [주보에서 채우기]가 읽을 순서를 미리 보여 줌.
+     *  못 읽으면 이 주보로는 예배 PPT를 저절로 채울 수 없다고 알려 줌 (어떤 PDF를 올려야 하는지 처음에 바로 알게) */
+    async function checkOrder() {
+      const box = $("su-check");
+      try {
+        const O = await import("./js/order.js");
+        const vals = Object.fromEntries(fields.map((f) => [f.id, f.sample || ""]));
+        const r = O.readOrder(BG.bulletinText(bgPdf, fields, vals, { boxes: S.mode === "sample" }));
+        const orig = S.F && S.mode === "diff" ? O.readOrder(BG.bulletinText(S.F, [], {})) : null;
+        const svc = (list) => list.map((x) => `<div><b>${esc(x.name)}</b>${x.head && x.head !== x.name ? ` <span class="muted">(주보: ${esc(x.head)})</span>` : ""}: ${esc(x.summary)}</div>`).join("");
+        if (r.services.length) {
+          box.className = "su-check good";
+          box.innerHTML = `<h3>✔ 예배 PPT 순서 읽기 점검: 됩니다</h3><p style="margin:0 0 4px">예배 PPT 화면의 [📰 주보에서 채우기]가 이 주보에서 아래 순서를 읽습니다. 주보와 다르면 칸 이름·자리를 고쳐 주세요.</p>${svc(r.services)}`;
+        } else if (S.mode === "blank") {
+          box.className = "su-check"; box.innerHTML = `<h3>🔎 예배 PPT 순서 읽기 점검</h3>칸에 아직 글이 없어 점검은 매주 주보 화면 아래 <b>⛪ 예배 PPT로 넘어갈 순서 보기</b>에서 할 수 있습니다.`;
+        } else {
+          box.className = "su-check bad";
+          box.innerHTML = `<h3>⚠ 예배 PPT 순서 읽기 점검: 이 주보에서는 예배 순서를 읽지 못했습니다</h3><p style="margin:0">${esc(r.why)}</p>`
+            + (orig && orig.services.length ? `<p style="margin:6px 0 0">평소 주보 PDF에서는 읽힙니다 → 칸이 순서 이름(찬송·기도…)까지 덮고 있을 수 있습니다. 칸을 눌러 값 자리만 남기세요.</p>${svc(orig.services)}` : "")
+            + `<p style="margin:6px 0 0">이대로 써도 주보는 만들어지지만, 예배 PPT는 [기본 순서 넣기]나 손으로 채워야 합니다.</p>`;
+        }
+      } catch (e) { box.className = "su-check"; box.textContent = "순서 읽기 점검을 하지 못했습니다: " + (e.message || e); }
+    }
 
     // 글꼴 올리기 (선택)
     $("font-up").onchange = async () => {
@@ -412,26 +469,59 @@ requireAdmin($("gate"), async () => {
     const curName = String(cur).startsWith("bg:") ? cur.slice(3) : list[0].name;
     $("wk-tpl").innerHTML = list.map((f) => `<option value="${esc(f.name)}">${esc(f.name)}</option>`).join("");
     $("wk-tpl").value = list.some((f) => f.name === curName) ? curName : list[0].name;
-    let T = null, bgB = null, bgPdf = null, pv = [], vals = {}, made = null, focusId = null, raf = 0;
-    let sermonId = "", fromMine = false;   // 이 주보에 넣은 설교 원고(드라이브 파일 id), 이번 주에 이미 고치던 주보인지
+    let T = null, bgB = null, bgPdf = null, pv = [], vals = {}, out = null, focusId = null, raf = 0;
+    let sermonId = "";                // 이 주보에 넣은 설교 원고(드라이브 파일 id 또는 "기기:파일 이름")
+    let made = null, editing = false; // 주보를 만든 적 있으면 { at, hash, pdfUrl } — 다시 고친 뒤 다시 만들면 드라이브의 PDF가 새 것으로 바뀜
     const tplKey = () => "bg:" + T.name;
     const st = (t) => $("wk-st").textContent = t || "";
     const ordered = () => [...T.fields].sort((a, b) => a.page - b.page || (T.pages[a.page] && T.pages[a.page].w > T.pages[a.page].h * 1.05 ? (a.x >= T.pages[a.page].w / 2) - (b.x >= T.pages[b.page].w / 2) : 0) || a.y - b.y || a.x - b.x);
-    const saver = autosaver(async () => { await saveBulletin($("date").value, { tplId: tplKey(), values: packValues() }); });
+    /** 칸 글 전체의 짧은 지문 (만든 뒤에 고쳤는지 알아보려고) */
+    const valuesHash = () => { const s = JSON.stringify(T.fields.map((f) => [f.name, String(vals[f.id] || "")])); let h = 5381; for (let i = 0; i < s.length; i++) h = (h * 33 + s.charCodeAt(i)) >>> 0; return h.toString(36); };
+    const saver = autosaver(async () => { await saveBulletin($("date").value, { tplId: tplKey(), values: packValues(), ...(made && made.pdfUrl ? { pdfUrl: made.pdfUrl } : {}) }); });
     function packValues() {
       const out = T.fields.map((f) => [f.name.slice(0, 30), String(vals[f.id] || "").slice(0, 5000)]);
-      try { const t = BG.bulletinText(bgPdf, T.fields, vals, { boxes: T.mode === "sample" }); (t.match(/[\s\S]{1,4800}/g) || []).slice(0, 4).forEach((x) => out.push(["#txt", x])); } catch (e) { /* 주보 글은 건너뜀 */ }
+      try { (bulletinTextNow().match(/[\s\S]{1,4800}/g) || []).slice(0, 4).forEach((x) => out.push(["#txt", x])); } catch (e) { /* 주보 글은 건너뜀 */ }
       if (sermonId) out.push(["#sermon", sermonId.slice(0, 5000)]);
+      if (made) out.push(["#made", `${made.at}|${made.hash}`]);
       return out;
     }
+    const bulletinTextNow = () => BG.bulletinText(bgPdf, T.fields, vals, { boxes: T.mode === "sample" });
     const draw = () => { cancelAnimationFrame(raf); raf = requestAnimationFrame(() => {
       const over = {};
       pv.forEach((p, i) => { const g = p.ov.getContext("2d"); g.clearRect(0, 0, p.ov.width, p.ov.height); Object.assign(over, BG.drawPage(g, T.fields.filter((f) => f.page === i), vals, p.k, { boxes: !!focusId, sel: focusId, px: PX() })); });
       for (const f of T.fields) { const w = document.querySelector(`[data-w="${f.id}"]`); if (!w) continue; const o = over[f.id] || {}; w.className = o.over ? "warn" : o.shrunk ? "ok" : ""; w.textContent = o.over ? "⚠ 칸을 넘칩니다. 글을 줄이거나 주보 설정에서 칸을 넓혀 주세요. (잘라내지 않고 그대로 넣습니다)" : o.shrunk ? "칸에 맞게 글자를 조금 줄였습니다" : ""; }
+      paintDone(); orderSoon();
     }); };
+    /** 완성 표시: 만든 뒤 그대로면 '✔ 완성'(칸은 접어 둠), 고쳤으면 '다시 만들기' 안내 */
+    function paintDone() {
+      const dirty = !!made && made.hash !== valuesHash();
+      $("wk-done").hidden = !made; $("wk-done").classList.toggle("dirty", dirty);
+      if (made) {
+        const when = new Date(made.at), hm = `${when.getMonth() + 1}월 ${when.getDate()}일 ${String(when.getHours()).padStart(2, "0")}:${String(when.getMinutes()).padStart(2, "0")}`;
+        $("wk-done-t").textContent = dirty ? "✏ 고치는 중 (PDF는 아직 예전 것)" : `✔ ${$("date").value} 주보 완성`;
+        $("wk-done-d").textContent = dirty ? `${hm}에 만든 PDF가 드라이브에 있습니다. 다 고친 뒤 아래 [주보 다시 만들기]를 누르면 그 PDF가 새 것으로 바뀝니다.` : `${hm}에 만든 PDF가 드라이브 예배스튜디오/주보PDF 폴더에 있습니다. 틀린 곳이 있거나 광고가 늦게 들어오면 [✏ 다시 고치기]를 누르세요.`;
+        $("wk-done-pdf").hidden = !made.pdfUrl; if (made.pdfUrl) $("wk-done-pdf").href = made.pdfUrl;
+        $("wk-edit").hidden = editing || dirty;
+      }
+      $("wk-body").hidden = !!made && !editing && !dirty;
+      $("wk-dirty").hidden = !dirty;
+      $("make").textContent = made ? "📰 주보 다시 만들기 (드라이브의 PDF를 새 것으로 바꿈)" : "📰 주보 만들기";
+    }
+    $("wk-edit").onclick = () => { editing = true; $("result").hidden = true; paintDone(); const first = document.querySelector("#wk-fields [data-id]"); $("wk-body").scrollIntoView({ behavior: "smooth", block: "start" }); if (first) setTimeout(() => first.focus({ preventScroll: true }), 400); };
+    /** ⛪ 예배 PPT로 넘어갈 순서: 예배 준비 [주보에서 채우기]와 같은 방법으로 지금 주보 글을 읽어 보여 줌 */
+    let orderT = 0;
+    const orderSoon = () => { clearTimeout(orderT); orderT = setTimeout(paintOrder, 700); };
+    async function paintOrder() {
+      if (!T || !bgPdf) return;
+      try {
+        const O = await import("./js/order.js"), r = O.readOrder(bulletinTextNow());
+        $("wk-order-b").innerHTML = r.services.length ? r.services.map((s) => `<div style="margin:4px 0"><b>${esc(s.name)}</b>${s.head && s.head !== s.name ? ` <span class="muted">(주보: ${esc(s.head)})</span>` : ""}<br>${esc(s.summary)}</div>`).join("") + `<div style="font-size:13px">예배 PPT에서 [📰 주보에서 채우기]를 누르면 이 순서대로 들어갑니다.</div>`
+          : `<span class="warn">⚠ ${esc(r.why)}</span>`;
+      } catch (e) { $("wk-order-b").textContent = "순서를 읽지 못했습니다: " + (e.message || e); }
+    }
 
     async function load() {
-      err(); $("result").hidden = true; made = null; st("주보 불러오는 중…");
+      err(); $("result").hidden = true; out = null; st("주보 불러오는 중…");
       try {
         const f = list.find((x) => x.name === $("wk-tpl").value);
         T = JSON.parse(new TextDecoder().decode(await fileBytes(f.id)));
@@ -440,7 +530,7 @@ requireAdmin($("gate"), async () => {
         pv = await buildPages($("wk-pages"), bgPdf);
         pv.forEach((p, i) => p.ov.addEventListener("click", (ev) => { const fl = hit(T.fields, i, ptOf(p, ev), 6); if (fl) focusField(fl.id); }));
         await fillValues(); renderForm(); draw(); st("");
-        sermonFill().catch((e) => console.warn("설교 원고 건너뜀", e));
+        sermonHint().catch((e) => console.warn("설교 원고 건너뜀", e));
       } catch (e) { st(""); err(newBridge(e)); }
     }
     /** 이번 주 값: 이미 고친 것 > (지난주 값 + 날짜·호수 한 주 넘김 + 예배 준비 내용) > 견본 */
@@ -448,8 +538,17 @@ requireAdmin($("gate"), async () => {
       const date = $("date").value;
       const [deck, mine, prev0] = await Promise.all([loadDeck(date).catch(() => null), loadBulletin(date), previousBulletin(date)]);
       const byName = (b) => new Map(((b && b.values) || []).filter((v) => v && !String(v[0]).startsWith("#")).map((v) => [v[0], v[1]]));
-      sermonId = ""; fromMine = false;
-      if (mine && mine.tplId === tplKey()) { const m = byName(mine); fromMine = true; sermonId = String(((mine.values || []).find((v) => v && v[0] === "#sermon") || [])[1] || ""); vals = Object.fromEntries(T.fields.map((f) => [f.id, m.has(f.name) ? m.get(f.name) : f.sample || ""])); $("wk-auto").textContent = "이번 주에 고치던 내용입니다."; return; }
+      const tag = (b, k) => String((((b && b.values) || []).find((v) => v && v[0] === k) || [])[1] || "");
+      sermonId = ""; made = null; editing = false;
+      if (mine && mine.tplId === tplKey()) {
+        const m = byName(mine); sermonId = tag(mine, "#sermon");
+        vals = Object.fromEntries(T.fields.map((f) => [f.id, m.has(f.name) ? m.get(f.name) : f.sample || ""]));
+        const mk = tag(mine, "#made").split("|");
+        if (+mk[0]) made = { at: +mk[0], hash: mk[1] || "", pdfUrl: mine.pdfUrl || "" };
+        else if (mine.pdfUrl) made = { at: +mine.at || Date.now(), hash: valuesHash(), pdfUrl: mine.pdfUrl };   // 예전에 만든 주보 (지문 없음): 지금 글을 만든 글로 봄
+        $("wk-auto").textContent = made ? "" : "이번 주에 고치던 내용입니다.";
+        return;
+      }
       const prev = prev0 && prev0.tplId === tplKey() ? prev0 : null;
       const pm = byName(prev);
       // 시작 값과 그 날짜 (처음이면 견본 PDF의 글과 그 글 속 날짜)
@@ -463,48 +562,75 @@ requireAdmin($("gate"), async () => {
       $("wk-auto").textContent = (prev ? "지난주 주보에서 시작했습니다." : "처음이라 올린 주보의 글에서 시작했습니다.") + (changed.length ? ` 저절로 바꾼 칸: ${changed.slice(0, 8).join(", ")}${changed.length > 8 ? " 등" : ""}` : "");
       saver.touch();
     }
-    /**
-     * 설교 원고 → 주보: 드라이브 '예배스튜디오/설교원고' 폴더의 그 주일 원고(파일 이름 속 날짜로 고름)에서
-     * 설교 제목·본문을 읽어 '설교제목'·'본문' 칸에 넣음. 이번 주에 처음 여는 주보면 저절로,
-     * 이미 고치던 주보(직접 고친 글이 있을 수 있음)나 원고가 바뀐 경우는 [넣기]를 눌러야 넣음. force: 단추
-     */
-    async function sermonFill(force, chosen) {
+    /* ---------- ① 설교 원고로 채우기 ----------
+     * [📜 최신 설교 원고로 채우기]: 드라이브 '예배스튜디오/설교원고' 폴더에서 그 주일 원고(이름 속 날짜) → 없으면 그 전 가장 가까운 날짜 원고.
+     * [📎 이 기기에서 원고 고르기]: 폰·PC에 있는 한글·워드·글 파일.
+     * 원고에서 읽을 수 있는 것(설교 제목·본문 장절)만 '설교제목'·'본문' 같은 칸에 넣음. 누를 때만 넣음(직접 고친 글을 덮지 않게) */
+    const sermonKey = (n) => String(n || "").replace(/[(（][^)）]*[)）]/g, "").replace(/\s+/g, "").replace(/\d+$/, "");
+    const PERSON = /(목사|전도사|강도사|선교사|장로|권사|집사)\s*$/;
+    function sermonSpots(B) {
+      const cand = T.fields.filter((f) => !f.same && !f.rare);
+      const isT = (f) => /^(설교제목|제목|말씀|설교|말씀제목|설교말씀)$/.test(sermonKey(f.name)), isP = (f) => /^(본문|성경|성경본문|봉독|성경봉독|말씀본문|본문말씀)$/.test(sermonKey(f.name));
+      const refLike = (f) => { const v = String(f.sample || vals[f.id] || "").trim(); const r = v.length <= 30 && /\d/.test(v) ? B.parseRef(v) : null; return !!(r && r.ch); };
+      // '설교' 이름 칸이 여러 개면(설교자·장절·제목을 따로 적는 주보) 견본 글로 가름: 장절 → 본문, 사람 이름 → 그대로 둠, 나머지 → 제목
+      const pf = cand.filter((f) => isP(f) || isT(f) && refLike(f));
+      const tf = cand.filter((f) => isT(f) && !refLike(f) && !PERSON.test(String(f.sample || vals[f.id] || "")));
+      return { tf, pf };
+    }
+    async function sermonHint() {
       const box = $("wk-sermon"), date = $("date").value, myT = T;
-      const key = (n) => String(n || "").replace(/[(（][^)）]*[)）]/g, "").replace(/\s+/g, "");
-      const tf = T.fields.filter((f) => !f.same && !f.rare && /^(설교제목|제목|말씀|설교|말씀제목)$/.test(key(f.name)));
-      const pf = T.fields.filter((f) => !f.same && !f.rare && /^(본문|성경|성경본문|봉독|성경봉독|말씀본문)$/.test(key(f.name)));
-      if (!tf.length && !pf.length) { box.hidden = true; return; }
+      const B = await import("./js/bible.js"), { tf, pf } = sermonSpots(B);
+      if (!tf.length && !pf.length) { box.innerHTML = "이 주보에는 설교 제목·본문 칸이 없습니다. (칸 이름을 '설교제목'·'본문'으로 하면 원고에서 채웁니다. ⚙ 주보 설정 → 칸 고치기)"; $("wk-sermon-go").disabled = true; return; }
+      $("wk-sermon-go").disabled = false;
+      if (sermonId) { box.innerHTML = `✓ 설교 원고 <b>${esc(sermonId.replace(/^기기:/, ""))}</b>에서 넣었습니다. 원고가 바뀌었으면 다시 누르세요.`; return; }
+      box.textContent = "";
+      try {
+        const [S, D] = await Promise.all([import("./js/sermon.js"), import("./js/drive.js")]);
+        const idx = await D.loadDriveIndex(); if (myT !== T || date !== $("date").value) return;
+        const pick = S.latestSermon((idx.sermons || []).filter(S.isSermonFile), date);
+        if (pick && pick.how === "date") box.innerHTML = `드라이브 설교원고 폴더에 이 주일 원고 <b>${esc(pick.file.name)}</b>가 있습니다. 위 단추를 누르면 넣습니다.`;
+      } catch (e) { /* 드라이브 없이도 기기 파일로 됨 */ }
+    }
+    async function sermonFill(src) {   // src: { drive: 파일 } | { local: File } | 없음(최신 찾기)
+      const box = $("wk-sermon"), date = $("date").value, myT = T;
       const stale = () => myT !== T || date !== $("date").value;
-      box.hidden = false; box.textContent = "📜 설교원고 폴더에서 이번 주 원고 찾는 중…";
-      const [S, D, B] = await Promise.all([import("./js/sermon.js"), import("./js/drive.js"), import("./js/bible.js")]);
-      let idx; try { idx = await D.loadDriveIndex(); } catch (e) { if (!stale()) box.textContent = "📜 설교 원고: 드라이브 목록을 읽지 못했습니다 (" + (e.message || e) + ")"; return; }
+      const [S, B] = await Promise.all([import("./js/sermon.js"), import("./js/bible.js")]);
+      const { tf, pf } = sermonSpots(B);
+      let file = src && src.drive, lines;
+      try {
+        if (src && src.local) { box.textContent = `📜 ${src.local.name} 읽는 중…`; lines = await S.sermonLinesFromFile(src.local, { hwpLib: () => import("./js/hwp.js") }); }
+        else {
+          if (!file) {
+            box.textContent = "📜 설교원고 폴더에서 최신 원고 찾는 중…";
+            const D = await import("./js/drive.js"); let idx;
+            try { idx = await D.loadDriveIndex(); } catch (e) { box.innerHTML = `드라이브 설교원고 폴더를 읽지 못했습니다 (${esc(e.message || e)}). 옆의 <b>📎 이 기기에서 원고 고르기</b>로 원고 파일을 골라 주세요.`; return; }
+            const list = (idx.sermons || []).filter(S.isSermonFile), pick = S.latestSermon(list, date);
+            if (!pick) {
+              const ex = date.slice(5, 7) + date.slice(8, 10);
+              box.innerHTML = list.length ? `어느 원고인지 모르겠습니다. 고르세요: <select id="wk-sermon-pick" style="max-width:260px;width:auto"><option value="">원고 고르기…</option>${list.map((f) => `<option value="${esc(f.id)}">${esc(f.name)}</option>`).join("")}</select> <span class="muted">(파일 이름에 날짜를 넣으면 저절로 고릅니다. 예: ${ex} 설교)</span>`
+                : `드라이브 <b>예배스튜디오/설교원고</b> 폴더에 원고가 없습니다. 옆의 <b>📎 이 기기에서 원고 고르기</b>로 원고 파일(한글·워드)을 고르세요.`;
+              const sel = $("wk-sermon-pick"); if (sel) sel.onchange = () => { const f = list.find((x) => x.id === sel.value); if (f) sermonFill({ drive: f }).catch((e) => err(e)); };
+              return;
+            }
+            file = pick.file;
+          }
+          box.textContent = `📜 ${file.name} 읽는 중…`;
+          lines = await S.sermonLines(file, { callGas, hwpLib: () => import("./js/hwp.js") });
+        }
+      } catch (e) { if (!stale()) box.textContent = "📜 원고를 읽지 못했습니다: " + (e.message || e); return; }
       if (stale()) return;
-      const list = (idx.sermons || []).filter(S.isSermonFile), md = `${+date.slice(5, 7)}월 ${+date.slice(8, 10)}일`, ex = date.slice(5, 7) + date.slice(8, 10);
-      if (!list.length) { box.innerHTML = `📜 드라이브 <b>예배스튜디오/설교원고</b> 폴더에 원고(한글·워드·구글 문서)를 넣으면 설교 제목·본문이 이 주보에 저절로 들어갑니다. <span class="muted">(파일 이름에 날짜, 예: ${ex} 설교)</span>`; return; }
-      const pick = chosen ? { file: chosen } : S.pickSermon(list, date) || (sermonId && list.find((f) => f.id === sermonId) ? { file: list.find((f) => f.id === sermonId) } : null);
-      const picker = `<select id="wk-sermon-pick" style="max-width:240px;width:auto"><option value="">${pick ? "다른 원고 고르기…" : "원고 고르기…"}</option>${list.map((f) => `<option value="${esc(f.id)}">${esc(f.name)}</option>`).join("")}</select>`;
-      const wire = () => {
-        const sel = $("wk-sermon-pick"); if (sel) sel.onchange = () => { const f = list.find((x) => x.id === sel.value); if (f) sermonFill(true, f); };
-        const b = $("wk-sermon-go"); if (b) b.onclick = () => sermonFill(true, pick && pick.file);
-      };
-      if (!pick) { box.innerHTML = `📜 ${md} 원고를 찾지 못했습니다. 파일 이름에 날짜를 넣거나(예: ${ex} 설교) 고르세요. ${picker}`; wire(); return; }
-      const name = `<b>${esc(pick.file.name)}</b>`;
-      if (!force && sermonId === pick.file.id) { box.innerHTML = `📜 설교 원고 ${name}의 제목·본문이 들어가 있습니다. <button type="button" class="btn" id="wk-sermon-go" style="padding:2px 10px">다시 넣기</button> ${picker}`; wire(); return; }
-      if (!force && fromMine) { box.innerHTML = `📜 이번 주 설교 원고 ${name}가 있습니다. <button type="button" class="btn primary" id="wk-sermon-go" style="padding:2px 10px">제목·본문 넣기</button> ${picker}`; wire(); return; }
-      box.textContent = `📜 설교 원고 ${pick.file.name} 읽는 중…`;
-      const info = S.sermonInfo(await S.sermonLines(pick.file, { callGas, hwpLib: () => import("./js/hwp.js") }));
-      if (stale()) return;
-      const refText = info.ref ? B.refLabel(info.ref) : "", put = [];
+      const name = src && src.local ? src.local.name : file.name;
+      const info = S.sermonInfo(lines), refText = info.ref ? B.refLabel(info.ref) : "", put = [];
       if (info.title) for (const f of tf) { vals[f.id] = info.title; put.push(`${esc(f.name)} <b>${esc(info.title)}</b>`); }
       if (refText) for (const f of pf) { vals[f.id] = refText; put.push(`${esc(f.name)} <b>${esc(refText)}</b>`); }
       const miss = [!info.title && "제목", !info.ref && "본문"].filter(Boolean);
-      sermonId = pick.file.id; fromMine = true;
-      box.innerHTML = `📜 설교 원고 ${name}에서 ` + (put.length ? put.join(", ") + "를 넣었습니다." : "넣은 것이 없습니다.")
-        + (miss.length ? ` 원고 앞부분에서 ${miss.join("·")}을 찾지 못했습니다. (원고 첫머리에 '제목: …', '본문: …'처럼 적으면 확실합니다)` : "")
-        + ` <button type="button" class="btn" id="wk-sermon-go" style="padding:2px 10px">다시 넣기</button> ${picker}`;
-      wire();
-      renderForm(); draw(); made = null; $("result").hidden = true; saver.touch();
+      sermonId = src && src.local ? "기기:" + name : file.id;
+      box.innerHTML = `📜 <b>${esc(name)}</b>에서 ` + (put.length ? put.join(", ") + "를 넣었습니다. 아래에서 나머지 칸을 채우세요." : "넣은 것이 없습니다.")
+        + (miss.length ? ` 원고 앞부분에서 ${miss.join("·")}을 찾지 못했습니다. (원고 첫머리에 '제목: …', '본문: …'처럼 적으면 확실합니다)` : "");
+      renderForm(); draw(); out = null; $("result").hidden = true; saver.touch();
     }
+    $("wk-sermon-go").onclick = () => sermonFill().catch((e) => err(e));
+    $("wk-sermon-file").onchange = () => { const f = $("wk-sermon-file").files[0]; $("wk-sermon-file").value = ""; if (f) sermonFill({ local: f }).catch((e) => err(e)); };
     function renderForm() {
       const row = (f) => { const v = vals[f.id] || "", long = f.lines > 1 || isLong(f.name) || v.includes("\n");
         return `<div class="wkf" id="wkf-${f.id}"><label for="in-${f.id}">${esc(f.name)}${T.pages.length > 1 ? ` <span class="muted" style="font-weight:400">(${f.page + 1}쪽)</span>` : ""}</label>
@@ -515,19 +641,20 @@ requireAdmin($("gate"), async () => {
       const rare = all.filter((f) => f.rare);
       $("wk-rare").hidden = !rare.length; $("wk-rare-sum").textContent = `가끔 바뀌는 칸 ${rare.length}개 (표어 등)`; $("wk-rare-fields").innerHTML = rare.map(row).join("");
       document.querySelectorAll("[data-id]").forEach((el) => {
-        el.oninput = () => { vals[el.dataset.id] = el.value; made = null; $("result").hidden = true; draw(); saver.touch(); };
+        el.oninput = () => { vals[el.dataset.id] = el.value; out = null; $("result").hidden = true; draw(); saver.touch(); };
         el.onfocus = () => { focusId = el.dataset.id; draw(); };
         el.onblur = () => setTimeout(() => { if (!document.activeElement || !document.activeElement.dataset || !document.activeElement.dataset.id) { focusId = null; draw(); } }, 150);
       });
     }
     function focusField(id) {
       const el = $("in-" + id); if (!el) return;
+      if ($("wk-body").hidden) { editing = true; paintDone(); }
       if (el.closest("details")) el.closest("details").open = true;
       el.scrollIntoView({ behavior: "smooth", block: "center" }); el.focus({ preventScroll: true });
       const w = $("wkf-" + id); w.classList.add("hl"); setTimeout(() => w.classList.remove("hl"), 1500);
     }
     $("wk-tpl").onchange = async () => { await saver.flush(); await set(ref(rtdb, "private/bulletinTpl"), "bg:" + $("wk-tpl").value).catch(() => {}); load(); };
-    onDatePick($("date"), async () => { await saver.flush(); saver.reset(); if (T) { await fillValues(); renderForm(); draw(); sermonFill().catch((e) => console.warn("설교 원고 건너뜀", e)); } });
+    onDatePick($("date"), async () => { await saver.flush(); saver.reset(); $("result").hidden = true; out = null; $("wk-sermon").textContent = ""; if (T) { await fillValues(); renderForm(); draw(); sermonHint().catch((e) => console.warn("설교 원고 건너뜀", e)); } });
 
     /* 🧹 지우기: 이번 주 칸만 비움. 날짜·호수(이미 이번 주로 넘김)와 가끔 바뀌는 칸(표어 등)은 그대로.
        빈 값도 이번 주 주보로 저장되므로 다시 열어도 지난주 글이 되살아나지 않음 (지난주 주보는 그 날짜에 그대로) */
@@ -543,40 +670,46 @@ requireAdmin($("gate"), async () => {
         if (vals[f.id]) n++;
         vals[f.id] = "";
       }
-      sermonId = ""; fromMine = true; made = null; $("result").hidden = true;
+      sermonId = ""; editing = true; out = null; $("result").hidden = true;   // 만든 PDF가 있으면 '다시 만들기' 안내가 나옴
       renderForm(); draw(); saver.touch();
       $("wk-auto").textContent = `🧹 칸 ${n}개를 비웠습니다. 날짜·호수·표어는 그대로입니다. 이번 주 내용을 새로 적어 주세요.`;
       const first = T.fields.find((f) => !f.rare && !f.same && !vals[f.id]); if (first) focusField(first.id);
     };
 
-    // 만들기 → 드라이브 주보PDF/날짜 주보.pdf
+    // 만들기 → 드라이브 주보PDF/날짜 주보.pdf (같은 날짜를 다시 만들면 예전 PDF는 휴지통으로, 새 PDF로 바뀜)
     $("make").onclick = async () => {
       const p = (t) => $("prog").textContent = t || "";
       err(); $("make").disabled = true;
       try {
+        const again = !!made;
         await BG.prepareFonts(T.fields);
         const r = await BG.makePdf(bgB, bgPdf, T.fields, vals, { onStep: p });
-        p("드라이브에 저장 중…");
+        p(again ? "드라이브의 PDF를 새 것으로 바꾸는 중…" : "드라이브에 저장 중…");
         const date = $("date").value, s = await callGas("saveBulletinFiles", { date, pdf: b64(r.bytes) });
-        await saveBulletin(date, { tplId: tplKey(), values: packValues(), ...(s.url ? { pdfUrl: s.url } : {}) });
-        made = { bytes: r.bytes, name: s.name || date + " 주보.pdf" };
+        made = { at: Date.now(), hash: valuesHash(), pdfUrl: s.url || "" }; editing = false;
+        saver.reset();
+        await saveBulletin(date, { tplId: tplKey(), values: packValues(), ...(made.pdfUrl ? { pdfUrl: made.pdfUrl } : {}) });
+        out = { bytes: r.bytes, name: s.name || date + " 주보.pdf" };
+        $("r-title").textContent = again ? "✔ 주보를 다시 만들었습니다" : "✔ 주보가 만들어졌습니다";
+        $("r-where").innerHTML = again ? "드라이브 <b>예배스튜디오/주보PDF</b> 폴더의 예전 PDF를 이 새 PDF로 바꿨습니다." : "드라이브 <b>예배스튜디오/주보PDF</b> 폴더에 저장했습니다.";
         const overN = r.over.map((id) => (T.fields.find((f) => f.id === id) || {}).name).filter(Boolean);
         $("r-warn").hidden = !overN.length; $("r-warn").textContent = overN.length ? `⚠ 칸을 넘친 곳이 있습니다: ${overN.join(", ")}. 잘라내지 않고 그대로 넣었으니 PDF를 확인해 주세요.` : "";
         $("r-pages").innerHTML = bgPdf.pages.map((_, i) => `<label><input type="checkbox" data-pg="${i + 1}" checked> ${i + 1}쪽</label>`).join("");
         const url = URL.createObjectURL(new Blob([r.bytes], { type: "application/pdf" }));
-        $("r-down").href = url; $("r-down").download = downloadName(made.name);
+        $("r-down").href = url; $("r-down").download = downloadName(out.name);
         $("r-drive").href = s.url || "#";
+        paintDone();
         $("result").hidden = false; $("result").scrollIntoView({ behavior: "smooth" }); p("");
       } catch (e) { p(""); err(newBridge(e)); }
       $("make").disabled = false;
     };
     const chosen = () => [...document.querySelectorAll("[data-pg]")].filter((c) => c.checked).map((c) => c.dataset.pg).join(",");
-    const chosenPdf = async () => { const spec = chosen(); if (!spec) throw new Error("인쇄할 쪽을 하나 이상 골라 주세요."); return spec.split(",").length === bgPdf.pages.length ? made.bytes : (await buildPrintPdf(made.bytes, spec, 1)).bytes; };
+    const chosenPdf = async () => { const spec = chosen(); if (!spec) throw new Error("인쇄할 쪽을 하나 이상 골라 주세요."); return spec.split(",").length === bgPdf.pages.length ? out.bytes : (await buildPrintPdf(out.bytes, spec, 1)).bytes; };
     // 쪽마다 보기: 핸드폰에서도 한 쪽씩 화면 너비로 (작게 줄어든 한 화면이 아니라)
-    $("r-view").onclick = async () => { try { await showViewer(await chosenPdf(), { title: made.name }); } catch (e) { err(e); } };
+    $("r-view").onclick = async () => { try { await showViewer(await chosenPdf(), { title: out.name }); } catch (e) { err(e); } };
     $("r-share").onclick = async () => {
       try {
-        const bytes = await chosenPdf(), file = new File([bytes], downloadName(made.name), { type: "application/pdf" });
+        const bytes = await chosenPdf(), file = new File([bytes], downloadName(out.name), { type: "application/pdf" });
         if (IS_PHONE && sharePrintFile) { await sharePrintFile(file); return; }
         const u = URL.createObjectURL(file), w = window.open(u, "_blank"); if (!w) location.href = u;
       } catch (e) { if (!/abort/i.test(String(e && e.name))) err(e); }

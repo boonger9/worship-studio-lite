@@ -69,39 +69,31 @@ addEventListener("error", function (e) {
       <label class="f">① 교회 이름 <input type="text" id="f-name" maxlength="40" placeholder="예) 사랑의교회"></label>
       <div class="f">② 어떻게 쓸까요? <span class="muted">(나중에 오른쪽 위 ⚙ 설정에서 언제든 바꿀 수 있습니다)</span>
         <div class="ed-pick" id="f-pick">
-          <button type="button" class="ed-opt" data-ed="simple"><b>베이직 <em>BASIC</em></b><span>꼭 필요한 네 가지만 깔끔하게.<br>① 설교 원고 넣기 → ② 주보 만들기 → ③ 예배 PPT 만들기 → ④ 송출·폰 리모컨<br>처음 쓰는 교회에 좋습니다.</span></button>
-          <button type="button" class="ed-opt" data-ed="full"><b>프로 <em>PRO</em></b><span>모든 기능을 다 씁니다.<br>베이직 네 가지에 더해 유튜브·찬양 콘티·찬양팀 화면·성도 폰 화면·인쇄까지.</span></button>
+          <button type="button" class="ed-opt" data-ed="simple"><b>베이직 <em>BASIC</em></b><span>꼭 필요한 세 가지만 깔끔하게.<br>① 주보 만들기 → ② 예배 PPT 만들기 → ③ 송출·폰 리모컨<br>처음 쓰는 교회에 좋습니다.</span></button>
+          <button type="button" class="ed-opt" data-ed="full"><b>프로 <em>PRO</em></b><span>모든 기능을 다 씁니다.<br>베이직 세 가지에 더해 유튜브·찬양 콘티·찬양팀 화면·성도 폰 화면·인쇄까지.</span></button>
         </div>
       </div>
       <p class="err" id="f-err"></p>
     </section>
 
-    <!-- 베이직(church/edition=simple): 네 단계만 -->
+    <!-- 베이직(church/edition=simple): 세 단계만 (설교 원고는 주보 화면에서 넣음) -->
     <section class="flow simple-only" aria-label="이번 주 할 일">
       <div class="flow-step">
-        <h2 class="flow-h"><span class="flow-no">1</span> 설교 원고 넣기 <span class="muted" data-week></span></h2>
+        <h2 class="flow-h"><span class="flow-no">1</span> 주보 만들기 <span class="muted" data-week></span></h2>
         <div class="flow-row">
-          <a class="tile" id="s-sermon" href="#drive" data-done="sermon"><i class="ic" style="--c:#a2845e"><i class="i i-folder"></i></i><b>설교 원고 폴더</b><span>한글·워드·구글 문서 원고를 드라이브 <b>예배스튜디오/설교원고</b> 폴더에 넣으면 끝입니다. 제목과 본문은 앱이 읽습니다.</span><em class="flow-ok" hidden>✓ 이번 주 원고 있음</em></a>
-        </div>
-        <p class="flow-note muted" id="s-sermon-st"></p>
-      </div>
-      <div class="flow-down" aria-hidden="true">↓</div>
-      <div class="flow-step">
-        <h2 class="flow-h"><span class="flow-no">2</span> 주보 만들기</h2>
-        <div class="flow-row">
-          <a class="tile" href="bgbulletin.html" data-done="bulletin"><i class="ic" style="--c:#ff9500"><i class="i i-news"></i></i><b>주보</b><span>등록한 주보 PDF 위에 날짜·순서·찬송·설교 제목·소식만 얹습니다. 양식은 원본 그대로입니다.</span><em class="flow-ok" hidden>✓ 이번 주 함</em></a>
+          <a class="tile" href="bgbulletin.html" data-done="bulletin"><i class="ic" style="--c:#ff9500"><i class="i i-news"></i></i><b>주보</b><span>날짜를 고르고 [설교 원고로 채우기]를 누르면 설교 제목·본문이 들어갑니다. 나머지 칸을 채우고 [주보 만들기]를 누르면 PDF가 됩니다. 나중에 언제든 다시 고칠 수 있습니다.</span><em class="flow-ok" hidden>✓ 이번 주 함</em></a>
         </div>
       </div>
       <div class="flow-down" aria-hidden="true">↓</div>
       <div class="flow-step">
-        <h2 class="flow-h"><span class="flow-no">3</span> 예배 PPT 만들기</h2>
+        <h2 class="flow-h"><span class="flow-no">2</span> 예배 PPT 만들기</h2>
         <div class="flow-row">
           <a class="tile" href="edit.html" data-done="deck"><i class="ic" style="--c:#007aff"><i class="i i-pencil"></i></i><b>예배 PPT</b><span>[주보에서 채우기]를 누르면 순서대로 채워집니다. 찬송가는 폴더의 PPT, 성경은 본문이 크게 나옵니다. 복음송가·PPT는 넣기·빼기·순서 바꾸기.</span><em class="flow-ok" hidden>✓ 이번 주 함</em></a>
         </div>
       </div>
       <div class="flow-down" aria-hidden="true">↓</div>
       <div class="flow-step">
-        <h2 class="flow-h"><span class="flow-no">4</span> 송출</h2>
+        <h2 class="flow-h"><span class="flow-no">3</span> 송출</h2>
         <div class="flow-row">
           <a class="tile" href="presenter.html"><i class="ic" style="--c:#ff3b30"><i class="i i-slides"></i></i><b>발표자 화면</b><span>방송실 PC에서 화면을 넘깁니다. 송출 창도 여기서 엽니다.</span></a>
           <a class="tile" href="remote.html"><i class="ic" style="--c:#30b0c7"><i class="i i-remote"></i></i><b>폰 리모컨</b><span>폰으로 화면을 넘깁니다.</span></a>
@@ -275,7 +267,6 @@ async function weekDone() {
   document.querySelectorAll("[data-week]").forEach((el) => { el.textContent = `· 이번 주일 ${+day.slice(5, 7)}월 ${+day.slice(8, 10)}일`; });
   const has = async (p) => { try { return (await get(ref(rtdb, p))).exists(); } catch (e) { return false; } };
   const done = { bulletin: await has("bulletins/" + day), deck: await has("decks/" + day), conti: await has("contis/" + day) };
-  if (isSimple()) done.sermon = await sermonStatus(day);
   document.querySelectorAll("[data-done]").forEach((el) => { const ok = !!done[el.dataset.done]; el.classList.toggle("done", ok); el.querySelector(".flow-ok").hidden = !ok; });
 }
 /* ---------- 모드: 베이직(simple) · 프로(full) ---------- */
@@ -309,21 +300,6 @@ $("f-pick").onclick = async (e) => {
 async function firstRun() {
   try { const c = (await get(ref(rtdb, "church"))).val(); $("first").hidden = !!(c && (c.name || c.edition)); } catch (e) { $("first").hidden = true; }
   $("admin").classList.toggle("choosing", !$("first").hidden);   // 고르는 동안은 아래 흐름을 숨겨 헷갈리지 않게
-}
-/** 베이직 ① 설교 원고: 드라이브 설교원고 폴더에 이번 주일 원고가 있는지 */
-async function sermonStatus(day) {
-  const st = $("s-sermon-st"), md = `${+day.slice(5, 7)}월 ${+day.slice(8, 10)}일`;
-  try {
-    const cfg = await loadBackend();
-    if (!cfg.gasUrl) { st.innerHTML = "먼저 구글 드라이브를 연결해 주세요 (오른쪽 위 ⚙ 설정 → 구글 드라이브 연결)."; return false; }
-    st.textContent = "설교원고 폴더 확인 중…";
-    const [S, idx] = await Promise.all([import("./js/sermon.js"), loadDriveIndex()]);
-    const list = (idx.sermons || []).filter(S.isSermonFile), pick = S.pickSermon(list, day);
-    if (pick) { st.innerHTML = `✓ 이번 주 원고: <b>${esc(pick.file.name)}</b> → 주보를 열면 설교 제목·본문이 저절로 들어갑니다.`; return true; }
-    st.innerHTML = list.length ? `아직 ${md} 원고를 못 찾았습니다. 파일 이름에 날짜를 넣어 주세요 (예: ${day.slice(5, 7)}${day.slice(8, 10)} 설교).`
-      : `설교원고 폴더가 비어 있습니다. 이번 주 원고를 넣어 주세요 (파일 이름에 날짜, 예: ${day.slice(5, 7)}${day.slice(8, 10)} 설교).`;
-  } catch (e) { st.textContent = "설교원고 폴더를 읽지 못했습니다: " + ((e && e.message) || e); }
-  return false;
 }
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
@@ -398,9 +374,6 @@ else {
     $("d-setup").hidden = !h;
     $("d-setup").textContent = h && h.root ? "📁 빠진 폴더 채우기" : "📁 폴더 틀 만들기";
     $("d-open").hidden = !(h && h.rootUrl); if (h && h.rootUrl) $("d-open").href = h.rootUrl;
-    const sm = $("s-sermon");   // 베이직 ① 설교 원고: 드라이브 폴더를 새 창으로 (연결 전이면 설정의 드라이브 연결로)
-    if (h && h.rootUrl) { sm.href = h.rootUrl; sm.target = "_blank"; sm.rel = "noopener"; sm.onclick = null; }
-    else { sm.href = "#drive"; sm.removeAttribute("target"); sm.onclick = (e) => { e.preventDefault(); openSettings("drive-card"); }; }
     $("d-howto").open = !h;
     $("d-health").innerHTML = !h ? "" : !h.root ? `<p class="warn">내 드라이브에 <b>예배스튜디오</b> 폴더가 없습니다. [📁 폴더 틀 만들기]를 눌러 주세요.</p>`
       : `<p class="muted" style="line-height:1.8">${Object.entries(h.folders).map(([n, c]) => `${c < 0 ? "⚠" : "✔"} ${esc(n)} ${c < 0 ? "(없음)" : c > 0 ? "" : "(비어 있음)"}`).join(" · ")}<br>다리 버전 ${esc(h.version)}</p>`;
@@ -454,7 +427,15 @@ else {
   if (!d || !f) return;
   function open() { if (!f.src) f.src = "bgbulletin.html?setup=1&v=" + encodeURIComponent(window.WSL_VERSION || Date.now()); }   // v: 업데이트 직후 옛 화면이 섞이지 않게. 주보 방법 고르기(배경 PDF·추천 양식·원래 파일·구글) → 원래 파일은 bulletin.html?setup=1
   d.addEventListener("toggle", function () { if (d.open) open(); });
-  function fit() { try { var h = f.contentDocument && f.contentDocument.documentElement.scrollHeight; if (h) f.style.height = Math.max(320, h + 8) + "px"; } catch (e) {} }
+  // 안 문서의 '내용' 높이에 맞춤. documentElement.scrollHeight는 내용이 창보다 짧으면 창 높이를 돌려줘서
+  // 높이를 +8씩 계속 늘리던 문제(끝없이 길어짐)가 있었음 → body 내용의 실제 아래 끝으로 재고, 달라졌을 때만 바꿈
+  function fit() { try {
+    var doc = f.contentDocument; if (!doc || !doc.body) return;
+    var b = doc.body, cs = doc.defaultView.getComputedStyle(b), bottom = 0;
+    for (var i = 0; i < b.children.length; i++) { var el = b.children[i]; if (el.tagName === "SCRIPT" || el.hidden) continue; var r = el.getBoundingClientRect(); if (r.height) bottom = Math.max(bottom, r.bottom + doc.defaultView.scrollY); }
+    var h = Math.ceil(bottom + (parseFloat(cs.paddingBottom) || 0) + (parseFloat(cs.marginBottom) || 0) + 12);
+    if (h > 0 && Math.abs(h - f.offsetHeight) > 4) f.style.height = Math.max(320, h) + "px";
+  } catch (e) {} }
   setInterval(function () { if (d.open && f.src) fit(); }, 700);
   function hash() { if (location.hash === "#bulletin-setup") { if (window.wslOpenSettings) window.wslOpenSettings(); d.open = true; open(); setTimeout(function () { d.scrollIntoView({ block: "start" }); }, 600); } }
   addEventListener("hashchange", hash); setTimeout(hash, 800); setTimeout(hash, 2500);

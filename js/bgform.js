@@ -442,7 +442,7 @@ export function columnsOf(units, W, H = 0) {
       let c = s; for (let i = s; i < x; i++) if (cover[i] < cover[c]) c = i;
       let a = c, z = c; while (a > s && cover[a - 1] === cover[c]) a--; while (z < x - 1 && cover[z + 1] === cover[c]) z++;
       const mid = (a + z + 1) / 2;
-      if (x - s >= 12 && mid > W * 0.2 && mid < W * 0.8) cuts.push({ c: mid, w: x - s });
+      if (x - s >= 12 && mid > W * 0.2 && mid < W * 0.8) cuts.push({ c: mid, w: x - s, s, e: x });
       s = -1;
     }
   }
@@ -450,10 +450,24 @@ export function columnsOf(units, W, H = 0) {
   // 가로 쪽(접는 주보)은 접는 선이 거의 정확히 그 자리(±3%), 세로 쪽은 두 단 사이(가운데 ±9%)
   const tol = H && W > H ? 0.03 : 0.09;
   const near = (at) => cuts.filter((k) => Math.abs(k.c - W * at) < W * tol).sort((a, b) => Math.abs(a.c - W * at) - Math.abs(b.c - W * at))[0];
-  const h = near(1 / 2), t1 = W > H ? near(1 / 3) : null, t2 = W > H ? near(2 / 3) : null;
-  if (t1 && t2) return [t1.c, t2.c];
-  if (h) return [h.c];
-  return [];
+  // '순서 이름 ↔ 값' 사이 빈틈과 가르는 법: 이름과 값은 줄마다 같은 높이에 나란히 있고, 서로 다른 단의 줄은 높이가 제각각
+  // 또 빈 띠 양쪽 바로 옆이 글로 차 있어야 단 사이 (왼쪽 맞춤 글의 들쭉날쭉한 오른쪽 끝 빈 곳은 아님)
+  const dense = (a, b) => { let t = 0, n = 0; for (let x = Math.max(0, Math.floor(a)); x < Math.min(N, Math.ceil(b)); x++) { t += cover[x]; n++; } return n ? t / n : 0; };
+  const apart = (k) => { if (dense(k.s - 30, k.s) < allow * 0.6 || dense(k.e, k.e + 30) < allow * 0.6) return false; const a = sideBySide(units, k.c); return a.l >= 4 && a.r >= 4 && a.ratio < 0.75; };
+  // 세로 쪽의 가운데 빈 띠는 두 단일 수도, 한 단 안의 '이름 | 값' 사이일 수도 있음(예: 오른쪽에 예배 순서가 있는 주보) → 나란함으로 가름
+  const h0 = near(1 / 2), h = h0 && (W > H || apart(h0)) ? h0 : null, t1 = W > H ? near(1 / 3) : null, t2 = W > H ? near(2 / 3) : null;
+  const folds = t1 && t2 ? [t1.c, t2.c] : h ? [h.c] : [];
+  // 접는 자리가 아닌 빈 띠: 한 면 안의 세로 단(예: 오른쪽 면 = 예배 순서 | 오후 예배·일꾼)일 수 있음
+  const inner = cuts.filter((k) => !folds.some((f) => Math.abs(f - k.c) < W * 0.06) && k.c > W * 0.12 && k.c < W * 0.88).filter(apart).map((k) => k.c);
+  return [...folds, ...inner].sort((a, b) => a - b);
+}
+/** 세로 줄 x=c 바로 왼쪽(끝나는 글)과 바로 오른쪽(시작하는 글)의 줄들이 같은 높이에 짝지어 있는 비율 */
+function sideBySide(units, c, reach = 90) {
+  const hh = (u) => +u.hh || +u.h || 10;
+  const rows = (us) => { const out = []; for (const u of us.sort((a, b) => a.y + hh(a) / 2 - (b.y + hh(b) / 2))) { const m = u.y + hh(u) / 2; if (!out.some((r) => Math.abs(r.m - m) < Math.min(r.hh, hh(u)) * 0.3)) out.push({ m, hh: hh(u) }); } return out; };
+  const L = rows(units.filter((u) => u.w > 0 && u.x + u.w <= c && u.x + u.w > c - reach)), R = rows(units.filter((u) => u.w > 0 && u.x >= c && u.x < c + reach));
+  const hit = L.filter((a) => R.some((b) => Math.abs(a.m - b.m) < Math.min(a.hh, b.hh) * 0.3)).length;
+  return { l: L.length, r: R.length, ratio: L.length && R.length ? hit / Math.min(L.length, R.length) : 0 };
 }
 
 /* ---------- 틀 저장 모양 ---------- */

@@ -80,7 +80,7 @@ import { watchRooms, getRooms, roomOf, deckIdOf, parseDeckId, nextDay, starterFo
 import { mountStage } from "./js/render.js";
 import { watchChurch, getChurch, saveChurch } from "./js/church.js";
 import { bibleVersions, lookup, parseRef, refLabel, DEFAULT_BIBLE } from "./js/bible.js";
-import { splitServices, usableServices, itemsFromLines, newsOf } from "./js/order.js";
+import { splitServices, usableServices, itemsFromLines, newsOf, itemsSummary, readOrder } from "./js/order.js";
 import { loadBulletin } from "./js/bulletin.js";
 import { ITEM_TYPES, expandItems, loadDeck, saveDeck, upcomingSunday, starterItems, tidyBible, uiType, parseYouTube, ytThumb, restoreBase, cleanDeck, sameItem, addedLive } from "./js/deck.js";
 import { loadBackend, loadDriveIndex, filesForItem, fileToImages, localFileToImages, callGas } from "./js/drive.js";
@@ -246,7 +246,7 @@ requireAdmin($("gate"), () => {
     const r = fbFound; if (!r || !r.services[r.key]) { $("fb-sum").textContent = "주보에서 이 예배 순서를 찾지 못했습니다."; $("fb-ok").disabled = true; return; }
     const got = itemsFromLines(r.services[r.key], { title: roomOf(room).name, date: $("date").value, news: r.news, all: (r.txt || "").split("\n") });
     $("fb-ok").disabled = false;
-    $("fb-sum").innerHTML = got.items.slice(1, -1).map((it) => esc(it.type === "hymn" ? `${it.section} ${it.no}장` : it.type === "responsive" ? `${it.section} ${it.no}번` : it.type === "gospel" ? `${it.section} ‘${it.title}’` : it.type === "text" && it.title !== "교회 소식" ? `${it.section} ${it.title}` : it.subtitle ? `${it.title} (${it.subtitle})` : it.title)).join(" → ");
+    $("fb-sum").textContent = itemsSummary(got.items);
   }
   $("fb-pick").onchange = () => { fbFound.key = $("fb-pick").value; paintFound(); };
   $("fb-no").onclick = () => { $("fb").hidden = true; };
@@ -258,7 +258,7 @@ requireAdmin($("gate"), () => {
       if (!r.txt) { $("status").innerHTML = `📰 ${r.sun} 주보 글이 아직 없습니다. <a href="bulletin.html?date=${r.sun}"><b>여기를 눌러 ${r.sun} 주보</b></a>를 한 번 열어 주세요(주보 화면 위 날짜가 <b>${r.sun}</b>인지 확인). 다 열리면 저절로 저장되고, 돌아와 다시 누르면 채워집니다.`; return; }
       const keys = Object.keys(r.services);
       showFound({ ...r, key: r.services[room] ? room : keys[0] }, `📰 ${r.sun} 주보에서 찾은 순서`);
-      if (!keys.length) $("fb-sum").textContent = "주보에서 예배 순서(예: '주일 예배', '오후예배', '수요 예배' 아래 ··· 줄)를 찾지 못했습니다.";
+      if (!keys.length) $("fb-sum").innerHTML = `주보에서 예배 순서를 찾지 못했습니다. ${esc(readOrder(r.txt).why)} <a href="bulletin.html?date=${r.sun}">${r.sun} 주보 열기</a>`;
     } catch (e) { $("status").textContent = "주보를 읽지 못했습니다: " + e.message; }
     finally { $("from-bul").disabled = false; }
   };
