@@ -417,7 +417,7 @@ requireAdmin($("gate"), async () => {
     const saver = autosaver(async () => { await saveBulletin($("date").value, { tplId: tplKey(), values: packValues() }); });
     function packValues() {
       const out = T.fields.map((f) => [f.name.slice(0, 30), String(vals[f.id] || "").slice(0, 5000)]);
-      try { const t = BG.bulletinText(bgPdf, T.fields, vals); (t.match(/[\s\S]{1,4800}/g) || []).slice(0, 4).forEach((x) => out.push(["#txt", x])); } catch (e) { /* 주보 글은 건너뜀 */ }
+      try { const t = BG.bulletinText(bgPdf, T.fields, vals, { boxes: T.mode === "sample" }); (t.match(/[\s\S]{1,4800}/g) || []).slice(0, 4).forEach((x) => out.push(["#txt", x])); } catch (e) { /* 주보 글은 건너뜀 */ }
       return out;
     }
     const draw = () => { cancelAnimationFrame(raf); raf = requestAnimationFrame(() => {

@@ -399,17 +399,61 @@ export async function makePdf(bg, bgPdf, fields, values, { pages = null, onStep 
 
 /* ---------- 예배 준비가 읽는 주보 글 (#txt) ---------- */
 /** 공란본의 고정 글 + 이번 주 값 → '눈에 보이는 줄' 글 (한글·PPT 주보와 같은 모양) */
-export function bulletinText(bgPdf, fields, values) {
+export function bulletinText(bgPdf, fields, values, opt = {}) {
+  const mctx = document.createElement("canvas").getContext("2d");
+  const tw = (t, f) => { mctx.font = `${f.fs}px sans-serif`; return mctx.measureText(t).width; };
   return bgPdf.pages.map((P, pi) => {
     const cs = P.chars.filter((c) => !c.cover).map((c) => ({ ch: c.ch, x: c.x, y: c.y, w: c.w, hh: c.hh, fs: c.fs }));
     const hidden = fields.filter((f) => f.page === pi && f.cover).map((f) => f.cover);
     const vis = cs.filter((c) => !hidden.some((r) => c.x + c.w / 2 > r.x && c.x + c.w / 2 < r.x + r.w && c.y + c.hh / 2 > r.y && c.y + c.hh / 2 < r.y + r.h));
     for (const f of fields.filter((f) => f.page === pi)) {
       const rows = String(values[f.id] || "").split("\n");
-      rows.forEach((t, i) => { if (t.trim()) vis.push({ ch: t, x: f.align === "right" ? f.x + f.w - t.length * f.fs * 0.8 : f.x, y: f.y + i * f.lh, w: Math.min(f.w, t.length * f.fs * 0.8), hh: f.fs * 1.12, fs: f.fs }); });
+      rows.forEach((t, i) => {
+        if (!t.trim()) return;
+        // 글이 실제로 놓이는 자리(가운데·오른쪽 맞춤도) — 옆 칸 글과 붙지 않게
+        const w = Math.min(f.w, tw(t, f)), x = f.align === "right" ? f.x + f.w - w : f.align === "center" ? f.x + (f.w - w) / 2 : f.x;
+        vis.push({ ch: t, x, y: f.y + i * f.lh, w, hh: f.fs * 1.12, fs: f.fs, sep: true });
+      });
     }
-    return linesOf(vis, P.w).join("\n");
+    // 추천 양식은 칸 너비 = 그 단의 너비라 칸 상자로 단 안 빈틈을 막음. 교회가 만든 칸(비교·직접)은 너비가 들쭉날쭉해 실제 글 너비만 씀
+    const boxes = opt.boxes ? fields.filter((f) => f.page === pi).map((f) => ({ x: f.x, y: f.y, w: f.w, h: f.h })) : [];
+    return linesOf(vis, P.w, { cols: columnsOf([...vis.filter((u) => String(u.ch).trim()), ...boxes], P.w, P.h) }).join("\n");
   }).join("\n\n");
+}
+/** 쪽의 세로 단 나눔 자리 (3단 접기 → 두 곳, 반 접기 → 한 곳, 한 단 → 없음)
+ *  쪽 가운데 부분(20~80%)에서 글도 칸도 위아래로 전혀 지나가지 않는 세로 빈 띠(12pt 이상)의 가운데.
+ *  units = 보이는 글자 + 칸 상자(칸은 너비 전체가 그 단의 것이라 단 안의 빈틈을 막아 줌) */
+export function columnsOf(units, W, H = 0) {
+  // x마다 그 세로줄을 지나는 글·칸 높이의 합 — 머리글·바닥글처럼 가로로 걸친 몇 줄은 봐줌(전체 높이의 12% 이하)
+  const N = Math.ceil(W), cover = new Array(N).fill(0), cuts = [];
+  let top = Infinity, bot = -Infinity;
+  for (const u of units) {
+    if (!(u.w > 0)) continue;
+    const h = Math.max(1, +u.h || +u.hh || 10); top = Math.min(top, u.y); bot = Math.max(bot, u.y + h);
+    for (let x = Math.max(0, Math.floor(u.x)); x < Math.min(N, Math.ceil(u.x + u.w)); x++) cover[x] += h;
+  }
+  const allow = Math.max(0, (bot - top) * 0.12);
+  let s = -1;
+  for (let x = 0; x <= N; x++) {
+    const empty = x < N && cover[x] <= allow;
+    if (empty && s < 0) s = x;
+    if (!empty && s >= 0) {
+      // 빈 띠 안에서 가장 덜 덮인 곳을 자름
+      let c = s; for (let i = s; i < x; i++) if (cover[i] < cover[c]) c = i;
+      let a = c, z = c; while (a > s && cover[a - 1] === cover[c]) a--; while (z < x - 1 && cover[z + 1] === cover[c]) z++;
+      const mid = (a + z + 1) / 2;
+      if (x - s >= 12 && mid > W * 0.2 && mid < W * 0.8) cuts.push({ c: mid, w: x - s });
+      s = -1;
+    }
+  }
+  // 접는 자리(1/2, 또는 1/3·2/3)를 지나는 빈 띠만 단 나눔으로 봄 — 단 안의 '이름 ↔ 값' 사이 빈틈은 나누지 않음.
+  // 가로 쪽(접는 주보)은 접는 선이 거의 정확히 그 자리(±3%), 세로 쪽은 두 단 사이(가운데 ±9%)
+  const tol = H && W > H ? 0.03 : 0.09;
+  const near = (at) => cuts.filter((k) => Math.abs(k.c - W * at) < W * tol).sort((a, b) => Math.abs(a.c - W * at) - Math.abs(b.c - W * at))[0];
+  const h = near(1 / 2), t1 = W > H ? near(1 / 3) : null, t2 = W > H ? near(2 / 3) : null;
+  if (t1 && t2) return [t1.c, t2.c];
+  if (h) return [h.c];
+  return [];
 }
 
 /* ---------- 틀 저장 모양 ---------- */

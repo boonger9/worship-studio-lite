@@ -11,14 +11,16 @@ const DOTS = /[·…‥]{2,}|\.{3,}|(?:[·.]\s){3,}/g;
  * 글자들 [{ch,x,y,w,hh,fs}] → 줄 글들. 쪽을 왼쪽·오른쪽 반으로 나눠(접는 주보) 반쪽마다 위에서 아래로.
  * 같은 높이의 글자를 한 줄로 모으고, 크게 떨어진 곳은 " | "로 나눔
  */
-export function linesOf(chars, pageW) { return rowsOf(chars, pageW).map((r) => r.text); }
+export function linesOf(chars, pageW, opt) { return rowsOf(chars, pageW, opt).map((r) => r.text); }
 /** linesOf와 같은 줄 나눔, 줄마다 글자들도 함께: [{ text, cs }] (설교 원고를 주보 자리에 넣을 때 그 줄을 찾음) */
-export function rowsOf(chars, pageW) {
+// opt.cols: 세로 단 나눔 x들(예: 3단 접기 [99, 198]). 없으면 쪽 가운데에서 반으로
+// 글자에 sep: true(배경 방식의 칸 글)면 바로 옆 글과 " | "로 나눔 (칸과 칸이 붙어 '찬송찬송가 8장'이 되지 않게)
+export function rowsOf(chars, pageW, opt = {}) {
   const cs = chars.filter((c) => c.ch && c.ch.trim() || c.ch === " ");
   if (!cs.length) return [];
   const W = pageW || Math.max(...cs.map((c) => c.x + c.w));
-  const halves = [[], []];
-  cs.forEach((c) => halves[c.x + c.w / 2 < W / 2 ? 0 : 1].push(c));
+  const cuts = opt.cols || [W / 2], halves = Array.from({ length: cuts.length + 1 }, () => []);
+  cs.forEach((c) => { const m = c.x + c.w / 2; let i = 0; while (i < cuts.length && m >= cuts[i]) i++; halves[i].push(c); });
   const out = [];
   for (const half of halves) {
     const rows = [];
@@ -31,7 +33,7 @@ export function rowsOf(chars, pageW) {
       const line = r.cs.sort((a, b) => a.x - b.x);
       let t = "", prev = null;
       for (const c of line) {
-        if (prev) { const gap = c.x - (prev.x + prev.w); if (gap > Math.max(40, (c.fs || 13) * 3.5)) t += " | "; else if (gap > (c.fs || 13) * 0.25 && !t.endsWith(" ") && c.ch !== " ") t += " "; }
+        if (prev) { const gap = c.x - (prev.x + prev.w); if (gap > Math.max(40, (c.fs || 13) * 3.5) || ((c.sep || prev.sep) && gap > (c.fs || 13) * 0.5)) t += " | "; else if (gap > (c.fs || 13) * 0.25 && !t.endsWith(" ") && c.ch !== " ") t += " "; }
         t += c.ch; prev = c;
       }
       t = t.replace(DOTS, " ··· ").replace(/\s+/g, " ").trim();
