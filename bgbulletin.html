@@ -151,6 +151,7 @@ p.warn { color: #b54708; }
       <div class="row"><b class="grow" id="wk-done-t">✔ 주보 완성</b></div>
       <p id="wk-done-d" class="muted" style="margin:4px 0 8px"></p>
       <div class="row"><a class="btn" id="wk-done-pdf" target="_blank" rel="noopener">📄 만든 PDF 보기</a><button class="btn primary" id="wk-edit" type="button">✏ 다시 고치기</button></div>
+    <div class="row" style="margin-top:10px"><a class="btn primary big" data-next-deck href="edit.html">➡ 다음: 이 날짜 예배 PPT 만들기</a></div>
     </div>
     <div id="wk-body">
       <div class="wk-step"><h3><span class="wk-no">1</span> 설교 원고로 채우기</h3>
@@ -181,6 +182,7 @@ p.warn { color: #b54708; }
     <div class="pick-pages" id="r-pages"></div>
     <div class="row" style="margin-top:8px"><button class="btn primary" id="r-view" type="button">📄 쪽마다 보기</button><button class="btn" id="r-share" type="button">🖨 고른 쪽 인쇄·공유</button><a class="btn" id="r-down">⬇ 내려받기</a><a class="btn" id="r-drive" target="_blank" rel="noopener">📂 드라이브에서 보기</a></div>
     <p class="muted" style="margin:10px 0 0;font-size:14px">틀린 곳이 있거나 광고가 늦게 들어오면 <b>✏ 다시 고치기</b>로 고친 뒤 다시 만들면 됩니다. 드라이브의 PDF는 새 것으로 바뀝니다.</p>
+    <div class="row" style="margin-top:10px"><a class="btn primary big" data-next-deck href="edit.html">➡ 다음: 이 날짜 예배 PPT 만들기</a></div>
   </section>
   <p class="err" id="err"></p>
 </main>
@@ -244,14 +246,15 @@ const ptOf = (pv, ev) => { const r = pv.ov.getBoundingClientRect(); return { x: 
 const hit = (fields, page, p, pad = 3) => { const c = fields.filter((f) => f.page === page && p.x >= f.x - pad && p.x <= f.x + f.w + pad && p.y >= f.y - pad && p.y <= f.y + f.h + pad); return c.sort((a, b) => a.w * a.h - b.w * b.h)[0] || null; };
 
 requireAdmin($("gate"), async () => {
+  const cur = (await get(ref(rtdb, "private/bulletinTpl")).catch(() => null))?.val() || "";
+  // 원래 주보 파일(한글·파워포인트) 방법을 쓰는 교회는 매주 화면도 그쪽으로 (베이직 홈의 주보 타일도 여기로 옴)
+  // 이 화면은 잠깐도 보이지 않고 바로 넘어감 (화면이 바뀌며 헷갈리지 않게)
+  if (!SETUP && cur && !String(cur).startsWith("bg:")) { location.replace("bulletin.html" + location.search + location.hash); return; }
   $("app").hidden = false;
   let files = [];
   try { files = (await callGas("bulletinFiles")).files || []; } catch (e) { err(newBridge(e)); }
   const bgFiles = () => files.filter((f) => f.kind === "bg");
-  const cur = (await get(ref(rtdb, "private/bulletinTpl")).catch(() => null))?.val() || "";
   await churchFontsReady();
-  // 원래 주보 파일(한글·파워포인트) 방법을 쓰는 교회는 매주 화면도 그쪽으로 (베이직 홈의 주보 타일도 여기로 옴)
-  if (!SETUP && cur && !String(cur).startsWith("bg:")) { location.replace("bulletin.html" + location.search + location.hash); return; }
   if (SETUP) setup(cur); else week(cur);
 
   /* =================== 처음 한 번: 등록 =================== */
@@ -493,7 +496,8 @@ requireAdmin($("gate"), async () => {
     const ordered = () => [...T.fields].sort((a, b) => a.page - b.page || (T.pages[a.page] && T.pages[a.page].w > T.pages[a.page].h * 1.05 ? (a.x >= T.pages[a.page].w / 2) - (b.x >= T.pages[b.page].w / 2) : 0) || a.y - b.y || a.x - b.x);
     /** 칸 글 전체의 짧은 지문 (만든 뒤에 고쳤는지 알아보려고) */
     const valuesHash = () => { const s = JSON.stringify(T.fields.map((f) => [f.name, String(vals[f.id] || "")])); let h = 5381; for (let i = 0; i < s.length; i++) h = (h * 33 + s.charCodeAt(i)) >>> 0; return h.toString(36); };
-    const saver = autosaver(async () => { await saveBulletin($("date").value, { tplId: tplKey(), values: packValues(), ...(made && made.pdfUrl ? { pdfUrl: made.pdfUrl } : {}) }); });
+    let valsDate = "", ready = false;   // valsDate: 지금 칸 값이 어느 날짜 주보인지 (날짜를 바꾸는 사이 다른 날짜로 저장되지 않게)
+    const saver = autosaver(async () => { if (!valsDate || !T) return { skip: true }; await saveBulletin(valsDate, { tplId: tplKey(), values: packValues(), ...(made && made.pdfUrl ? { pdfUrl: made.pdfUrl } : {}) }); });
     function packValues() {
       const out = T.fields.map((f) => [f.name.slice(0, 30), String(vals[f.id] || "").slice(0, 5000)]);
       try { (bulletinTextNow().match(/[\s\S]{1,4800}/g) || []).slice(0, 4).forEach((x) => out.push(["#txt", x])); } catch (e) { /* 주보 글은 건너뜀 */ }
@@ -548,7 +552,9 @@ requireAdmin($("gate"), async () => {
         await BG.prepareFonts(T.fields);
         pv = await buildPages($("wk-pages"), bgPdf);
         pv.forEach((p, i) => p.ov.addEventListener("click", (ev) => { const fl = hit(T.fields, i, ptOf(p, ev), 6); if (fl) focusField(fl.id); }));
-        await fillValues(); renderForm(); draw(); st("");
+        await fillValues(); renderForm(); draw(); st(""); ready = true;
+        // 불러오는 사이에 날짜를 바꿨으면 바꾼 날짜로 다시 (예전엔 '읽지 못함' 오류가 나고 지난 날짜 값이 남았음)
+        if (valsDate !== $("date").value) { await saver.flush(); saver.reset(); await fillValues(); renderForm(); draw(); }
         if (renewed) $("wk-auto").textContent = `주보 칸을 새로 찾았습니다: 주보에 적힌 이름(${T.fields.slice(0, 6).map((x) => x.name).join(", ")}${T.fields.length > 6 ? " …" : ""})으로 부르고, 칸마다 주보의 자리를 주황 네모로 보여 드립니다.`;
         sermonHint().catch((e) => console.warn("설교 원고 건너뜀", e));
       } catch (e) { st(""); err(newBridge(e)); }
@@ -557,6 +563,7 @@ requireAdmin($("gate"), async () => {
     async function fillValues() {
       const date = $("date").value;
       const [deck, mine, prev0] = await Promise.all([loadDeck(date).catch(() => null), loadBulletin(date), previousBulletin(date)]);
+      valsDate = date;
       const byName = (b) => new Map(((b && b.values) || []).filter((v) => v && !String(v[0]).startsWith("#")).map((v) => [v[0], v[1]]));
       const tag = (b, k) => String((((b && b.values) || []).find((v) => v && v[0] === k) || [])[1] || "");
       sermonId = ""; made = null; editing = false;
@@ -575,7 +582,10 @@ requireAdmin($("gate"), async () => {
       const start = Object.fromEntries(T.fields.map((f) => [f.name, pm.has(f.name) ? pm.get(f.name) : f.sample || ""]));
       let from = prev ? prev.date : sundayIn(Object.values(start)) || "";
       const shifted = shiftWeek(start, from, date);
-      const items = (deck && deck.items) || [];
+      // 그 날짜에 다른 주보(한글 파일·다른 배경 주보)가 있으면, 예배 PPT는 그 주보에서 채운 것이라 쓰지 않음
+      // (예전엔 화양 한글 주보 글이 율하 주보 칸에 들어가 '율하 주보가 안 나온다'가 됨)
+      const other = !!(mine && mine.tplId && mine.tplId !== tplKey());
+      const items = other ? [] : Object.values((deck && deck.items) || {}).filter(Boolean);
       const auto = autoValues(T.fields.filter((f) => !f.rare).map((f) => f.name), { date, items, prev: { date, values: Object.entries(shifted) } });   // 날짜·호수는 이미 넘김
       vals = Object.fromEntries(T.fields.map((f) => [f.id, f.rare ? start[f.name] : auto[f.name] != null ? auto[f.name] : shifted[f.name]]));
       const changed = T.fields.filter((f) => vals[f.id] !== start[f.name]).map((f) => f.name);
@@ -698,7 +708,7 @@ requireAdmin($("gate"), async () => {
       const w = $("wkf-" + id); w.classList.add("hl"); setTimeout(() => w.classList.remove("hl"), 1500);
     }
     $("wk-tpl").onchange = async () => { await saver.flush(); await set(ref(rtdb, "private/bulletinTpl"), "bg:" + $("wk-tpl").value).catch(() => {}); load(); };
-    onDatePick($("date"), async () => { await saver.flush(); saver.reset(); $("result").hidden = true; out = null; $("wk-sermon").textContent = ""; if (T) { await fillValues(); renderForm(); draw(); sermonHint().catch((e) => console.warn("설교 원고 건너뜀", e)); } });
+    onDatePick($("date"), async () => { await saver.flush(); saver.reset(); $("result").hidden = true; out = null; $("wk-sermon").textContent = ""; if (T && ready) { await fillValues(); renderForm(); draw(); sermonHint().catch((e) => console.warn("설교 원고 건너뜀", e)); } });
 
     /* 🧹 지우기: 이번 주 칸만 비움. 날짜·호수(이미 이번 주로 넘김)와 가끔 바뀌는 칸(표어 등)은 그대로.
        빈 값도 이번 주 주보로 저장되므로 다시 열어도 지난주 글이 되살아나지 않음 (지난주 주보는 그 날짜에 그대로) */
@@ -729,7 +739,7 @@ requireAdmin($("gate"), async () => {
         await BG.prepareFonts(T.fields);
         const r = await BG.makePdf(bgB, bgPdf, T.fields, vals, { onStep: p });
         p(again ? "드라이브의 PDF를 새 것으로 바꾸는 중…" : "드라이브에 저장 중…");
-        const date = $("date").value, s = await callGas("saveBulletinFiles", { date, pdf: b64(r.bytes) });
+        const date = valsDate || $("date").value, s = await callGas("saveBulletinFiles", { date, pdf: b64(r.bytes) });
         made = { at: Date.now(), hash: valuesHash(), pdfUrl: s.url || "" }; editing = false;
         saver.reset();
         await saveBulletin(date, { tplId: tplKey(), values: packValues(), ...(made.pdfUrl ? { pdfUrl: made.pdfUrl } : {}) });
@@ -787,5 +797,7 @@ function shiftWeek(map, from, to) {
   return out;
 }
 </script>
+<script>/* ➡ 다음: 예배 PPT — 주보에서 고른 날짜 그대로 예배 준비를 엶 (주보에서 채우기가 이 주보를 읽음) */
+document.addEventListener("click", function (e) { var a = e.target.closest && e.target.closest("[data-next-deck]"); if (!a) return; var d = (document.getElementById("date") || {}).value || ""; if (/^20\d\d-\d\d-\d\d$/.test(d)) a.href = "edit.html?date=" + d; });</script>
 </body>
 </html>
