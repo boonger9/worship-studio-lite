@@ -1,0 +1,41 @@
+# 여러 교회 주보 · 한 주 흐름 시험
+# PR마다(그리고 main에 올릴 때) 모양이 다른 교회 주보들로
+#   주보 설정 → 주보 만들기 → 예배 PPT '주보에서 채우기' → 발표자 화면
+# 을 끝까지 돌려 보고, 어느 교회 모양에서 실패했는지 표로 남깁니다(Actions 실행 화면의 Summary).
+name: 여러 교회 주보 시험
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+jobs:
+  churches:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        screen: [컴퓨터, 폰]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: 한글 글꼴
+        run: sudo apt-get update && sudo apt-get install -y fonts-noto-cjk
+      - name: 시험 도구 설치
+        working-directory: tests/e2e
+        run: npm install --no-audit --no-fund && npx playwright install --with-deps chromium
+      - name: 시험 돌리기
+        working-directory: tests/e2e
+        env:
+          PHONE: ${{ matrix.screen == '폰' && '1' || '' }}
+          SHOTS: ${{ runner.temp }}/shots
+        run: node churches.mjs
+      - name: 실패 화면 그림
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: 실패화면-${{ matrix.screen }}
+          path: ${{ runner.temp }}/shots
+          if-no-files-found: ignore

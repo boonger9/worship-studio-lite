@@ -215,12 +215,12 @@ const PX = () => Math.min(2, window.devicePixelRatio || 1);
 /** el 안에 쪽마다 <div.bgp><img><canvas> */
 /** 예전 방식으로 찾은 칸(글자 조각·'칸1' 이름)을 새 방식으로 다시 찾아 틀을 고쳐 저장. 사람이 직접 만든 칸은 그대로 둠.
  *  tpl.fv = 칸 찾기 판 (2 = 낱말 단위·주보 이름표). 돌려줌: 새 틀 파일 id 또는 "" */
-const FIND_VERSION = 2;
+const FIND_VERSION = 3;   // 3: 예배 순서 값·날짜도 칸으로 (공란 PDF에 글이 남아 있어도)
 async function refindFields(tpl, K) {
   if (tpl.mode !== "diff" || (tpl.fv || 0) >= FIND_VERSION || !tpl.filled || tpl.filled === tpl.bg) return "";
   const F = await BG.openPdf(await fileBytes(tpl.filled));
   if (F.pages.length !== K.pages.length) return "";
-  const found = BG.findFields(F, K); if (!found.length) return "";
+  const found = BG.findAllFields(F, K); if (!found.length) return "";
   const hand = tpl.fields.filter((f) => !f.orig);   // [＋ 칸 추가]로 사람이 만든 칸
   tpl.fields = BG.uniqueNames([...found, ...hand]); tpl.fv = FIND_VERSION; tpl.at = Date.now();
   return (await callGas("bgPut", { kind: "tpl", name: tpl.name, base64: b64(new TextEncoder().encode(BG.packTemplate(tpl))) })).id || "";
@@ -293,7 +293,7 @@ requireAdmin($("gate"), async () => {
         if (F && K && F.pages.some((p, i) => Math.abs(p.w - K.pages[i].w) > 2 || Math.abs(p.h - K.pages[i].h) > 2)) throw new Error("두 PDF의 쪽 크기가 다릅니다. 같은 주보에서 만든 PDF인지 봐 주세요.");
         st("바뀌는 자리 찾는 중…");
         const mode = F && K ? "diff" : K ? "blank" : "cover";
-        const fields = mode === "diff" ? BG.findFields(F, K) : [];
+        const fields = mode === "diff" ? BG.findAllFields(F, K) : mode === "cover" ? BG.findAllFields(F, null) : [];
         await editor({ name: $("su-name").value.trim() || "우리교회 주보", mode, filled, blank, F, K, fields });
         st("");
       } catch (e) { st(""); err(e); }
@@ -349,11 +349,17 @@ requireAdmin($("gate"), async () => {
     const sec = $("su-ed"); sec.hidden = false;
     const bgPdf = S.mode === "cover" ? S.F : S.K;
     let fields = S.fields.map((f) => ({ ...f })), sel = null, adding = false;
-    const units = S.mode === "cover" ? BG.textUnits(S.F) : [];
-    $("su-lead").innerHTML = S.mode === "diff" ? `두 PDF를 겹쳐 <b>매주 바뀌는 자리 ${fields.length}곳</b>을 찾았습니다. 파란 네모가 칸입니다. 이름이 틀리면 칸을 눌러 고치고, 빠진 곳은 [＋ 칸 추가] 뒤 그 자리를 누르세요. 필요 없는 칸은 눌러서 [🗑 지우기].`
+    // 누르면 칸이 되는 글(점선 네모): 평소 주보만 올렸을 때는 그 글, 두 PDF를 올렸을 때는 공란 주보에 남아 있는 글
+    // (공란 PDF를 완전히 비우지 못해 바뀌는 자리를 몇 곳만 찾았어도, 매주 바뀌는 글을 눌러 칸으로 더할 수 있게)
+    const unitPdf = S.mode === "cover" ? S.F : S.mode === "diff" ? S.K : null;
+    const units = unitPdf ? BG.textUnits(unitPdf) : [];
+    const overlaps = (u, f) => f.page === u.page && u.x < f.x + f.w && f.x < u.x + u.w && u.y < f.y + f.h && f.y < u.y + u.h;
+    const leftover = S.mode === "diff" && S.K ? BG.textUnits(S.K).length : 0;
+    $("su-lead").innerHTML = S.mode === "diff" ? `두 PDF를 겹쳐 보고 예배 순서를 읽어 <b>매주 바뀔 자리 ${fields.length}곳</b>을 찾아 두었습니다(파란 네모). <b>이것은 앱의 제안입니다.</b> 주보를 보며 맞는지 확인해 주세요. 이름이 틀리면 칸을 눌러 고치세요. <b>빠진 곳은 주보 그림에서 그 글(주황 점선 네모)을 누르면 바로 칸이 됩니다.</b> 글이 없는 빈자리는 [＋ 칸 추가] 뒤 그 자리를 누르세요. 필요 없는 칸은 눌러서 [🗑 지우기].`
+        + (fields.length < 10 && leftover > 15 ? `<br><span class="warn">⚠ 공란 주보 PDF에 아직 글이 많이 남아 있어 바뀌는 자리를 ${fields.length}곳만 찾았습니다. 찬송·기도자·설교 제목처럼 <b>매주 바뀌는 글을 눌러</b> 칸으로 더해 주세요. (공란 PDF를 새로 만들지 않아도 됩니다)</span>` : "")
       : S.mode === "blank" ? `공란 주보만 올리셨습니다. [＋ 칸 추가]를 누르고 <b>글이 들어갈 빈칸을 하나씩 누르세요</b>. 칸이 생기면 이름(예: 설교제목·찬송1·대표기도)을 적어 주세요.`
       : S.mode === "sample" ? `추천 양식입니다. 칸 이름·자리는 이미 정해져 있습니다. 바꾸고 싶은 칸만 눌러 고치세요.`
-      : `평소 주보만 올리셨습니다(차선책). <b>매주 바뀌는 글을 눌러</b> 고르세요. 고른 글은 바탕색 네모로 가리고 그 위에 새 글을 얹습니다. 공란 주보 PDF를 함께 올리면 더 깔끔합니다.`;
+      : `평소 주보만 올리셨습니다(차선책). 예배 순서에서 매주 바뀔 자리 ${fields.length}곳을 찾아 두었습니다(앱의 제안). 빠진 곳은 <b>매주 바뀌는 글을 눌러</b> 더하세요. 고른 글은 바탕색 네모로 가리고 그 위에 새 글을 얹습니다. 공란 주보 PDF를 함께 올리면 더 깔끔합니다.`;
     const pv = await buildPages($("ed-pages"), bgPdf);
     await BG.prepareFonts(fields);
     // 글꼴 고르기 목록 (원래 글꼴 따르기 + 무료 글꼴 + 교회 글꼴)
@@ -364,7 +370,7 @@ requireAdmin($("gate"), async () => {
       pv.forEach((p, i) => {
         const g = p.ov.getContext("2d"); g.clearRect(0, 0, p.ov.width, p.ov.height);
         if (units.length) { g.save(); g.scale(p.k, p.k); g.setLineDash([2, 2]); g.strokeStyle = "rgba(217,119,6,.7)"; g.lineWidth = 1 / p.k * PX();
-          for (const u of units) if (u.page === i && !fields.some((f) => f.cover && f.page === i && Math.abs(f.orig.x - u.x) < 1 && Math.abs(f.orig.y - u.y) < 1)) g.strokeRect(u.x - 1, u.y - 1, u.w + 2, u.h + 2); g.restore(); }
+          for (const u of units) if (u.page === i && !fields.some((f) => overlaps(u, f))) g.strokeRect(u.x - 1, u.y - 1, u.w + 2, u.h + 2); g.restore(); }
         BG.drawPage(g, fields.filter((f) => f.page === i), {}, p.k, { boxes: true, labels: true, sel: sel && sel.id, sample: $("ed-sample").checked, px: PX() });
       });
       $("ed-st").textContent = `칸 ${fields.length}개`;
@@ -418,7 +424,7 @@ requireAdmin($("gate"), async () => {
         if (adding) { const f = BG.blankField(i, q.x, q.y, sel ? sel.fs : 10); f.name = "칸"; fields.push(f); BG.uniqueNames(fields); sel = f; $("ed-add").onclick(); BG.prepareFonts(fields).then(draw); panel(); draw(); $("fp-name").focus(); $("fp-name").select(); return; }
         const f = hit(fields, i, q);
         if (f) { sel = f; panel(); draw(); return; }
-        if (units.length) { const u = units.find((u) => u.page === i && q.x >= u.x - 2 && q.x <= u.x + u.w + 2 && q.y >= u.y - 2 && q.y <= u.y + u.h + 2); if (u) { const nf = BG.coverField(u, S.F); fields.push(nf); BG.uniqueNames(fields); sel = nf; BG.prepareFonts(fields).then(draw); panel(); draw(); return; } }
+        if (units.length) { const u = units.find((u) => u.page === i && q.x >= u.x - 2 && q.x <= u.x + u.w + 2 && q.y >= u.y - 2 && q.y <= u.y + u.h + 2); if (u && !fields.some((f) => overlaps(u, f))) { const nf = BG.coverField(u, unitPdf); fields.push(nf); BG.uniqueNames(fields); sel = nf; BG.prepareFonts(fields).then(draw); panel(); draw(); return; } }
         sel = null; panel(); draw();
       });
     });

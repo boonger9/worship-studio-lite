@@ -51,7 +51,8 @@ export function rowsOf(chars, pageW, opt = {}) {
 export function pptText(slides) {
   const pages = [];
   for (const sl of slides) {
-    const boxes = (sl.boxes || []).map((b) => ({ ...b, rows: (b.rows || []).map((t) => String(t || "").replace(/\s+/g, " ").trim()).filter(Boolean) })).filter((b) => b.rows.length);
+    const allBoxes = (sl.boxes || []).map((b) => ({ ...b, rows: (b.rows || []).map((t) => String(t || "").replace(/\s+/g, " ").trim()).filter(Boolean) }));
+    const boxes = allBoxes.filter((b) => b.rows.length);
     const used = new Set(), units = [];
     for (const lb of boxes) {
       const labels = splitLabels(lb.rows.join(""));
@@ -61,6 +62,20 @@ export function pptText(slides) {
       if (!vb || Math.abs(vb.rows.length - labels.length) > 1) continue;
       used.add(lb); used.add(vb);
       units.push({ x: Math.min(lb.x, vb.x), y: Math.min(lb.y, vb.y), w: Math.max(lb.x + lb.w, vb.x + vb.w) - Math.min(lb.x, vb.x), text: labels.map((l, i) => `${l} ··· ${vb.rows[i] || ""}`) });
+    }
+    // 표 칸(한 줄 글상자들이 같은 높이에 맞붙어 있음): 맨 앞 칸이 순서 이름이면 한 줄 "이름 | 값 | 맡은이"로
+    for (const b of boxes) {
+      if (used.has(b) || b.rows.length !== 1 || !splitLabels(b.rows[0])) continue;
+      const row = [b];
+      for (;;) {
+        const last = row[row.length - 1];
+        const nx = allBoxes.filter((c) => !used.has(c) && !row.includes(c) && c.rows.length <= 2 && c.x >= last.x + last.w - 4 && c.x <= last.x + last.w + 8 && overlapY(c, last) > Math.min(c.h, last.h) * 0.6).sort((a, c) => a.x - c.x)[0];
+        if (!nx) break; row.push(nx);
+      }
+      const full = row.filter((c) => c.rows.length);   // 빈 칸은 건너뜀
+      if (full.length < 2) continue;
+      row.forEach((c) => used.add(c));
+      units.push({ x: b.x, y: b.y, w: row[row.length - 1].x + row[row.length - 1].w - b.x, text: [full.map((c) => c.rows.join(" ")).join(" | ")] });
     }
     for (const b of boxes) if (!used.has(b)) units.push({ x: b.x, y: b.y, w: b.w, text: b.rows });
     const cols = [];
@@ -78,7 +93,7 @@ const overlapY = (a, b) => Math.max(0, Math.min(a.y + a.h, b.y + b.h) - Math.max
 const LABEL_WORDS = ["폐회송", "파송찬송", "결단송", "축복송", "예배의부름", "묵도기원", "신앙고백", "사도신경", "성시교독", "교독문", "폐회찬송", "결단찬송", "봉헌찬송", "헌금찬송", "경배와찬양", "성경봉독", "말씀봉독", "대표기도", "목회기도", "봉헌기도", "헌금기도", "중보기도", "교회소식", "주기도문", "입례송", "헌금송", "묵도", "기원", "교독", "찬송", "찬양", "특송", "성경", "본문", "말씀", "설교", "기도", "봉헌", "헌금", "광고", "축도", "폐회", "송영", "환영", "인사", "축복"].sort((a, b) => b.length - a.length);
 /** "묵도기원찬송성시교독신앙고백…" → ["묵도기원","찬송","성시교독",…]. 순서 이름만으로 된 글이 아니면 null */
 export function splitLabels(text) {
-  const q = String(text || "").replace(/[*＊\s·.,:()]/g, ""); if (!q || q.length > 80) return null;
+  const q = String(text || "").replace(/[*＊❋※\s·.,:()\/]/g, ""); if (!q || q.length > 80) return null;
   const out = []; let i = 0;
   while (i < q.length) { const w = LABEL_WORDS.find((w) => q.startsWith(w, i)); if (!w) return null; out.push(w); i += w.length; }
   return out;
@@ -123,6 +138,8 @@ export function splitServices(text) {
     if (h && !(out[h] && out[h].filter((l) => /···/.test(l)).length >= 2)) { cur = h; out[cur] = out[cur] || []; out[cur].head = line; continue; }
     // 다른 칸 제목(교회 소식·광고…)에서 멈춤. 단 '교회소식 | 인도자'처럼 순서 이름 + 값인 순서 줄은 멈추지 않음
     if (!/···/.test(line) && !isOrderRow(line) && STOP.test(squash(line).replace(/^[*＊※]/, "")) || (!h && isOtherHead(line))) { cur = null; continue; }
+    // "❋표는 일어서서 드립니다" 같은 순서 끝 안내 줄: 이 뒤는 다른 칸 (순서 줄이 3개 넘게 모였을 때만)
+    if (cur && /표는\s*(모두\s*)?일어서|일어서서\s*드립니다/.test(line) && out[cur].filter(isOrderRow).length >= 3) { cur = null; continue; }
     if (cur) out[cur].push(line);
   }
   if (!Object.keys(out).length) { const run = orderRun(lines); if (run) out.am = run; }   // 예배 이름 줄이 없는 주보(한 예배만): 순서 줄이 이어진 곳
@@ -180,7 +197,7 @@ const NAMES = [
 const squash = (s) => String(s || "").replace(/\s+/g, "");
 /** 글자마다 띄어 쓴 이름표·사람 이름을 붙임: "대 표 기 도" → "대표기도", "류 우 진 목 사" → "류우진 목사", "다 같 이" → "다같이" */
 export function tidy(s) {
-  let t = String(s || "").replace(/^[*＊]\s*/, "").replace(/(?<![가-힣])((?:[가-힣] ){1,}[가-힣])(?![가-힣])/g, (m) => m.replace(/ /g, ""));
+  let t = String(s || "").replace(/^[\u0000-\u001f\ue000-\uf8ff*＊❋✻✱✲✳※◎●○•†]+\s*/, "").replace(/(?<![가-힣])((?:[가-힣] ){1,}[가-힣])(?![가-힣])/g, (m) => m.replace(/ /g, ""));
   t = t.replace(/\s*,\s*/g, ", ").replace(/([가-힣]{2,4})(목사|장로|권사|집사|전도사|강도사|선교사)(?=$|\s)/g, "$1 $2");
   return t.trim();
 }
@@ -205,6 +222,9 @@ export function parseLine(line) {
   // "씨 뿌리는 비유 이용세 목사"처럼 제목 끝에 붙은 '이름 직분'은 떼어 냄
   const tail = rest.length && rest[rest.length - 1].match(/^(.+\S)\s+([가-힣]{2,4}\s?(?:목사|전도사|강도사|선교사|장로|권사|집사))$/);
   if (tail) rest.splice(rest.length - 1, 1, tail[1], tail[2]);
+  // "220 장 다같이"·"64장 인도자"처럼 값 끝에 붙은 '다같이·인도자·회중' 등도 떼어 냄 (값이 통째로 사람으로 빠져 찬송 번호를 잃던 문제)
+  const tail2 = !tail && rest.length && rest[rest.length - 1].match(/^(.*\S)\s+(다\s*같\s*이|회\s*중|인도자|일\s*동|찬양대|성가대)$/);
+  if (tail2) rest.splice(rest.length - 1, 1, tail2[1], tail2[2]);
   // 끝쪽 사람 이름·'다같이'는 who로
   while (rest.length && (PEOPLE.test(rest[rest.length - 1]) || /^[가-힣]{2,4}$/.test(rest[rest.length - 1]) && rest.length > 1)) who.unshift(rest.pop());
   return { label, kind: hit[1], rest: rest.join(" "), who: who.join(" "), parts: rest };
@@ -261,11 +281,19 @@ function joinWrapped(lines) {
   }
   return out;
 }
+/** 옆 단의 글(교회 소식 등)이 같은 높이라 순서 줄 앞에 붙은 줄: "2. 송구영신 예배는… | * 찬송 370 장 다같이" → "* 찬송 370 장 다같이"
+ *  (줄 전체는 순서로 읽히지 않는데 ' | ' 뒤 부분이 순서 줄로 읽힐 때만) */
+function dropSideText(line) {
+  const l = String(line || ""); if (!/\|/.test(l) || parseLine(l)) return l;
+  const parts = l.split(/\s*\|\s*/);
+  for (let k = 1; k < parts.length; k++) { const rest = parts.slice(k).join(" | "); if (parseLine(rest)) return rest; }
+  return l;
+}
 export function itemsFromLines(lines, { title = "", date = "", news = "", all = null } = {}) {
   const items = [{ section: "예배 전", type: "cover", title, subtitle: date }], notes = [];
   let lastSermonRef = null, preacher = "";
   const songs = (lines || []).flatMap((l) => numberedSongs(l) || []).sort((a, b) => a[0] - b[0]);
-  lines = joinWrapped(lines || []);
+  lines = joinWrapped((lines || []).map(dropSideText));
   for (const [li, line] of lines.entries()) {
     if (numberedSongs(line)) continue;
     const p = parseLine(line); if (!p) continue;
