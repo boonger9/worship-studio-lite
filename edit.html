@@ -74,7 +74,7 @@ addEventListener("error", function (e) {
 
 <script type="module">
 import { onDatePick, startDate } from "./js/dateinput.js";
-import { requireAdmin, rtdb, ref, remove } from "./js/firebase.js";
+import { requireAdmin, rtdb, ref, remove, get } from "./js/firebase.js";
 import { autosaver, readDraft, writeDraft, dropDraft, isPermission } from "./js/autosave.js";
 import { watchRooms, getRooms, roomOf, deckIdOf, parseDeckId, nextDay, starterFor, addRoom, renameRoom, deleteRoom, MAIN_ROOM } from "./js/rooms.js";
 import { mountStage } from "./js/render.js";
@@ -221,9 +221,11 @@ requireAdmin($("gate"), () => {
   const sundayOf = (date) => { const d = new Date(date + "T12:00:00Z"); d.setUTCDate(d.getUTCDate() - d.getUTCDay()); return d.toISOString().slice(0, 10); };
   const ROOM_NAMES = { am: "주일 낮 예배", pm: "주일 오후·저녁 예배", wed: "수요기도회", fri: "금요기도회" };
   async function readBulletin(date) {
-    const sun = sundayOf(date), b = await loadBulletin(sun);
-    const txt = b && Array.isArray(b.values) ? b.values.filter((v) => v && v[0] === "#txt").map((v) => v[1]).join("") : "";
-    return { sun, b, txt, services: txt ? usableServices(splitServices(txt)) : {}, news: txt ? newsOf(txt) : "" };
+    const sun = sundayOf(date), [b, cur] = await Promise.all([loadBulletin(sun), get(ref(rtdb, "private/bulletinTpl")).then((s) => s.val() || "").catch(() => "")]);
+    // 주보 설정에서 다른 주보 파일·방법을 고른 뒤 그 주 주보를 아직 안 열었으면: 예전 주보 글은 읽지 않음
+    const stale = !!(b && b.tplId && cur && b.tplId !== cur);
+    const txt = b && !stale && Array.isArray(b.values) ? b.values.filter((v) => v && v[0] === "#txt").map((v) => v[1]).join("") : "";
+    return { sun, b, stale, txt, services: txt ? usableServices(splitServices(txt)) : {}, news: txt ? newsOf(txt) : "" };
   }
   async function checkBulletin(id, empty) {
     $("fb").hidden = true; fbFound = null;
@@ -255,6 +257,7 @@ requireAdmin($("gate"), () => {
     $("from-bul").disabled = true;
     try {
       const r = await readBulletin($("date").value);
+      if (!r.txt && r.stale) { $("status").innerHTML = `📰 주보 설정에서 <b>다른 주보 파일</b>을 고르셨습니다. <a href="bulletin.html?date=${r.sun}"><b>여기를 눌러 ${r.sun} 주보</b></a>를 새 주보로 한 번 열어 주세요. 다 열리면 저절로 저장되고, 돌아와 다시 누르면 새 주보 순서로 채워집니다.`; return; }
       if (!r.txt) { $("status").innerHTML = `📰 ${r.sun} 주보 글이 아직 없습니다. <a href="bulletin.html?date=${r.sun}"><b>여기를 눌러 ${r.sun} 주보</b></a>를 한 번 열어 주세요(주보 화면 위 날짜가 <b>${r.sun}</b>인지 확인). 다 열리면 저절로 저장되고, 돌아와 다시 누르면 채워집니다.`; return; }
       const keys = Object.keys(r.services);
       showFound({ ...r, key: r.services[room] ? room : keys[0] }, `📰 ${r.sun} 주보에서 찾은 순서`);

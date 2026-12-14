@@ -330,7 +330,13 @@ requireAdmin($("gate"), async () => {
     $("helper").hidden = fields.length > 0;
     // 한글·파워포인트 주보, 그리고 표시가 없는 워드 주보(구글 문서로 바꿔 그림)는 표시가 없어도 됨: 주보 그림의 글을 눌러 바로 고침
     const easy = f.kind === "hwp" || f.kind === "pptx" || (f.kind === "doc" && !fields.length);
-    if (easy) { $("helper").hidden = true; $("tpl-info").innerHTML = `✔ ${f.kind === "hwp" ? "한글" : f.kind === "pptx" ? "파워포인트" : "워드·구글 문서"} 주보입니다. 주보 설정은 끝났습니다. <b>📰 주보</b> 화면에서 주보 그림의 고칠 글을 누르면 됩니다.`; }
+    if (easy) {
+      $("helper").hidden = true;
+      const sun = upcomingSunday();
+      // 고른 파일은 고르는 순간 저장됨 → 화면에 분명히 (이 파일 = 앞으로 주보·예배 PPT가 쓰는 주보)
+      $("tpl-info").innerHTML = `✔ <b>${esc(f.name)}</b>(으)로 정해 저장했습니다. 따로 누를 단추는 없습니다. 앞으로 주보와 예배 PPT의 [📰 주보에서 채우기]가 이 주보를 씁니다.`
+        + (SETUP ? `<br><a class="btn primary" style="margin-top:6px" target="_top" href="bulletin.html?date=${sun}">📰 이 주보로 ${+sun.slice(5, 7)}월 ${+sun.slice(8, 10)}일 주보 열기</a> <span class="muted">(한 번 열면 예배 PPT가 이 주보의 순서를 읽을 수 있습니다)</span>` : "");
+    }
     tplBar(f, easy || fields.length > 0);
     if (SETUP) { if (easy) runCheck(false); return; }   // 교회 설정 안의 주보 설정: 고치기 화면은 열지 않고, 원본과 같은지 점검
     if (easy || fields.length) await fillForm();
@@ -344,7 +350,9 @@ requireAdmin($("gate"), async () => {
 
   async function fillForm() {
     const date = $("date").value;
-    const [deck, mine, prev] = await Promise.all([loadDeck(date).catch(() => null), loadBulletin(date), previousBulletin(date)]);
+    const [deck, mine0, prev0] = await Promise.all([loadDeck(date).catch(() => null), loadBulletin(date), previousBulletin(date)]);
+    // 다른 주보 파일·방법(PDF 배경 등)으로 저장된 주보는 쓰지 않음 → 주보 설정에서 고른 파일로 새로 시작 (예배 PPT도 이 주보 글을 읽게 됨)
+    const same = (b) => b && (!b.tplId || b.tplId === tplId) ? b : null, mine = same(mine0), prev = same(prev0);
     const items = deck ? (Array.isArray(deck.items) ? deck.items : Object.values(deck.items || {})) : [];
     $("result").hidden = !(mine && mine.pdfUrl);
     if (mine && mine.pdfUrl) { $("r-drive").href = mine.pdfUrl; $("r-open").href = mine.pdfUrl; viewBytes = null; $("r-down").removeAttribute("href"); }
@@ -923,7 +931,7 @@ requireAdmin($("gate"), async () => {
       try {
         if (HX.date === date) await hxText();
         const mine = await loadBulletin(date);
-        await saveBulletin(date, { tplId, values: hxValues(st), ...(mine && mine.pdfUrl ? { pdfUrl: mine.pdfUrl } : {}) });
+        await saveBulletin(date, { tplId, values: hxValues(st), ...(mine && mine.pdfUrl && mine.tplId === tplId ? { pdfUrl: mine.pdfUrl } : {}) });
         showSave("saved");
         if (HX.date === date && !HX.cur) hxState("✔ 저장했습니다");
       } catch (e) { showSave("error", e.message || String(e)); hxState("⚠ 고친 내용을 저장하지 못했습니다: " + (e.message || e)); }
