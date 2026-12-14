@@ -177,6 +177,7 @@ html:not(.setup) #chk-box { display: none !important; }
     <p class="muted">드라이브 <b>예배스튜디오/주보PDF</b> 폴더에 저장했습니다.</p>
     <div id="r-check" class="muted" style="line-height:1.7"></div>
     <div class="row"><a class="btn primary" id="r-open" target="_blank" rel="noopener">📄 PDF 보기</a><a class="btn" id="r-down">⬇ 내려받기</a><a class="btn" id="r-drive" target="_blank" rel="noopener">📂 드라이브에서 보기</a><a class="btn" id="r-hwp" target="_blank" rel="noopener" hidden>📝 한글 파일</a><a class="btn" id="r-ppt" target="_blank" rel="noopener" hidden>📊 파워포인트 파일</a><a class="btn" id="r-print" href="print.html">🖨 인쇄하러 가기</a></div>
+    <div class="row" style="margin-top:10px"><a class="btn primary big" data-next-deck href="edit.html">➡ 다음: 이 날짜 예배 PPT 만들기</a></div>
   </section>
   <p class="err" id="err"></p>
 </main>
@@ -353,7 +354,9 @@ requireAdmin($("gate"), async () => {
     const [deck, mine0, prev0] = await Promise.all([loadDeck(date).catch(() => null), loadBulletin(date), previousBulletin(date)]);
     // 다른 주보 파일·방법(PDF 배경 등)으로 저장된 주보는 쓰지 않음 → 주보 설정에서 고른 파일로 새로 시작 (예배 PPT도 이 주보 글을 읽게 됨)
     const same = (b) => b && (!b.tplId || b.tplId === tplId) ? b : null, mine = same(mine0), prev = same(prev0);
-    const items = deck ? (Array.isArray(deck.items) ? deck.items : Object.values(deck.items || {})) : [];
+    // 그 날짜에 다른 방법(PDF 배경 등) 주보가 있으면, 예배 PPT는 그 주보에서 채운 것이라 이 주보를 채우는 데 쓰지 않음 (다른 주보 글이 섞이지 않게)
+    const other = !!(mine0 && mine0.tplId && mine0.tplId !== tplId);
+    const items = deck && !other ? (Array.isArray(deck.items) ? deck.items : Object.values(deck.items || {})).filter(Boolean) : [];
     $("result").hidden = !(mine && mine.pdfUrl);
     if (mine && mine.pdfUrl) { $("r-drive").href = mine.pdfUrl; $("r-open").href = mine.pdfUrl; viewBytes = null; $("r-down").removeAttribute("href"); }
     const isH = clickEdit(tplId);
@@ -1319,5 +1322,7 @@ requireAdmin($("gate"), async () => {
   loadFiles();
 });
 </script>
+<script>/* ➡ 다음: 예배 PPT — 주보에서 고른 날짜 그대로 예배 준비를 엶 (주보에서 채우기가 이 주보를 읽음) */
+document.addEventListener("click", function (e) { var a = e.target.closest && e.target.closest("[data-next-deck]"); if (!a) return; var d = (document.getElementById("date") || {}).value || ""; if (/^20\d\d-\d\d-\d\d$/.test(d)) a.href = "edit.html?date=" + d; });</script>
 </body>
 </html>
