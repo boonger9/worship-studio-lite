@@ -757,14 +757,15 @@ details[open] > :not(summary) { animation: fade-in .3s ease-out; }
 .pr-keys { margin-top: 10px; } .pr-keys summary { color: #98989d; }
 .presenter .pr-top .nb-back { padding-right: 6px; }
 
-/* ---------- 간단판 · 전체판 (church/edition, js/church.js가 <html class="simple">) ----------
-   간단판: 설교 원고 → 주보 → 예배 PPT → 송출 네 가지만. 나머지(.full-only)는 숨기기만 함(지우지 않음) */
+/* ---------- 모드: 베이직(simple) · 프로(full) (church/edition, js/church.js가 <html class="simple">) ----------
+   베이직: 설교 원고 → 주보 → 예배 PPT → 송출 네 가지만. 나머지(.full-only)는 숨기기만 함(지우지 않음) */
 html.simple .full-only { display: none !important; }
 html:not(.simple) .simple-only { display: none !important; }
 .ed-pick { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px; margin: 10px 0; }
 .ed-opt { display: grid; gap: 6px; text-align: left; padding: 16px 18px; border-radius: 16px; border: 2px solid var(--line); background: #fff; color: var(--ink); font: inherit; cursor: pointer; }
 .ed-opt:active { transform: scale(.98); }
-.ed-opt b { font-size: 18px; }
+.ed-opt b { font-size: 18px; letter-spacing: -.2px; }
+.ed-opt b em { font-style: normal; font-size: 11px; font-weight: 700; letter-spacing: 1.2px; color: var(--blue); background: #eaf2ff; border-radius: 6px; padding: 2px 7px; margin-left: 6px; vertical-align: 3px; }
 .ed-opt span { color: var(--muted); font-size: 14px; line-height: 1.6; }
 .ed-opt.on { border-color: var(--blue); background: #f0f6ff; }
 .ed-opt.on b::after { content: "  ✓ 쓰는 중"; color: var(--blue); font-size: 14px; }
