@@ -332,10 +332,10 @@ requireAdmin($("gate"), async () => {
     const easy = f.kind === "hwp" || f.kind === "pptx" || (f.kind === "doc" && !fields.length);
     if (easy) {
       $("helper").hidden = true;
-      const sun = upcomingSunday();
-      // 고른 파일은 고르는 순간 저장됨 → 화면에 분명히 (이 파일 = 앞으로 주보·예배 PPT가 쓰는 주보)
-      $("tpl-info").innerHTML = `✔ <b>${esc(f.name)}</b>(으)로 정해 저장했습니다. 따로 누를 단추는 없습니다. 앞으로 주보와 예배 PPT의 [📰 주보에서 채우기]가 이 주보를 씁니다.`
-        + (SETUP ? `<br><a class="btn primary" style="margin-top:6px" target="_top" href="bulletin.html?date=${sun}">📰 이 주보로 ${+sun.slice(5, 7)}월 ${+sun.slice(8, 10)}일 주보 열기</a> <span class="muted">(한 번 열면 예배 PPT가 이 주보의 순서를 읽을 수 있습니다)</span>` : "");
+      const sun = startDate(upcomingSunday());   // 마지막으로 작업한 날짜 (없으면 다가오는 주일)
+      // 고른 파일은 고르는 순간 저장됨 → 화면에 분명히 (이 파일 = 매주 주보의 바탕(틀), 예배 PPT도 이 주보를 읽음)
+      $("tpl-info").innerHTML = `✔ <b>${esc(f.name)}</b>(으)로 정해 저장했습니다. <b>따로 누를 단추는 없습니다.</b><br>이 파일이 매주 주보의 바탕(틀)이 됩니다. 📰 주보 화면에서 날짜를 고르면 이 파일에서 시작하고, 예배 PPT의 [📰 주보에서 채우기]도 그 주보를 읽습니다.`
+        + (SETUP ? `<br><span class="muted">(선택) 지금 바로 주보를 열어 보려면:</span> <a class="btn" style="margin-top:6px" target="_top" href="bulletin.html?date=${sun}">📰 ${+sun.slice(5, 7)}월 ${+sun.slice(8, 10)}일 주보 열기</a>` : "");
     }
     tplBar(f, easy || fields.length > 0);
     if (SETUP) { if (easy) runCheck(false); return; }   // 교회 설정 안의 주보 설정: 고치기 화면은 열지 않고, 원본과 같은지 점검
@@ -637,7 +637,7 @@ requireAdmin($("gate"), async () => {
   /** 그 쪽에 넣을 고친 것들 (차례대로) */
   const pptList = (deck, si, extra) => [...deck.ed.pre, ...deck.ed.st.edits, ...(extra ? [extra] : [])].filter((e) => e.si === si);
   const edOf = (id) => (modeOf(id) === "google" ? ED_GOOGLE : isPptFile(id) ? ED_PPT : ED_HWP);
-  const hxValues = (st) => [["#base", st.base], ...st.named.map((v) => [String(v[0]).slice(0, 30), String(v[1]).slice(0, 5000)]),
+  const hxValues = (st) => [["#base", st.base], ["#tpl", String((files.find((f) => f.id === tplId) || {}).name || "").slice(0, 200)],   // 어느 주보 파일로 만든 주보인지 (예배 준비가 알려 줌) ...st.named.map((v) => [String(v[0]).slice(0, 30), String(v[1]).slice(0, 5000)]),
     ...st.pre.map((e) => ["#p", JSON.stringify(pack(e))]), ...st.edits.map((e) => ["#e", JSON.stringify(pack(e))]),
     // 주보 글 (예배 준비가 이 글에서 예배 순서·찬송·본문·설교 제목을 읽어 예배 방마다 화면을 채움). 한 칸 5000자라 나눠 담음
     ...(HX.sermon && HX.date === HX.sermonDate ? [["#sermon", HX.sermon]] : []),   // 주보에 넣은 설교 원고 (같은 원고는 다시 넣지 않음)
