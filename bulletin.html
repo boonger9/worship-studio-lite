@@ -821,6 +821,16 @@ requireAdmin($("gate"), async () => {
     if (!u) { closeHx(true); return; }
     hxOpen(u, p);
   });
+  // 시험 고리: 주보 그림에서 글(text)이 있는 화면 자리 (한글 주보)
+  window.__hx = { at(text) {
+    if (!HX.doc || !HX.L || !HX.L.pageChars) return null;
+    for (let i = 0; i < HX.sizes.length; i++) {
+      const cs = HX.L.pageChars(HX.doc, i), all = cs.map((c) => c.ch).join(""), k = all.indexOf(text); if (k < 0) continue;
+      const c = cs[k], pg = document.querySelector(`#hx-pages .pv-page[data-page="${i}"]`); if (!pg) return null;
+      pg.scrollIntoView({ block: "center" }); const r = pg.getBoundingClientRect(), s = HX.sizes[i];
+      return { x: r.left + (c.x + c.w / 2) * r.width / s.w, y: r.top + (c.y + c.hh / 2) * r.height / s.h };
+    }
+    return null; } };
   $("hx-zoom").onclick = () => { const z = $("hx-pages").classList.toggle("zoom"); $("hx-zoom").textContent = z ? "🔍 작게 보기" : "🔍 크게 보기"; };
 
   /** 누른 칸 열기: 이미 고친 칸이면 그 기록을 이어서 */

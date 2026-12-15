@@ -136,6 +136,7 @@ html.big .fp { position: fixed; left: 0; right: 0; bottom: 0; z-index: 63; max-h
     <div class="row" style="position:sticky;top:0;z-index:25;background:var(--card,#fff);padding:6px 0">
       <button class="btn primary" id="ed-big" type="button">🔍 크게 보고 고치기</button>
       <button class="btn" id="ed-add" type="button">＋ 칸 추가</button>
+      <button class="btn" id="ed-addimg" type="button">📷 사진 칸 추가</button>
       <label class="row" style="font-size:14px"><input type="checkbox" id="ed-sample" checked> 견본 글 보기</label>
       <span class="grow"></span><span class="prog" id="ed-st"></span>
     </div>
@@ -191,6 +192,8 @@ html.big .fp { position: fixed; left: 0; right: 0; bottom: 0; z-index: 63; max-h
         <div class="row pv-bar"><span id="wk-st" class="prog"></span></div>
         <div id="wk-pages"></div>
         <div id="wk-fields"></div>
+        <details id="wk-more" hidden><summary id="wk-more-sum" style="font-weight:700;padding:8px 0"></summary><p class="muted" style="font-size:13px;margin:0">주보의 다른 글도 여기서 고칠 수 있습니다. 고치지 않은 글은 원래 주보 그대로 찍힙니다.</p><div id="wk-more-fields"></div></details>
+        <details id="wk-imgs" hidden><summary id="wk-imgs-sum" style="font-weight:700;padding:8px 0"></summary><p class="muted" style="font-size:13px;margin:0">사진을 고르면 그 자리에 꽉 차게 들어갑니다. 고르지 않으면 원래 주보 그대로입니다.</p><div id="wk-imgs-fields"></div></details>
         <details id="wk-rare" hidden><summary id="wk-rare-sum"></summary><div id="wk-rare-fields"></div></details>
         <details id="wk-order" style="margin-top:10px"><summary>⛪ 예배 PPT로 넘어갈 순서 보기</summary><div id="wk-order-b" class="muted" style="font-size:14px;line-height:1.7;padding:6px 0"></div></details>
       </div>
@@ -241,9 +244,15 @@ const PX = () => Math.min(2, window.devicePixelRatio || 1);
 /** el 안에 쪽마다 <div.bgp><img><canvas> */
 /** 예전 방식으로 찾은 칸(글자 조각·'칸1' 이름)을 새 방식으로 다시 찾아 틀을 고쳐 저장. 사람이 직접 만든 칸은 그대로 둠.
  *  tpl.fv = 칸 찾기 판 (2 = 낱말 단위·주보 이름표). 돌려줌: 새 틀 파일 id 또는 "" */
-const FIND_VERSION = 3;   // 3: 예배 순서 값·날짜도 칸으로 (공란 PDF에 글이 남아 있어도)
+const FIND_VERSION = 4;   // 3: 예배 순서 값·날짜도 칸으로 (공란 PDF에 글이 남아 있어도) · 4: 그 밖의 글 덩어리 전부·사진도 칸으로
 async function refindFields(tpl, K) {
-  if (tpl.mode !== "diff" || (tpl.fv || 0) >= FIND_VERSION || !tpl.filled || tpl.filled === tpl.bg) return "";
+  if ((tpl.fv || 0) >= FIND_VERSION || !/^(diff|cover)$/.test(tpl.mode || "")) return "";
+  if ((tpl.fv || 0) >= 3 || tpl.mode === "cover") {   // 이미 고른 칸은 그대로 두고, 남은 글 덩어리·사진만 더함
+    tpl.fields = BG.uniqueNames([...tpl.fields, ...BG.blockFields(K, tpl.fields, tpl.fixed || []), ...BG.imageFields(K, tpl.fields)]);
+    tpl.fv = FIND_VERSION; tpl.at = Date.now();
+    return (await callGas("bgPut", { kind: "tpl", name: tpl.name, base64: b64(new TextEncoder().encode(BG.packTemplate(tpl))) })).id || "";
+  }
+  if (!tpl.filled || tpl.filled === tpl.bg) return "";
   const F = await BG.openPdf(await fileBytes(tpl.filled));
   if (F.pages.length !== K.pages.length) return "";
   const found = BG.findAllFields(F, K); if (!found.length) return "";
@@ -390,7 +399,8 @@ requireAdmin($("gate"), async () => {
       : `평소 주보만 올리셨습니다(차선책). 예배 순서에서 매주 바뀔 자리 ${fields.length}곳을 찾아 두었습니다(앱의 제안). 빠진 곳은 <b>매주 바뀌는 글을 눌러</b> 더하세요. 고른 글은 바탕색 네모로 가리고 그 위에 새 글을 얹습니다. 공란 주보 PDF를 함께 올리면 더 깔끔합니다.`;
     const pv = await buildPages($("ed-pages"), bgPdf, null, 2400);   // 크게 키워 봐도 또렷하게
     const sc = (p) => p.ov.width / (p.ov.getBoundingClientRect().width || p.ov.width);   // 화면 1px = 그림 몇 px (확대해도 글·선 굵기 그대로)
-    const isFixed = (u) => fixed.some((r) => r.page === u.page && Math.abs(r.x - u.x) < 1.5 && Math.abs(r.y - u.y) < 1.5);
+    const fixIdx = (u) => fixed.findIndex((r) => { if (r.page !== u.page) return false; const ix = Math.min(u.x + u.w, r.x + r.w) - Math.max(u.x, r.x), iy = Math.min(u.y + u.h, r.y + r.h) - Math.max(u.y, r.y); return ix > 0 && iy > 0 && ix * iy > 0.5 * u.w * u.h; });   // 고정한 자리(덩어리 통째) 안의 글
+    const isFixed = (u) => fixIdx(u) >= 0;
     const free = (u) => !fields.some((f) => overlaps(u, f)) && !isFixed(u);
     await BG.prepareFonts(fields);
     // 글꼴 고르기 목록 (원래 글꼴 따르기 + 무료 글꼴 + 교회 글꼴)
@@ -445,7 +455,7 @@ requireAdmin($("gate"), async () => {
     const unask = () => { asking = null; $("tapq").hidden = true; draw(); };
     $("tq-x").onclick = unask;
     $("tq-fix").onclick = () => { if (asking) fixed.push({ page: asking.page, x: asking.x, y: asking.y, w: asking.w, h: asking.h }); unask(); };
-    $("tq-var").onclick = () => { const u = asking; if (!u) return; unask(); const nf = BG.coverField(u, unitPdf); fields.push(nf); BG.uniqueNames(fields); sel = nf; BG.prepareFonts(fields).then(draw); panel(); reveal(nf); draw(); checkSoon(); };
+    $("tq-var").onclick = () => { const u = asking; if (!u) return; unask(); const nf = BG.coverField(u, unitPdf); nf.keep = true; fields.push(nf); BG.uniqueNames(fields); sel = nf; BG.prepareFonts(fields).then(draw); panel(); reveal(nf); draw(); checkSoon(); };
     // 🔍 크게 보고 고치기: 주보를 화면 가득 (설정 창 안에서 열려도 부모 화면이 이 틀을 화면 가득 키움)
     let Z = 1;
     const setZ = (z) => {
@@ -473,7 +483,10 @@ requireAdmin($("gate"), async () => {
     }
     let chkT = 0; const checkSoon = () => { clearTimeout(chkT); chkT = setTimeout(checkOrder, 800); };
     $("fp-x").onclick = () => { sel = null; panel(); draw(); };
-    $("ed-add").onclick = () => { adding = !adding; $("ed-add").classList.toggle("primary", adding); $("ed-add").textContent = adding ? "＋ 칸 추가: 넣을 자리를 누르세요 (취소)" : "＋ 칸 추가"; pv.forEach((p) => p.box.classList.toggle("adding", adding)); };
+    const setAdding = (m) => { adding = m; $("ed-add").classList.toggle("primary", m === "text"); $("ed-add").textContent = m === "text" ? "＋ 칸 추가: 넣을 자리를 누르세요 (취소)" : "＋ 칸 추가";
+      $("ed-addimg").classList.toggle("primary", m === "img"); $("ed-addimg").textContent = m === "img" ? "📷 사진 자리를 누르세요 (취소)" : "📷 사진 칸 추가"; pv.forEach((p) => p.box.classList.toggle("adding", !!m)); };
+    $("ed-add").onclick = () => setAdding(adding === "text" ? false : "text");
+    $("ed-addimg").onclick = () => setAdding(adding === "img" ? false : "img");
     // 끌기: 칸 옮기기 / 오른쪽 아래 점으로 크기
     pv.forEach((p, i) => {
       let drag = null;
@@ -498,17 +511,18 @@ requireAdmin($("gate"), async () => {
         const d = drag; drag = null; if (!d || pinching) return;
         if (d.moved) { panel(); checkSoon(); return; }
         const q = ptOf(p, ev);
-        if (adding) { const f = BG.blankField(i, q.x, q.y, sel ? sel.fs : 10); f.name = "칸"; fields.push(f); BG.uniqueNames(fields); sel = f; $("ed-add").onclick(); BG.prepareFonts(fields).then(draw); panel(); draw(); $("fp-name").focus(); $("fp-name").select(); return; }
+        if (adding === "img") { const f = BG.imgField(i, { x: q.x - 45, y: q.y - 60, w: 90, h: 120 }); fields.push(f); BG.uniqueNames(fields); sel = f; setAdding(false); panel(); draw(); return; }   // 끌어 옮기고 파란 점으로 크기
+        if (adding) { const f = BG.blankField(i, q.x, q.y, sel ? sel.fs : 10); f.name = "칸"; fields.push(f); BG.uniqueNames(fields); sel = f; setAdding(false); BG.prepareFonts(fields).then(draw); panel(); draw(); $("fp-name").focus(); $("fp-name").select(); return; }
         const f = hit(fields, i, q);
         if (f) { sel = f; panel(); reveal(f); draw(); return; }
         if (units.length) { const pad = 4 / p.k * sc(p), u = units.filter((u) => u.page === i && q.x >= u.x - pad && q.x <= u.x + u.w + pad && q.y >= u.y - pad && q.y <= u.y + u.h + pad && !fields.some((f) => overlaps(u, f))).sort((a, b) => a.w * a.h - b.w * b.h)[0];
-          if (u) { if (isFixed(u)) fixed.splice(fixed.findIndex((r) => r.page === u.page && Math.abs(r.x - u.x) < 1.5 && Math.abs(r.y - u.y) < 1.5), 1); ask(u); return; } }   // 고정으로 둔 글도 다시 누르면 다시 물음
+          if (u) { if (isFixed(u)) fixed.splice(fixIdx(u), 1); ask(u); return; } }   // 고정으로 둔 글도 다시 누르면 다시 물음
         sel = null; unask(); panel(); draw();
       });
     });
     draw(); panel();
     // 자동 시험이 칸·글 자리를 볼 수 있게 (화면에는 영향 없음)
-    window.__bgEd = { units: () => units.filter(free).map((u) => { const p = pv[u.page], r = p.ov.getBoundingClientRect(); return { sample: u.sample, x: r.left + (u.x + u.w / 2) * p.k / sc(p), y: r.top + (u.y + u.h / 2) * p.k / sc(p) }; }), fields: () => fields.map((f) => ({ name: f.name, sample: f.sample })), fixed: () => fixed.length, sel: () => sel && sel.name };
+    window.__bgEd = { units: () => units.filter((u) => !fields.some((f) => overlaps(u, f))).map((u) => { const p = pv[u.page], r = p.ov.getBoundingClientRect(); return { sample: u.sample, x: r.left + (u.x + u.w / 2) * p.k / sc(p), y: r.top + (u.y + u.h / 2) * p.k / sc(p) }; }), fields: () => fields.map((f) => { const p = pv[f.page], r = p.ov.getBoundingClientRect(), b = f.cover || f; return { name: f.name, sample: f.sample, auto: f.auto || "", kind: f.kind || "", x: r.left + (b.x + b.w / 2) * p.k / sc(p), y: r.top + (b.y + b.h / 2) * p.k / sc(p) }; }), fixed: () => fixed.length, sel: () => sel && sel.name };
     sec.scrollIntoView({ behavior: "smooth", block: "start" });
     checkOrder();
 
@@ -585,7 +599,9 @@ requireAdmin($("gate"), async () => {
     let valsDate = "", ready = false;   // valsDate: 지금 칸 값이 어느 날짜 주보인지 (날짜를 바꾸는 사이 다른 날짜로 저장되지 않게)
     const saver = autosaver(async () => { if (!valsDate || !T) return { skip: true }; await saveBulletin(valsDate, { tplId: tplKey(), values: packValues(), ...(made && made.pdfUrl ? { pdfUrl: made.pdfUrl } : {}) }); });
     function packValues() {
-      const out = T.fields.map((f) => [f.name.slice(0, 30), String(vals[f.id] || "").slice(0, 5000)]);
+      const out = T.fields.map((f) => [f.name.slice(0, 30), f.kind === "img" ? (vals[f.id] ? "(사진)" : "") : String(vals[f.id] || "").slice(0, 5000)]);
+      // 사진(data:image…)은 4800자씩 나눠 ["#img", "칸id|번호|조각"]
+      for (const f of T.fields) if (f.kind === "img" && vals[f.id]) (String(vals[f.id]).match(/[\s\S]{1,4800}/g) || []).forEach((c, i) => out.push(["#img", `${f.id}|${i}|${c}`]));
       try { (bulletinTextNow().match(/[\s\S]{1,4800}/g) || []).slice(0, 4).forEach((x) => out.push(["#txt", x])); } catch (e) { /* 주보 글은 건너뜀 */ }
       out.push(["#tpl", "PDF 배경 · " + String(T.name || "").slice(0, 180)]);   // 어느 주보로 만든 것인지 (예배 준비가 알려 줌)
       if (sermonId) out.push(["#sermon", sermonId.slice(0, 5000)]);
@@ -595,7 +611,7 @@ requireAdmin($("gate"), async () => {
     const bulletinTextNow = () => BG.bulletinText(bgPdf, T.fields, vals, { boxes: T.mode === "sample" });
     const draw = () => { cancelAnimationFrame(raf); raf = requestAnimationFrame(() => {
       const over = {};
-      pv.forEach((p, i) => { const g = p.ov.getContext("2d"); g.clearRect(0, 0, p.ov.width, p.ov.height); Object.assign(over, BG.drawPage(g, T.fields.filter((f) => f.page === i), vals, p.k, { boxes: !!focusId, sel: focusId, px: PX() })); });
+      pv.forEach((p, i) => { const g = p.ov.getContext("2d"); g.clearRect(0, 0, p.ov.width, p.ov.height); Object.assign(over, BG.drawPage(g, T.fields.filter((f) => f.page === i), vals, p.k, { boxes: !!focusId, sel: focusId, px: PX(), onImg: () => { draw(); paintCrops(); } })); });
       for (const f of T.fields) { const w = document.querySelector(`[data-w="${f.id}"]`); if (!w) continue; const o = over[f.id] || {}; w.className = o.over ? "warn" : o.shrunk ? "ok" : ""; w.textContent = o.over ? "⚠ 칸을 넘칩니다. 글을 줄이거나 주보 설정에서 칸을 넓혀 주세요. (잘라내지 않고 그대로 넣습니다)" : o.shrunk ? "칸에 맞게 글자를 조금 줄였습니다" : ""; }
       paintDone(); orderSoon();
     }); };
@@ -627,6 +643,9 @@ requireAdmin($("gate"), async () => {
       } catch (e) { $("wk-order-b").textContent = "순서를 읽지 못했습니다: " + (e.message || e); }
     }
 
+    // 자동 시험이 칸·값·배경을 볼 수 있게 (화면에는 영향 없음)
+    const boxUnion = (f) => { const r = [{ x: f.x, y: f.y, w: f.w, h: f.h }, ...(f.cover && f.kind !== "img" ? [f.cover] : [])], x = Math.min(...r.map((q) => q.x)), y = Math.min(...r.map((q) => q.y)); return { x, y, w: Math.max(...r.map((q) => q.x + q.w)) - x, h: Math.max(...r.map((q) => q.y + q.h)) - y }; };
+    window.__bgWk = { fields: () => T ? T.fields.map((f) => ({ id: f.id, name: f.name, kind: f.kind || "", auto: f.auto || "", keep: !!(f.keep && f.cover), sample: f.sample || "", page: f.page, box: boxUnion(f) })) : [], vals: () => ({ ...vals }), bg: () => bgB };
     async function load() {
       err(); $("result").hidden = true; out = null; st("주보 불러오는 중…");
       try {
@@ -655,7 +674,7 @@ requireAdmin($("gate"), async () => {
       sermonId = ""; made = null; editing = false;
       if (mine && mine.tplId === tplKey()) {
         const m = byName(mine); sermonId = tag(mine, "#sermon");
-        vals = Object.fromEntries(T.fields.map((f) => [f.id, m.has(f.name) ? m.get(f.name) : f.sample || ""]));
+        vals = Object.fromEntries(T.fields.map((f) => [f.id, f.kind === "img" ? imgsOf(mine)[f.id] || "" : m.has(f.name) ? m.get(f.name) : f.sample || ""]));
         const mk = tag(mine, "#made").split("|");
         if (+mk[0]) made = { at: +mk[0], hash: mk[1] || "", pdfUrl: mine.pdfUrl || "" };
         else if (mine.pdfUrl) made = { at: +mine.at || Date.now(), hash: valuesHash(), pdfUrl: mine.pdfUrl };   // 예전에 만든 주보 (지문 없음): 지금 글을 만든 글로 봄
@@ -673,7 +692,7 @@ requireAdmin($("gate"), async () => {
       const other = !!(mine && mine.tplId && mine.tplId !== tplKey());
       const items = other ? [] : Object.values((deck && deck.items) || {}).filter(Boolean);
       const auto = autoValues(T.fields.filter((f) => !f.rare).map((f) => f.name), { date, items, prev: { date, values: Object.entries(shifted) } });   // 날짜·호수는 이미 넘김
-      vals = Object.fromEntries(T.fields.map((f) => [f.id, f.rare ? start[f.name] : auto[f.name] != null ? auto[f.name] : shifted[f.name]]));
+      vals = Object.fromEntries(T.fields.map((f) => [f.id, f.kind === "img" ? imgsOf(prev)[f.id] || "" : f.rare ? start[f.name] : auto[f.name] != null ? auto[f.name] : shifted[f.name]]));
       const changed = T.fields.filter((f) => vals[f.id] !== start[f.name]).map((f) => f.name);
       $("wk-auto").textContent = (prev ? "지난주 주보에서 시작했습니다." : "처음이라 올린 주보의 글에서 시작했습니다.") + (changed.length ? ` 저절로 바꾼 칸: ${changed.slice(0, 8).join(", ")}${changed.length > 8 ? " 등" : ""}` : "");
       saver.touch();
@@ -749,14 +768,46 @@ requireAdmin($("gate"), async () => {
     }
     $("wk-sermon-go").onclick = () => sermonFill().catch((e) => err(e));
     $("wk-sermon-file").onchange = () => { const f = $("wk-sermon-file").files[0]; $("wk-sermon-file").value = ""; if (f) sermonFill({ local: f }).catch((e) => err(e)); };
+    /** 저장된 주보의 사진 조각들 → { 칸id: data:image… } */
+    function imgsOf(b) {
+      const parts = {};
+      for (const v of (b && b.values) || []) if (v && v[0] === "#img") { const m = String(v[1]).match(/^([^|]+)\|(\d+)\|([\s\S]*)$/); if (m) (parts[m[1]] = parts[m[1]] || [])[+m[2]] = m[3]; }
+      return Object.fromEntries(Object.entries(parts).map(([k, a]) => [k, a.join("")]));
+    }
+    /** 고른 사진 → 긴 쪽 1000px JPEG (data: 주소) */
+    async function shrinkImage(file) {
+      const url = URL.createObjectURL(file);
+      try {
+        const im = await new Promise((ok, bad) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => bad(new Error("사진을 읽지 못했습니다: " + file.name)); i.src = url; });
+        const r = Math.min(1, 1000 / Math.max(im.naturalWidth, im.naturalHeight)), c = document.createElement("canvas");
+        c.width = Math.max(1, Math.round(im.naturalWidth * r)); c.height = Math.max(1, Math.round(im.naturalHeight * r));
+        const g = c.getContext("2d"); g.fillStyle = "#fff"; g.fillRect(0, 0, c.width, c.height); g.drawImage(im, 0, 0, c.width, c.height);
+        return c.toDataURL("image/jpeg", 0.82);
+      } finally { URL.revokeObjectURL(url); }
+    }
     function renderForm() {
       const row = (f) => { const v = vals[f.id] || "", long = f.lines > 1 || isLong(f.name) || v.includes("\n");
         return `<div class="wkf" id="wkf-${f.id}"><label for="in-${f.id}">${esc(f.name)}${T.pages.length > 1 ? ` <span class="muted" style="font-weight:400">(${f.page + 1}쪽)</span>` : ""}</label>
           <canvas class="wkc" data-c="${f.id}" title="주보에서 이 칸의 자리 (누르면 큰 주보 그림에서 보여 줌)"></canvas>
           ${long ? `<textarea id="in-${f.id}" data-id="${f.id}" rows="${Math.min(12, Math.max(2, (f.lines || 1) + 1))}">${esc(v)}</textarea>` : `<input type="text" id="in-${f.id}" data-id="${f.id}" value="${esc(v)}" enterkeyhint="next">`}
           <span data-w="${f.id}"></span></div>`; };
+      const imgRow = (f) => `<div class="wkf" id="wkf-${f.id}"><label>${esc(f.name)}${T.pages.length > 1 ? ` <span class="muted" style="font-weight:400">(${f.page + 1}쪽)</span>` : ""}</label>
+          <canvas class="wkc" data-c="${f.id}" title="주보에서 이 사진의 자리"></canvas>
+          <div class="row"><label class="btn" style="cursor:pointer">📷 사진 고르기<input type="file" accept="image/*" data-img="${f.id}" hidden></label><button class="btn" type="button" data-img-reset="${f.id}"${vals[f.id] ? "" : " hidden"}>↩ 원래 사진으로</button><span class="muted" style="font-size:13px">${vals[f.id] ? "바꾼 사진이 들어갑니다" : "원래 사진 그대로"}</span></div></div>`;
       const all = ordered().filter((f) => !f.same);   // 다른 칸과 같은 값을 쓰는 칸은 따로 묻지 않음
-      $("wk-fields").innerHTML = all.filter((f) => !f.rare).map(row).join("");
+      // 주요 칸(예배 순서·날짜·소식…) 먼저, 그 밖의 글 덩어리·사진은 접어 둠 (고친 칸은 늘 위에)
+      const more = (f) => f.auto === "block" && !/^교회소식\d*$/.test(f.name) && BG.unchanged(f, vals[f.id]);
+      const texts = all.filter((f) => !f.rare && f.kind !== "img");
+      $("wk-fields").innerHTML = texts.filter((f) => !more(f)).map(row).join("");
+      const mo = texts.filter(more), im = all.filter((f) => f.kind === "img");
+      $("wk-more").hidden = !mo.length; $("wk-more-sum").textContent = `📝 그 밖의 글 ${mo.length}곳 (광고·명단·안내…) 고치기`; $("wk-more-fields").innerHTML = mo.map(row).join("");
+      $("wk-imgs").hidden = !im.length; $("wk-imgs-sum").textContent = `📷 사진 ${im.length}곳 바꾸기`; $("wk-imgs-fields").innerHTML = im.map(imgRow).join("");
+      document.querySelectorAll("[data-img]").forEach((el) => el.onchange = async () => {
+        const file = el.files[0]; el.value = ""; if (!file) return;
+        try { vals[el.dataset.img] = await shrinkImage(file); } catch (e) { err(e); return; }
+        out = null; $("result").hidden = true; renderForm(); $("wk-imgs").open = true; draw(); saver.touch();
+      });
+      document.querySelectorAll("[data-img-reset]").forEach((el) => el.onclick = () => { vals[el.dataset.imgReset] = ""; out = null; $("result").hidden = true; renderForm(); $("wk-imgs").open = true; draw(); saver.touch(); });
       const rare = all.filter((f) => f.rare);
       $("wk-rare").hidden = !rare.length; $("wk-rare-sum").textContent = `가끔 바뀌는 칸 ${rare.length}개 (표어 등)`; $("wk-rare-fields").innerHTML = rare.map(row).join("");
       document.querySelectorAll("[data-id]").forEach((el) => {
@@ -783,7 +834,7 @@ requireAdmin($("gate"), async () => {
       cv.width = Math.round(css * dpr); cv.height = Math.round((y1 - y0) * k * dpr); cv.style.height = (y1 - y0) * k + "px";
       const g = cv.getContext("2d"); g.fillStyle = "#fff"; g.fillRect(0, 0, cv.width, cv.height);
       g.drawImage(img, x0 * s, y0 * s, (x1 - x0) * s, (y1 - y0) * s, 0, 0, cv.width, cv.height);
-      g.save(); g.translate(-x0 * k * dpr, -y0 * k * dpr); BG.drawPage(g, T.fields.filter((x) => x.page === f.page), vals, k * dpr, {}); g.restore();
+      g.save(); g.translate(-x0 * k * dpr, -y0 * k * dpr); BG.drawPage(g, T.fields.filter((x) => x.page === f.page), vals, k * dpr, { onImg: () => paintCrop(id) }); g.restore();
       g.strokeStyle = "#e8590c"; g.lineWidth = 2.5 * dpr; g.strokeRect((f.x - x0) * k * dpr - 3 * dpr, (f.y - y0) * k * dpr - 2 * dpr, f.w * k * dpr + 6 * dpr, f.h * k * dpr + 4 * dpr);
     }
     function focusField(id) {
