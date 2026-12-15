@@ -19,6 +19,17 @@ html.setup .wk-only, html:not(.setup) .su-only { display: none !important; }
 .fp .row { gap: 6px; flex-wrap: wrap; }
 .fp input[type=number] { width: 72px; }
 .seg .btn.on { background: var(--blue, #1971c2); color: #fff; }
+#wk-pages { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+#wk-pages.zoom .bgp { width: 220%; }
+#wk-pages .bgp canvas { cursor: pointer; }
+.wk-tip { margin: 0 0 6px; font-size: 15px; background: #e7f5ff; border-radius: 10px; padding: 8px 10px; }
+.ied { position: absolute; z-index: 5; background: #fff; border: 2px solid #1971c2; border-radius: 10px; box-shadow: 0 6px 24px rgba(0,0,0,.28); padding: 6px; display: grid; gap: 4px; }
+.ied b { font-size: 13px; color: #1971c2; }
+.ied textarea { font-size: 18px; line-height: 1.4; width: 100%; box-sizing: border-box; resize: none; border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px; min-height: 2.2em; font-family: inherit; }
+.ied .row { gap: 6px; }
+.ied .btn { padding: 4px 10px; font-size: 14px; }
+#wk-changed { gap: 6px; margin: 4px 0; }
+#wk-changed button { font-size: 13px; padding: 3px 10px; border-radius: 14px; border: 1px solid #2b8a3e; background: #ebfbee; color: #2b8a3e; }
 .wkf { display: grid; gap: 4px; padding: 8px 0; border-bottom: 1px solid var(--line); }
 .wkf label { font-weight: 700; }
 .wkf .warn { color: #c92a2a; font-size: 13px; }
@@ -186,15 +197,18 @@ html.big .fp { position: fixed; left: 0; right: 0; bottom: 0; z-index: 63; max-h
         <div class="row"><button class="btn primary" id="wk-sermon-go" type="button">📜 최신 설교 원고로 채우기</button><label class="btn" style="cursor:pointer">📎 이 기기에서 원고 고르기<input type="file" id="wk-sermon-file" accept=".hwp,.hwpx,.docx,.txt,text/plain,application/vnd.openxmlformats-officedocument.wordprocessingml.document" hidden></label></div>
         <p id="wk-sermon" class="muted" style="margin:6px 0 0"></p>
       </div>
-      <div class="wk-step"><h3><span class="wk-no">2</span> 나머지 칸 채우기</h3>
+      <div class="wk-step"><h3><span class="wk-no">2</span> 주보에서 고칠 글 누르기</h3>
         <p id="wk-auto" class="muted" style="margin:0 0 4px"></p>
-        <p class="muted" style="font-size:13px;margin:0">💾 고친 글은 <b>저절로 저장</b>됩니다. 주보 그림의 칸을 누르면 그 칸으로 갑니다. 칸마다 <b style="color:#e8590c">주황 네모</b>가 주보에서 그 글이 들어가는 자리입니다.</p>
-        <div class="row pv-bar"><span id="wk-st" class="prog"></span></div>
+        <p class="wk-tip">✏ 주보 그림에서 <b>고칠 글을 누르면</b> 그 자리에 큰 글씨 칸이 열립니다. 고치고 <b>엔터</b>를 누르면 끝입니다. (여러 줄 글은 빈 줄에서 엔터, 또는 바깥을 누르면 끝) 고친 글은 저절로 저장됩니다.</p>
+        <div class="row pv-bar"><span id="wk-st" class="prog"></span><span class="grow"></span><button class="btn" id="wk-zoom" type="button">🔍 크게 보기</button></div>
+        <div id="wk-changed" class="chips" hidden></div>
         <div id="wk-pages"></div>
+        <details id="wk-list"><summary class="muted" style="padding:8px 0">📋 칸 목록으로 고치기 (필요할 때만)</summary>
         <div id="wk-fields"></div>
         <details id="wk-more" hidden><summary id="wk-more-sum" style="font-weight:700;padding:8px 0"></summary><p class="muted" style="font-size:13px;margin:0">주보의 다른 글도 여기서 고칠 수 있습니다. 고치지 않은 글은 원래 주보 그대로 찍힙니다.</p><div id="wk-more-fields"></div></details>
         <details id="wk-imgs" hidden><summary id="wk-imgs-sum" style="font-weight:700;padding:8px 0"></summary><p class="muted" style="font-size:13px;margin:0">사진을 고르면 그 자리에 꽉 차게 들어갑니다. 고르지 않으면 원래 주보 그대로입니다.</p><div id="wk-imgs-fields"></div></details>
         <details id="wk-rare" hidden><summary id="wk-rare-sum"></summary><div id="wk-rare-fields"></div></details>
+        </details>
         <details id="wk-order" style="margin-top:10px"><summary>⛪ 예배 PPT로 넘어갈 순서 보기</summary><div id="wk-order-b" class="muted" style="font-size:14px;line-height:1.7;padding:6px 0"></div></details>
       </div>
       <div class="wk-step"><h3><span class="wk-no">3</span> 주보 만들기</h3>
@@ -244,19 +258,19 @@ const PX = () => Math.min(2, window.devicePixelRatio || 1);
 /** el 안에 쪽마다 <div.bgp><img><canvas> */
 /** 예전 방식으로 찾은 칸(글자 조각·'칸1' 이름)을 새 방식으로 다시 찾아 틀을 고쳐 저장. 사람이 직접 만든 칸은 그대로 둠.
  *  tpl.fv = 칸 찾기 판 (2 = 낱말 단위·주보 이름표). 돌려줌: 새 틀 파일 id 또는 "" */
-const FIND_VERSION = 4;   // 3: 예배 순서 값·날짜도 칸으로 (공란 PDF에 글이 남아 있어도) · 4: 그 밖의 글 덩어리 전부·사진도 칸으로
+const FIND_VERSION = 5;   // 5: 공란에 남은 표시·직분까지·헌금 칸 같은 너비·표 칸 이름·숨은 옛 글 빼기 · 3: 예배 순서 값·날짜도 칸으로 (공란 PDF에 글이 남아 있어도) · 4: 그 밖의 글 덩어리 전부·사진도 칸으로
 async function refindFields(tpl, K) {
   if ((tpl.fv || 0) >= FIND_VERSION || !/^(diff|cover)$/.test(tpl.mode || "")) return "";
-  if ((tpl.fv || 0) >= 3 || tpl.mode === "cover") {   // 이미 고른 칸은 그대로 두고, 남은 글 덩어리·사진만 더함
-    tpl.fields = BG.uniqueNames([...tpl.fields, ...BG.blockFields(K, tpl.fields, tpl.fixed || []), ...BG.imageFields(K, tpl.fields)]);
-    tpl.fv = FIND_VERSION; tpl.at = Date.now();
-    return (await callGas("bgPut", { kind: "tpl", name: tpl.name, base64: b64(new TextEncoder().encode(BG.packTemplate(tpl))) })).id || "";
+  // 5: 공란에 남은 표시·직분까지 칸에, 헌금 칸 같은 너비, 표 칸 이름, 숨은 옛 글 빼기 → 처음부터 다시 찾음 (사람이 만든 칸·고정은 그대로)
+  let F = K;
+  if (tpl.mode === "diff") {
+    if (!tpl.filled || tpl.filled === tpl.bg) return "";
+    F = await BG.openPdf(await fileBytes(tpl.filled));
+    if (F.pages.length !== K.pages.length) return "";
   }
-  if (!tpl.filled || tpl.filled === tpl.bg) return "";
-  const F = await BG.openPdf(await fileBytes(tpl.filled));
-  if (F.pages.length !== K.pages.length) return "";
-  const found = BG.findAllFields(F, K); if (!found.length) return "";
-  const hand = tpl.fields.filter((f) => !f.orig);   // [＋ 칸 추가]로 사람이 만든 칸
+  const found = tpl.mode === "diff" ? BG.findAllFields(F, K, { fixed: tpl.fixed || [] }) : BG.findAllFields(K, null, { fixed: tpl.fixed || [] });
+  if (!found.length) return "";
+  const hand = tpl.fields.filter((f) => !f.orig || f.kind === "img" && !found.some((g) => g.kind === "img" && Math.abs(g.x - f.x) < 3 && Math.abs(g.y - f.y) < 3));   // 사람이 만든 칸(글·사진)
   tpl.fields = BG.uniqueNames([...found, ...hand]); tpl.fv = FIND_VERSION; tpl.at = Date.now();
   return (await callGas("bgPut", { kind: "tpl", name: tpl.name, base64: b64(new TextEncoder().encode(BG.packTemplate(tpl))) })).id || "";
 }
@@ -611,7 +625,12 @@ requireAdmin($("gate"), async () => {
     const bulletinTextNow = () => BG.bulletinText(bgPdf, T.fields, vals, { boxes: T.mode === "sample" });
     const draw = () => { cancelAnimationFrame(raf); raf = requestAnimationFrame(() => {
       const over = {};
-      pv.forEach((p, i) => { const g = p.ov.getContext("2d"); g.clearRect(0, 0, p.ov.width, p.ov.height); Object.assign(over, BG.drawPage(g, T.fields.filter((f) => f.page === i), vals, p.k, { boxes: !!focusId, sel: focusId, px: PX(), onImg: () => { draw(); paintCrops(); } })); });
+      pv.forEach((p, i) => { const g = p.ov.getContext("2d"); g.clearRect(0, 0, p.ov.width, p.ov.height); Object.assign(over, BG.drawPage(g, T.fields.filter((f) => f.page === i), vals, p.k, { boxes: false, sel: focusId, px: PX(), onImg: () => { draw(); paintCrops(); } }));
+        // 이번에 고친 칸: 얇은 초록 테두리 (인쇄물에는 안 나옴)
+        g.save(); g.lineWidth = Math.max(1.5, p.k * 0.8); g.strokeStyle = "rgba(43,138,62,.85)";
+        for (const f of T.fields) if (f.page === i && changedF(f)) { const b = boxUnion(f); g.strokeRect((b.x - 2) * p.k, (b.y - 2) * p.k, (b.w + 4) * p.k, (b.h + 4) * p.k); }
+        if (focusId) { const f = T.fields.find((x) => x.id === focusId); if (f && f.page === i) { const b = boxUnion(f); g.strokeStyle = "#1971c2"; g.lineWidth = Math.max(2, p.k); g.strokeRect((b.x - 2) * p.k, (b.y - 2) * p.k, (b.w + 4) * p.k, (b.h + 4) * p.k); } }
+        g.restore(); });
       for (const f of T.fields) { const w = document.querySelector(`[data-w="${f.id}"]`); if (!w) continue; const o = over[f.id] || {}; w.className = o.over ? "warn" : o.shrunk ? "ok" : ""; w.textContent = o.over ? "⚠ 칸을 넘칩니다. 글을 줄이거나 주보 설정에서 칸을 넓혀 주세요. (잘라내지 않고 그대로 넣습니다)" : o.shrunk ? "칸에 맞게 글자를 조금 줄였습니다" : ""; }
       paintDone(); orderSoon();
     }); };
@@ -630,7 +649,7 @@ requireAdmin($("gate"), async () => {
       $("wk-dirty").hidden = !dirty;
       $("make").textContent = made ? "📰 주보 다시 만들기 (드라이브의 PDF를 새 것으로 바꿈)" : "📰 주보 만들기";
     }
-    $("wk-edit").onclick = () => { editing = true; $("result").hidden = true; paintDone(); const first = document.querySelector("#wk-fields [data-id]"); $("wk-body").scrollIntoView({ behavior: "smooth", block: "start" }); if (first) setTimeout(() => first.focus({ preventScroll: true }), 400); };
+    $("wk-edit").onclick = () => { editing = true; $("result").hidden = true; paintDone(); $("wk-pages").scrollIntoView({ behavior: "smooth", block: "start" }); };
     /** ⛪ 예배 PPT로 넘어갈 순서: 예배 준비 [주보에서 채우기]와 같은 방법으로 지금 주보 글을 읽어 보여 줌 */
     let orderT = 0;
     const orderSoon = () => { clearTimeout(orderT); orderT = setTimeout(paintOrder, 700); };
@@ -645,7 +664,10 @@ requireAdmin($("gate"), async () => {
 
     // 자동 시험이 칸·값·배경을 볼 수 있게 (화면에는 영향 없음)
     const boxUnion = (f) => { const r = [{ x: f.x, y: f.y, w: f.w, h: f.h }, ...(f.cover && f.kind !== "img" ? [f.cover] : [])], x = Math.min(...r.map((q) => q.x)), y = Math.min(...r.map((q) => q.y)); return { x, y, w: Math.max(...r.map((q) => q.x + q.w)) - x, h: Math.max(...r.map((q) => q.y + q.h)) - y }; };
-    window.__bgWk = { fields: () => T ? T.fields.map((f) => ({ id: f.id, name: f.name, kind: f.kind || "", auto: f.auto || "", keep: !!(f.keep && f.cover), sample: f.sample || "", page: f.page, box: boxUnion(f) })) : [], vals: () => ({ ...vals }), bg: () => bgB };
+    window.__bgWk = { fields: () => T ? T.fields.map((f) => ({ id: f.id, name: f.name, kind: f.kind || "", auto: f.auto || "", keep: !!(f.keep && f.cover), sample: f.sample || "", page: f.page, w: f.w, cover: !!f.cover, box: boxUnion(f) })) : [], vals: () => ({ ...vals }), bg: () => bgB,
+      // 칸 가운데의 화면 자리 (시험이 그 자리를 눌러 봄)
+      at: (id) => { const f = T && T.fields.find((x) => x.id === id), p = f && pv[f.page]; if (!p) return null; const b = boxUnion(f), r = p.ov.getBoundingClientRect(), s = r.width / bgPdf.pages[f.page].w; return { x: r.left + (b.x + Math.min(b.w, 40) / 2) * s, y: r.top + (b.y + Math.min(b.h, 14) / 2) * s }; },
+      open: () => ied && ied.f.id };
     async function load() {
       err(); $("result").hidden = true; out = null; st("주보 불러오는 중…");
       try {
@@ -655,12 +677,12 @@ requireAdmin($("gate"), async () => {
         let renewed = false;
         try { st("주보 칸을 새 방식으로 다시 찾는 중…"); const id = await refindFields(T, bgPdf); if (id) { f.id = id; renewed = true; } } catch (e) { console.warn("칸 다시 찾기 건너뜀", e); }
         await BG.prepareFonts(T.fields);
-        pv = await buildPages($("wk-pages"), bgPdf);
-        pv.forEach((p, i) => p.ov.addEventListener("click", (ev) => { const fl = hit(T.fields, i, ptOf(p, ev), 6); if (fl) focusField(fl.id); }));
+        closeEd(); pv = await buildPages($("wk-pages"), bgPdf, null, 1800);   // 크게 보기에도 또렷하게
+        pv.forEach((p, i) => p.ov.addEventListener("click", (ev) => { const q = ptOf(p, ev), fl = hitB(i, q); if (fl) openEd(fl); }));
         await fillValues(); renderForm(); draw(); st(""); ready = true;
         // 불러오는 사이에 날짜를 바꿨으면 바꾼 날짜로 다시 (예전엔 '읽지 못함' 오류가 나고 지난 날짜 값이 남았음)
         if (valsDate !== $("date").value) { await saver.flush(); saver.reset(); await fillValues(); renderForm(); draw(); }
-        if (renewed) $("wk-auto").textContent = `주보 칸을 새로 찾았습니다: 주보에 적힌 이름(${T.fields.slice(0, 6).map((x) => x.name).join(", ")}${T.fields.length > 6 ? " …" : ""})으로 부르고, 칸마다 주보의 자리를 주황 네모로 보여 드립니다.`;
+        if (renewed) $("wk-auto").textContent = "주보를 새 방식으로 다시 읽었습니다. 아래 주보 그림에서 고칠 글을 누르세요.";
         sermonHint().catch((e) => console.warn("설교 원고 건너뜀", e));
       } catch (e) { st(""); err(newBridge(e)); }
     }
@@ -679,6 +701,7 @@ requireAdmin($("gate"), async () => {
         if (+mk[0]) made = { at: +mk[0], hash: mk[1] || "", pdfUrl: mine.pdfUrl || "" };
         else if (mine.pdfUrl) made = { at: +mine.at || Date.now(), hash: valuesHash(), pdfUrl: mine.pdfUrl };   // 예전에 만든 주보 (지문 없음): 지금 글을 만든 글로 봄
         $("wk-auto").textContent = made ? "" : "이번 주에 고치던 내용입니다.";
+        startVals = { ...vals };   // 고친 곳 = 이 화면을 연 뒤 고친 칸
         return;
       }
       const prev = prev0 && prev0.tplId === tplKey() ? prev0 : null;
@@ -694,6 +717,7 @@ requireAdmin($("gate"), async () => {
       const auto = autoValues(T.fields.filter((f) => !f.rare).map((f) => f.name), { date, items, prev: { date, values: Object.entries(shifted) } });   // 날짜·호수는 이미 넘김
       vals = Object.fromEntries(T.fields.map((f) => [f.id, f.kind === "img" ? imgsOf(prev)[f.id] || "" : f.rare ? start[f.name] : auto[f.name] != null ? auto[f.name] : shifted[f.name]]));
       const changed = T.fields.filter((f) => vals[f.id] !== start[f.name]).map((f) => f.name);
+      startVals = { ...vals };
       $("wk-auto").textContent = (prev ? "지난주 주보에서 시작했습니다." : "처음이라 올린 주보의 글에서 시작했습니다.") + (changed.length ? ` 저절로 바꾼 칸: ${changed.slice(0, 8).join(", ")}${changed.length > 8 ? " 등" : ""}` : "");
       saver.touch();
     }
@@ -811,15 +835,16 @@ requireAdmin($("gate"), async () => {
       const rare = all.filter((f) => f.rare);
       $("wk-rare").hidden = !rare.length; $("wk-rare-sum").textContent = `가끔 바뀌는 칸 ${rare.length}개 (표어 등)`; $("wk-rare-fields").innerHTML = rare.map(row).join("");
       document.querySelectorAll("[data-id]").forEach((el) => {
-        el.oninput = () => { vals[el.dataset.id] = el.value; out = null; $("result").hidden = true; draw(); paintCrop(el.dataset.id); saver.touch(); };
+        el.oninput = () => { vals[el.dataset.id] = el.value; out = null; $("result").hidden = true; draw(); paintCrop(el.dataset.id); paintChanged(); saver.touch(); };
         el.onfocus = () => { focusId = el.dataset.id; draw(); };
         el.onblur = () => setTimeout(() => { if (!document.activeElement || !document.activeElement.dataset || !document.activeElement.dataset.id) { focusId = null; draw(); } }, 150);
       });
       document.querySelectorAll("canvas.wkc").forEach((cv) => { cv.onclick = () => { const p = pv[(T.fields.find((f) => f.id === cv.dataset.c) || {}).page]; focusId = cv.dataset.c; draw(); if (p) p.box.scrollIntoView({ behavior: "smooth", block: "center" }); }; });
-      paintCrops();
+      paintCrops(); paintChanged();
     }
     /** 칸마다 '주보의 이 자리' 작은 그림: 공란 주보에서 칸 둘레(왼쪽 이름표까지)를 잘라 이번 주 글을 얹고 주황 네모 */
-    function paintCrops() { for (const f of T.fields) paintCrop(f.id); }
+    function paintCrops() { if (!$("wk-list").open) return; for (const f of T.fields) paintCrop(f.id); }
+    $("wk-list").addEventListener("toggle", () => { if ($("wk-list").open) { renderForm(); } });
     function paintCrop(id) {
       const cv = document.querySelector(`canvas.wkc[data-c="${id}"]`), f = T.fields.find((x) => x.id === id), P = f && bgPdf.pages[f.page], img = f && pv[f.page] && pv[f.page].img;
       if (!cv || !P || !img) return;
@@ -837,13 +862,64 @@ requireAdmin($("gate"), async () => {
       g.save(); g.translate(-x0 * k * dpr, -y0 * k * dpr); BG.drawPage(g, T.fields.filter((x) => x.page === f.page), vals, k * dpr, { onImg: () => paintCrop(id) }); g.restore();
       g.strokeStyle = "#e8590c"; g.lineWidth = 2.5 * dpr; g.strokeRect((f.x - x0) * k * dpr - 3 * dpr, (f.y - y0) * k * dpr - 2 * dpr, f.w * k * dpr + 6 * dpr, f.h * k * dpr + 4 * dpr);
     }
-    function focusField(id) {
-      const el = $("in-" + id); if (!el) return;
-      if ($("wk-body").hidden) { editing = true; paintDone(); }
-      if (el.closest("details")) el.closest("details").open = true;
-      el.scrollIntoView({ behavior: "smooth", block: "center" }); el.focus({ preventScroll: true });
-      const w = $("wkf-" + id); w.classList.add("hl"); setTimeout(() => w.classList.remove("hl"), 1500);
+    function focusField(id) { const f = T.fields.find((x) => x.id === id); if (f) openEd(f); }
+    /* ---------- 주보 그림에서 바로 고치기: 글을 누르면 그 자리에 큰 글씨 칸, 엔터로 끝 ---------- */
+    let ied = null, startVals = {};
+    const changedF = (f) => f.kind === "img" ? (vals[f.id] || "") !== (startVals[f.id] || "") : String(vals[f.id] ?? "") !== String(startVals[f.id] ?? "");
+    /** 누른 자리의 칸 (가림 네모까지 포함, 작은 칸 먼저) */
+    const hitB = (i, q) => { const pad = 4; const c = T.fields.filter((f) => f.page === i && !f.same).filter((f) => { const b = boxUnion(f); return q.x >= b.x - pad && q.x <= b.x + b.w + pad && q.y >= b.y - pad && q.y <= b.y + b.h + pad; }); return c.sort((a, b) => boxUnion(a).w * boxUnion(a).h - boxUnion(b).w * boxUnion(b).h)[0] || null; };
+    function paintChanged() {
+      const ch = T ? ordered().filter((f) => !f.same && changedF(f)) : [];
+      $("wk-changed").hidden = !ch.length;
+      $("wk-changed").innerHTML = ch.length ? `<span class="muted" style="font-size:13px">고친 곳 ${ch.length}곳:</span>` + ch.map((f) => `<button type="button" data-go="${f.id}">${esc(f.name)}</button>`).join("") : "";
+      $("wk-changed").querySelectorAll("[data-go]").forEach((b) => b.onclick = () => focusField(b.dataset.go));
     }
+    function closeEd(revert) {
+      if (!ied) return;
+      const { f, el, v0 } = ied; ied = null; el.remove();
+      if (revert) { vals[f.id] = v0; saver.touch(); }
+      focusId = null; draw(); paintChanged();
+      const li = $("in-" + f.id); if (li && f.kind !== "img") li.value = vals[f.id] ?? "";
+    }
+    function openEd(f) {
+      closeEd();
+      if ($("wk-body").hidden) { editing = true; paintDone(); }
+      const p = pv[f.page]; if (!p) return;
+      const P = bgPdf.pages[f.page], W = p.box.clientWidth, sc = W / P.w, b = boxUnion(f);
+      const multi = f.kind !== "img" && ((f.lines || 1) > 1 || String(vals[f.id] ?? "").includes("\n"));
+      const el = document.createElement("div"); el.className = "ied"; el.dataset.ied = f.id;
+      const edW = Math.min(W - 8, Math.max(b.w * sc + 24, Math.min(340, W - 8)));
+      el.style.width = edW + "px"; el.style.left = Math.max(4, Math.min(b.x * sc - 8, W - edW - 4)) + "px"; el.style.top = Math.max(0, b.y * sc - 30) + "px";
+      if (f.kind === "img") {
+        el.innerHTML = `<b>${esc(f.name)}</b><div class="row"><label class="btn primary" style="cursor:pointer">📷 사진 바꾸기<input type="file" accept="image/*" hidden></label><button class="btn" type="button" data-a="reset"${vals[f.id] ? "" : " hidden"}>↩ 원래 사진</button><button class="btn" type="button" data-a="x">닫기</button></div>`;
+        el.querySelector("input").onchange = async (e) => { const file = e.target.files[0]; if (!file) return; try { vals[f.id] = await shrinkImage(file); } catch (er) { err(er); return; } out = null; $("result").hidden = true; saver.touch(); closeEd(); };
+        el.querySelector('[data-a="reset"]').onclick = () => { vals[f.id] = ""; out = null; saver.touch(); closeEd(); };
+        el.querySelector('[data-a="x"]').onclick = () => closeEd();
+      } else {
+        el.innerHTML = `<b>${esc(f.name)}</b><textarea rows="1" autocomplete="off" enterkeyhint="${multi ? "enter" : "done"}"></textarea><div class="row"><button class="btn" type="button" data-a="undo">↩ 원래대로</button><span class="grow"></span><span class="muted" style="font-size:12px">${multi ? "빈 줄에서 엔터 = 끝" : "엔터 = 끝"}</span></div>`;
+        const ta = el.querySelector("textarea"), fit = () => { ta.style.height = "auto"; ta.style.height = Math.min(window.innerHeight * 0.45, ta.scrollHeight + 2) + "px"; };
+        ta.value = String(vals[f.id] ?? "");
+        const put = () => { vals[f.id] = ta.value; out = null; $("result").hidden = true; draw(); saver.touch(); fit(); };
+        ta.oninput = put;
+        // 엔터: 한 줄 칸은 끝, 여러 줄 칸은 빈 줄에서 엔터를 한 번 더 누르면 끝 (한글 입력 중에도 되게 beforeinput으로)
+        ta.addEventListener("beforeinput", (e) => {
+          if (e.inputType !== "insertLineBreak" && e.inputType !== "insertParagraph") return;
+          const pos = ta.selectionStart, before = ta.value.slice(0, pos);
+          if (!multi || pos === ta.value.length && (before === "" || before.endsWith("\n"))) { e.preventDefault(); ta.value = ta.value.replace(/\n+$/, ""); put(); closeEd(); }
+        });
+        ta.addEventListener("keydown", (e) => { if (e.key === "Escape") { e.preventDefault(); closeEd(true); } });
+        el.querySelector('[data-a="undo"]').onclick = () => { ta.value = String(startVals[f.id] ?? ""); put(); ta.focus(); };
+        setTimeout(fit, 0);
+      }
+      ied = { f, el, v0: vals[f.id] };
+      p.box.appendChild(el);
+      focusId = f.id; draw();
+      el.scrollIntoView({ block: "center", behavior: "smooth" });
+      const ta = el.querySelector("textarea"); if (ta) { ta.focus({ preventScroll: true }); ta.setSelectionRange(ta.value.length, ta.value.length); }
+    }
+    // 바깥을 누르면 끝 (다른 글을 누르면 그 글이 열림)
+    document.addEventListener("pointerdown", (e) => { if (ied && !ied.el.contains(e.target)) closeEd(); }, true);
+    $("wk-zoom").onclick = () => { closeEd(); const z = $("wk-pages").classList.toggle("zoom"); $("wk-zoom").textContent = z ? "🔍 작게 보기" : "🔍 크게 보기"; };
     $("wk-tpl").onchange = async () => { await saver.flush(); await set(ref(rtdb, "private/bulletinTpl"), "bg:" + $("wk-tpl").value).catch(() => {}); load(); };
     onDatePick($("date"), async () => { await saver.flush(); saver.reset(); $("result").hidden = true; out = null; $("wk-sermon").textContent = ""; if (T && ready) { await fillValues(); renderForm(); draw(); sermonHint().catch((e) => console.warn("설교 원고 건너뜀", e)); } });
 
