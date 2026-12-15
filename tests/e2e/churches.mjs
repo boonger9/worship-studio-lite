@@ -43,6 +43,7 @@ const base = `http://localhost:${srv.address().port}/`;
 const browser = await chromium.launch();
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 async function waitFor(fn, ms = 60000, step = 500) { const t = Date.now(); while (Date.now() - t < ms) { if (await fn()) return true; await sleep(step); } return false; }
+const RED = "iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAIAAABLbSncAAAAEUlEQVR4nGO4IyeHFTEMLQkAid1GAXiz9RcAAAAASUVORK5CYII=";   // 8×8 빨간 사진
 const PNG = "iVBORw0KGgoAAAANSUhEUgAAABAAAAAJCAIAAAC0SDtlAAAAEklEQVR4nGP4TyJgGNUwKDQAALtPrmBp03xDAAAAAElFTkSuQmCC";
 const hymnFiles = Array.from({ length: 645 }, (_, i) => ({ id: "H" + (i + 1), name: String(i + 1).padStart(3, "0") + ".jpg", mime: "image/jpeg", dir: "" }));
 const respFiles = Array.from({ length: 140 }, (_, i) => ({ id: "R" + (i + 1), name: "교독문" + String(i + 1).padStart(3, "0") + ".jpg", mime: "image/jpeg", dir: "" }));
@@ -50,7 +51,7 @@ const respFiles = Array.from({ length: 140 }, (_, i) => ({ id: "R" + (i + 1), na
 /** 교회 하나: 가짜 데이터베이스·가짜 드라이브 다리(Apps Script)를 가진 새 브라우저 */
 async function newChurch(ch, edition) {
   const ctx = await browser.newContext(PHONE ? { ...devices["Pixel 7"] } : { viewport: { width: 1300, height: 950 } });
-  const store = new Map(), made = [];
+  const store = new Map(), made = [], madePdf = [];
   const orig = ch.kind === "pptx" || ch.kind === "hwp" ? fs.readdirSync(ch.dir).find((f) => /^bulletin\.(pptx|hwpx?)$/.test(f)) : "";
   const origFile = orig ? { id: "ORIG", name: "2026-12-13 주보." + orig.split(".").pop(), kind: orig.endsWith("pptx") ? "pptx" : "hwp", url: "https://drive.google.com/x", updated: 1 } : null;
   await ctx.route(/gstatic\.com\/firebasejs\/.*firebase-(app|auth|database)\.js/, (r) => { const n = r.request().url().match(/firebase-(app|auth|database)/)[1]; r.fulfill({ contentType: "text/javascript", body: fs.readFileSync(path.join(FAKE, (n === "database" ? "db" : n) + ".js")) }); });
@@ -66,7 +67,7 @@ async function newChurch(ch, edition) {
       case "bulletinFiles": return J({ files: [...(origFile ? [origFile] : []), ...[...store.entries()].filter(([, v]) => v.kind === "tpl").map(([id, v]) => ({ id, name: v.name, kind: "bg" }))] });
       case "prefs": return J({ prefs: {} });
       case "bgPut": { for (const [k, v] of store) if (v.kind === b.kind && v.name === b.name) store.delete(k); const id = "f" + store.size + "_" + Date.now() % 100000; store.set(id, { kind: b.kind, name: b.name, b64: b.base64 }); return J({ id }); }
-      case "saveBulletinFiles": made.push(b.date); return J({ name: b.date + " 주보.pdf", url: "https://drive.google.com/file/d/PDF" + made.length + "/view", id: "PDF" + made.length });
+      case "saveBulletinFiles": made.push(b.date); madePdf.push(b.pdf || ""); return J({ name: b.date + " 주보.pdf", url: "https://drive.google.com/file/d/PDF" + made.length + "/view", id: "PDF" + made.length });
       case "file":
         if (b.id === "ORIG") return J({ name: origFile.name, mime: origFile.kind === "pptx" ? "application/vnd.openxmlformats-officedocument.presentationml.presentation" : "application/haansofthwp", base64: fs.readFileSync(path.join(ch.dir, orig)).toString("base64") });
         if (/^[HR]\d+$/.test(b.id)) return J({ name: b.id + ".png", mime: "image/png", base64: PNG });
@@ -81,7 +82,7 @@ async function newChurch(ch, edition) {
   await ctx.exposeBinding("__dbGet", () => tree);
   await ctx.exposeBinding("__dbOp", async (src, o) => { if (o.k === "set") setAt(o.p, o.v); else for (const k in o.v) setAt((o.p ? o.p + "/" : "") + k, o.v[k]); for (const pg of ctx.pages()) pg.evaluate((t) => window.__dbPush && window.__dbPush(t), tree).catch(() => {}); });
   const tpl = () => { const t = [...store.values()].filter((v) => v.kind === "tpl").pop(); return t ? JSON.parse(Buffer.from(t.b64, "base64").toString()) : null; };
-  return { ctx, made, tree: () => tree, tpl };
+  return { ctx, made, madePdf, tree: () => tree, tpl };
 }
 
 /* ---------- 한 교회 흐름 ---------- */
@@ -109,29 +110,26 @@ async function runChurch(ch, edition) {
       ok(await pg.evaluate(() => { const r = document.getElementById("ed-pages").getBoundingClientRect(); return document.documentElement.classList.contains("big") && r.top <= 1 && r.height >= innerHeight - 2 && r.width >= innerWidth - 2; }), "크게 보고 고치기: 주보가 화면 가득");
       await pg.click("#zb-in"); await pg.click("#zb-in"); await pg.waitForTimeout(300);
       ok(/225%/.test(await txt("#zb-z")), "확대 " + await txt("#zb-z")); await shot("크게");
-      let tries = 0;
-      const tapUnit = async (any) => {
-        // 예배 순서 줄은 건드리지 않음(시험이 순서 읽기를 바꾸지 않게): 순서 이름이 없는 글
-        const us = (await pg.evaluate(() => window.__bgEd.units())).filter((u) => any || u.sample.length >= 2 && !/찬|송|기도|교독|설교|말씀|성경|본문|예배|축도|봉헌|신앙|묵|부름|광고|소식|헌금|·/.test(u.sample)); if (!us.length) return null;
-        const u = us[Math.floor(us.length / 2) + tries]; if (!u) return null;
-        await pg.evaluate(([x, y]) => { const b = document.getElementById("ed-pages"); b.scrollLeft += x - innerWidth / 2; b.scrollTop += y - innerHeight / 3; }, [u.x, u.y]); await pg.waitForTimeout(200);
-        const v = (await pg.evaluate(() => window.__bgEd.units())).find((x) => x.sample === u.sample); if (!v) return null;
-        if (PHONE) await pg.touchscreen.tap(v.x, v.y); else await pg.mouse.click(v.x, v.y);
-        await pg.waitForTimeout(250); return v;
-      };
-      if (await pg.evaluate(() => window.__bgEd.units().length >= 2)) {
-        const n0 = (await pg.evaluate(() => window.__bgEd.fields())).length;
-        const u1 = await tapUnit();
-        await shot("물음");
-        ok(u1 && await pg.isVisible("#tapq"), "점선 글 누르면 '매주 바뀜 / 고정' 물음" + (u1 ? ": " + u1.sample.slice(0, 16) : ""));
-        await pg.click("#tq-var"); await pg.waitForTimeout(200);
-        ok((await pg.evaluate(() => window.__bgEd.fields())).length === n0 + 1 && await pg.isVisible("#fp-chips"), "매주 바뀜 → 칸이 되고 이름 고르기가 나옴");
-        await pg.click('#fp-chips [data-chip="헌금"]'); await pg.waitForTimeout(200); await shot("이름");
-        ok(/^헌금/.test(await pg.evaluate(() => window.__bgEd.sel())), "이름 고르기: " + await pg.evaluate(() => window.__bgEd.sel()));
-        await pg.click("#fp-ok");
-        let u2 = null; for (tries = 1; tries < 5; tries++) { u2 = await tapUnit(true); if (u2 && await pg.isVisible("#tapq")) break; if (await pg.isVisible("#fp")) await pg.click("#fp-ok"); u2 = null; }
-        if (u2) await pg.click("#tq-fix");
-        ok(await pg.evaluate(() => window.__bgEd.fixed()) >= 1 && (await pg.evaluate(() => window.__bgEd.fields())).length === n0 + 1, "고정 → 칸은 그대로, 점선 사라짐");
+      // 덩어리 칸을 눌러 '고정'(빼기) → 다시 매주 고칠 칸으로 되돌리기는 점선 글 눌러 '매주 바뀜'
+      const tapAt = async (x, y) => { if (PHONE) await pg.touchscreen.tap(x, y); else await pg.mouse.click(x, y); await pg.waitForTimeout(250); };
+      const scrollTo = async (x, y) => { await pg.evaluate(([x, y]) => { const b = document.getElementById("ed-pages"); b.scrollLeft += x - innerWidth / 2; b.scrollTop += y - innerHeight / 3; }, [x, y]); await pg.waitForTimeout(200); };
+      const blocksE = (await pg.evaluate(() => window.__bgEd.fields())).filter((f) => f.auto === "block");
+      if (blocksE.length) {
+        const n0 = (await pg.evaluate(() => window.__bgEd.fields())).length, f1 = blocksE[blocksE.length - 1];
+        await scrollTo(f1.x, f1.y); const g = (await pg.evaluate(() => window.__bgEd.fields())).find((f) => f.name === f1.name);
+        await tapAt(g.x, g.y); await shot("덩어리");
+        ok(await pg.isVisible("#fp") && await pg.evaluate(() => window.__bgEd.sel()) === f1.name, "글 덩어리 누르면 그 칸이 골라짐: " + f1.name);
+        await pg.click("#fp-del"); await pg.waitForTimeout(200);
+        ok((await pg.evaluate(() => window.__bgEd.fields())).length === n0 - 1 && await pg.evaluate(() => window.__bgEd.fixed()) >= 1, "📌 고정으로 두기 → 칸이 빠지고 고정됨");
+        // 고정한 글을 다시 누르면 '매주 바뀜 / 고정' 물음 → 매주 바뀜
+        let asked = false; const us = (await pg.evaluate(() => window.__bgEd.units())).filter((u) => f1.sample.includes(u.sample.slice(0, 6)));
+        for (const u of us.slice(0, 4)) { await tapAt(u.x, u.y); if (await pg.isVisible("#tapq")) { asked = true; break; } }
+        ok(asked, "고정한 글 다시 누르면 '매주 바뀜 / 고정' 물음");
+        if (asked) { await pg.click("#tq-var"); await pg.waitForTimeout(200);
+          ok((await pg.evaluate(() => window.__bgEd.fields())).length === n0 && await pg.isVisible("#fp-chips"), "매주 바뀜 → 다시 칸이 되고 이름 고르기가 나옴");
+          await pg.click('#fp-chips [data-chip="헌금"]'); await pg.waitForTimeout(200); await shot("이름");
+          ok(/^헌금/.test(await pg.evaluate(() => window.__bgEd.sel())), "이름 고르기: " + await pg.evaluate(() => window.__bgEd.sel()));
+          await pg.click("#fp-ok"); }
       }
       await pg.click("#zb-done"); await pg.waitForTimeout(300);
       ok(!(await pg.evaluate(() => document.documentElement.classList.contains("big"))), "✔ 다 됐어요 → 원래 화면");
@@ -167,11 +165,88 @@ async function runChurch(ch, edition) {
     if (bg) { await pg.waitForFunction(() => document.querySelector("#wk-pages canvas"), null, { timeout: 90000 }); await pg.waitForTimeout(2500); }
     else await waitFor(() => ((C.tree().bulletins || {})[DATE] || {}).values, 180000, 1000);
     await shot("2-주보");
+    // ②-1 PDF 배경 주보: 그 밖의 글 덩어리·사진도 고쳐 봄 (교회 소식·명단·안내… 아무 글이나)
+    let edited = [];
+    if (bg && ch.kind === "pdf") {
+      const F = await pg.evaluate(() => window.__bgWk.fields());
+      const sqz = (t) => String(t || "").replace(/\s+/g, "");
+      for (const want of ch.expectCover || []) ok(F.some((f) => sqz(f.sample).includes(sqz(want))), `고칠 수 있는 글: '${want.slice(0, 18)}'`);
+      const blocks = F.filter((f) => f.auto === "block" && f.kind !== "img"), ord = (f) => /예배|찬\s*송|기\s*도|교\s*독|설\s*교|말\s*씀|본\s*문|봉\s*헌|축\s*도|인도|다같이|목사|장로|권사|집사/.test(f.sample);   // 교회 소식·명단·안내처럼 순서 밖 글을 고쳐 봄
+      const pick = [blocks.find((f) => /^교회소식/.test(f.name)), ...blocks.filter((f) => !/^교회소식/.test(f.name) && !ord(f)).slice(-2)].filter(Boolean);
+      if (pick.length < 2) pick.push(...blocks.filter((f) => !pick.includes(f) && !/예배/.test(f.sample)).slice(-(2 - pick.length)));
+      if (process.env.DEBUG) res.notes.push("덩어리: " + blocks.map((f) => f.name + "=" + f.sample.slice(0, 20).replace(/\n/g, "⏎")).join(" / "));
+      ok(blocks.length >= 3, `그 밖의 글 덩어리 ${blocks.length}곳이 칸으로 잡힘`);
+      await pg.evaluate(() => { for (const d of ["wk-more", "wk-imgs"]) { const e = document.getElementById(d); if (e) e.open = true; } });
+      for (const [i, f] of pick.entries()) { await pg.fill(`#in-${f.id}`, `고친 글${i + 1}` + (/\n/.test(f.sample) ? "\n둘째 줄" : "")); edited.push(f.name); }   // 칸에 들어가는 길이 (넘치면 앱이 경고)
+      const im = F.find((f) => f.kind === "img");
+      if (im) { await pg.setInputFiles(`[data-img="${im.id}"]`, { name: "새사진.png", mimeType: "image/png", buffer: Buffer.from(RED, "base64") }); await pg.waitForTimeout(800); edited.push(im.name); }
+      ok(edited.length >= 1, "고친 칸: " + edited.join(", "));
+      await pg.waitForTimeout(800);
+    }
+    // ②-0 한글 주보: 안 고치고 한 번 만들고 → 아무 글(교회 소식)이나 눌러 고친 뒤 다시 만들어 → 고친 줄만 바뀌었는지
+    let pdfA = null;
+    if (!bg && ch.kind === "hwp" && ch.editText && ch.editText.length) {
+      const m0 = C.made.length; await pg.click("#make"); await waitFor(() => C.made.length > m0, 240000, 1000); await pg.waitForTimeout(1500); pdfA = C.madePdf.at(-1);
+      for (const [from, to] of ch.editText) {
+        await pg.evaluate((t) => window.__hx.at(t), from); await pg.waitForTimeout(300);
+        const at = await pg.evaluate((t) => window.__hx.at(t), from);
+        if (at) { if (PHONE) await pg.touchscreen.tap(at.x, at.y); else await pg.mouse.click(at.x, at.y); }
+        ok(at && await pg.waitForSelector("#hx-pop:not([hidden])", { timeout: 15000 }).then(() => true, () => false), `한글 주보: '${from}' 눌러 고치기 창 열림`);
+        const box = (await pg.isVisible("#hx-area")) ? "#hx-area" : "#hx-val", v0 = await pg.inputValue(box);
+        ok(v0.includes(from), "고칠 글: " + v0.slice(0, 30));
+        await pg.fill(box, v0.replace(from, to)); await pg.click("#hx-ok"); await pg.waitForTimeout(2500);
+        edited.push("한글:" + to);
+      }
+    }
     const n0 = C.made.length; await pg.click("#make");
     ok(await waitFor(() => C.made.length > n0, 180000, 1000), "주보 만들기 → PDF 저장");
     await pg.waitForTimeout(2000);
     const b = (C.tree().bulletins || {})[DATE], vals = Object.values((b && b.values) || {});
     ok(vals.some((v) => v[0] === "#txt") && b.pdfUrl, "주보 글(#txt)·PDF 주소 저장");
+    // ②-2 인쇄 PDF = 원본(배경 PDF) 그대로, 고친 칸 자리만 바뀜
+    if (bg && ch.kind === "pdf" && C.madePdf.at(-1)) {
+      const r = await pg.evaluate(async (made) => {
+        const BG = await import("./js/bgform.js"), u8 = (x) => Uint8Array.from(atob(x), (c) => c.charCodeAt(0));
+        const A = await BG.openPdf(window.__bgWk.bg()), B = await BG.openPdf(u8(made)), F = window.__bgWk.fields(), V = window.__bgWk.vals();
+        // 바탕 글이 없는 칸(두 PDF 비교로 찾은 칸)은 늘 그림, 가리고 얹는 칸은 고쳤을 때만
+        const draws = F.filter((f) => f.kind === "img" ? !!V[f.id] : f.keep ? !BG.unchanged({ sample: f.sample }, V[f.id]) : !!String(V[f.id] || "").trim());
+        const out = { pages: A.pages.length === B.pages.length, outside: 0, edited: {} };
+        for (let i = 0; i < A.pages.length; i++) {
+          const W = 1000, ca = await BG.pageImage(A, i, W), cb = await BG.pageImage(B, i, W), k = W / A.pages[i].w;
+          const da = ca.getContext("2d").getImageData(0, 0, ca.width, ca.height).data, db = cb.getContext("2d").getImageData(0, 0, cb.width, cb.height).data;
+          const rects = draws.filter((f) => f.page === i).map((f) => ({ f, x0: (f.box.x - 4) * k, y0: (f.box.y - 4) * k, x1: (f.box.x + f.box.w + 4) * k, y1: (f.box.y + f.box.h + 4) * k }));
+          for (let y = 0; y < ca.height; y++) for (let x = 0; x < ca.width; x++) {
+            const j = (y * ca.width + x) * 4, d = Math.abs(da[j] - db[j]) + Math.abs(da[j + 1] - db[j + 1]) + Math.abs(da[j + 2] - db[j + 2]);
+            if (d < 60) continue;
+            const inR = rects.filter((r) => x >= r.x0 && x <= r.x1 && y >= r.y0 && y <= r.y1);
+            if (!inR.length) { out.outside++; const o = out.ob = out.ob || {}; o[i] = o[i] ? [Math.min(o[i][0], x / k | 0), Math.min(o[i][1], y / k | 0), Math.max(o[i][2], x / k | 0), Math.max(o[i][3], y / k | 0)] : [x / k | 0, y / k | 0, x / k | 0, y / k | 0]; } else for (const r of inR) out.edited[r.f.name] = (out.edited[r.f.name] || 0) + 1;
+          }
+        }
+        return out;
+      }, C.madePdf.at(-1));
+      if (process.env.DEBUG) res.notes.push("다른 점 자리(pt): " + JSON.stringify(r.ob || {}));
+      ok(r.pages && r.outside < 30, `인쇄 PDF: 고친 칸 밖은 원본 그대로 (다른 점 ${r.outside}개)`);
+      for (const n of edited) ok((r.edited[n] || 0) > 20, `인쇄 PDF: 고친 '${n}' 자리가 바뀜`);
+    }
+    if (pdfA && C.madePdf.at(-1)) {
+      const r = await pg.evaluate(async ([a, b]) => {
+        const BG = await import("./js/bgform.js"), u8 = (x) => Uint8Array.from(atob(x), (c) => c.charCodeAt(0));
+        const A = await BG.openPdf(u8(a)), B = await BG.openPdf(u8(b)), out = { pages: A.pages.length === B.pages.length, n: 0, pg: [], box: null };
+        for (let i = 0; i < Math.min(A.pages.length, B.pages.length); i++) {
+          const W = 1000, ca = await BG.pageImage(A, i, W), cb = await BG.pageImage(B, i, W);
+          const da = ca.getContext("2d").getImageData(0, 0, ca.width, ca.height).data, db = cb.getContext("2d").getImageData(0, 0, cb.width, cb.height).data;
+          let c = 0; const rows = new Set();
+          for (let j = 0; j < da.length; j += 4) if (Math.abs(da[j] - db[j]) + Math.abs(da[j + 1] - db[j + 1]) + Math.abs(da[j + 2] - db[j + 2]) >= 60) { c++; rows.add((j / 4 / ca.width) | 0); }
+          if (!c) continue;
+          const ys = [...rows].sort((p, q) => p - q), bands = [[ys[0], ys[0]]];   // 바뀐 줄 띠
+          for (const y of ys.slice(1)) { if (y - bands.at(-1)[1] <= 6) bands.at(-1)[1] = y; else bands.push([y, y]); }
+          out.pg.push(i); out.n += c; out.bands = (out.bands || []).concat(bands.map(([p, q]) => (q - p + 1) / ca.height));
+        }
+        return out;
+      }, [pdfA, C.madePdf.at(-1)]);
+      const B = r.bands || [];
+      ok(r.pages && r.n > 20 && B.length >= 1 && B.length <= ch.editText.length * 2 && B.every((h) => h < 0.04), `한글 주보 인쇄 PDF: 고친 줄만 바뀜 (바뀐 쪽 ${r.pg.map((i) => i + 1).join(",") || "없음"}, 바뀐 띠 ${B.length}곳 · 높이 ${B.map((h) => (h * 100).toFixed(1) + "%").join("/")})`);
+    }
     if (process.env.DEBUG) res.notes.push("주보 글:\n" + vals.filter((v) => v[0] === "#txt").map((v) => v[1]).join(""));
     await shot("3-만듦");
 
