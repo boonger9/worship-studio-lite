@@ -269,6 +269,11 @@ function joinWrapped(lines) {
     const line = String(raw || "").trim();
     const p = line && !numberedSongs(line) ? parseLine(line) : null;
     if (p) {
+      // 칸 가운데 세로로 맞춘 이름표: 설교자 줄이 '설교' 이름표 줄보다 위에 찍힌 주보 ("이용세 목사" / "설교" / "약4:1~10" / 제목)
+      const prev = out.length ? out[out.length - 1] : "";
+      if (p.kind === "sermon" && !p.rest && !p.who && prev && prev.length <= 14 && PEOPLE.test(prev) && !parseLine(prev) && !numberedSongs(prev)) {
+        out.pop(); open = out.length; n = 0; out.push(`${line} | ${prev}`); continue;
+      }
       open = (p.kind === "sermon" || p.kind === "bible") && !/···/.test(line) && (!p.rest || p.kind === "sermon" && !parseRef(p.rest) && p.rest.length <= 12) ? out.length : -1; n = 0;
       // 이을 줄은 '이름 | 값' 꼴로 (이름과 값 사이가 좁아 한 덩어리로 읽힌 줄: "설교 이용세 목사" → "설교 | 이용세 목사")
       const m = open >= 0 && line.match(new RegExp("^([*＊※]?\\s*" + [...squash(p.label)].join("\\s*") + ")\\s+([^|]+?)\\s*(\\|.*)?$"));
@@ -347,15 +352,16 @@ export function itemsFromLines(lines, { title = "", date = "", news = "", all = 
         else t.push(x);
       }
       const title = cleanTitle(t.join(" ")) || "설교", wh = w.join(" ").replace(/\s*다\s*같\s*이\s*/, "").trim() || preacher;
-      if (r && !lastSermonRef) items.push({ section: "성경봉독", type: "text", title: refLabel(r), body: "" });
-      items.push({ section: sec, type: "title", title, subtitle: wh }); notes.push(`${sec}: ${title}${wh ? " · " + wh : ""}`);
+      // 주보처럼 한 칸에: 설교 제목 + 작은 글씨 '본문 · 설교자' (성경봉독 줄이 따로 없는 주보는 성경봉독을 따로 만들지 않음)
+      const sub = [r && !lastSermonRef ? refLabel(r) : "", wh].filter(Boolean).join(" · ");
+      items.push({ section: sec, type: "title", title, subtitle: sub }); notes.push(`${sec}: ${title}${sub ? " · " + sub : ""}`);
       continue;
     }
     if (p.kind === "sermon") {
       const r = parseRef(p.rest);
       const t = cleanTitle(p.rest.replace(/[(（][^)）]*\d+:\d+[^)）]*[)）]/, "")) || "설교";
-      if (r && !lastSermonRef) items.push({ section: "성경봉독", type: "text", title: refLabel(r), body: "" });
-      items.push({ section: sec, type: "title", title: t, subtitle: who || preacher }); notes.push(`${sec}: ${t}${who || preacher ? " · " + (who || preacher) : ""}`);
+      const sub = [r && !lastSermonRef ? refLabel(r) : "", who || preacher].filter(Boolean).join(" · ");
+      items.push({ section: sec, type: "title", title: t, subtitle: sub }); notes.push(`${sec}: ${t}${sub ? " · " + sub : ""}`);
       continue;
     }
     if (p.kind === "prayer") { items.push({ section: sec, type: "title", title: sec, subtitle: [p.rest, who].filter(Boolean).join(" ") }); notes.push(`${sec}: ${[p.rest, who].filter(Boolean).join(" ") || "-"}`); continue; }

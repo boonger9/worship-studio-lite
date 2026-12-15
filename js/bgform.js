@@ -23,12 +23,47 @@ export async function openPdf(bytes) {
     const g = c.getContext("2d", { willReadFrequently: true }); g.fillStyle = "#fff"; g.fillRect(0, 0, c.width, c.height);
     await pg.render({ canvasContext: g, viewport: pg.getViewport({ scale: k }) }).promise;
     const fname = (id) => { try { const f = pg.commonObjs.get(id); return String((f && (f.name || f.loadedName)) || "").replace(/^[A-Z]{6}\+/, ""); } catch (e) { return ""; } };
+    // 글자만 뺀 그림을 한 번 더 그려 견줌 → 글이 실제로 보이는 자리를 앎
+    // (흰 네모 밑에 깔린 지난 글·흰 글씨는 PDF 안에만 있고 안 보임 → 칸으로 잡지 않고, 주보 글로도 읽지 않음)
+    const px = g.getImageData(0, 0, c.width, c.height).data;
+    let nx = null;
+    try {
+      const c2 = document.createElement("canvas"); c2.width = c.width; c2.height = c.height;
+      const g2 = c2.getContext("2d", { willReadFrequently: true }); g2.fillStyle = "#fff"; g2.fillRect(0, 0, c2.width, c2.height);
+      g2.fillText = () => {}; g2.strokeText = () => {};
+      await pg.render({ canvasContext: g2, viewport: pg.getViewport({ scale: k }) }).promise;
+      nx = g2.getImageData(0, 0, c2.width, c2.height).data; c2.width = c2.height = 0;
+    } catch (e) { nx = null; }
+    // 글자를 빼도 그림이 거의 같으면(글을 선으로 그린 PDF) 가려내지 않음
+    let useInk = false;
+    if (nx) { let d = 0; for (let j = 0; j < px.length; j += 16) if (Math.abs(px[j] - nx[j]) > 60) d++; useInk = d > 50; }
+    // 글 조각마다 네모 → 다른 글 네모와 겹치지 않는 자리에서만 잉크를 셈 (겹친 글 때문에 숨은 글을 보이는 글로 잘못 보지 않게)
+    const hidden = new Set();
+    if (useInk) {
+      const R = [];
+      for (const it of tc.items) {
+        if (!it.str || !it.str.trim() || !it.transform) continue;
+        const t = pdfjs.Util.transform(vp.transform, it.transform); if (Math.abs(t[1]) > 0.01 || Math.abs(t[2]) > 0.01) continue;
+        const fs = Math.hypot(t[2], t[3]) || Math.abs(t[3]) || 10, W = it.width * (vp.scale || 1); if (!(W > 0)) continue;
+        R.push({ it, x0: Math.floor(t[4] * k), x1: Math.ceil((t[4] + W) * k), y0: Math.floor((t[5] - fs * 0.85) * k), y1: Math.ceil((t[5] + fs * 0.15) * k) });
+      }
+      for (const r of R) {
+        const others = R.filter((o) => o !== r && o.x0 < r.x1 && o.x1 > r.x0 && o.y0 < r.y1 && o.y1 > r.y0);
+        let own = 0, ink = 0;
+        for (let y = Math.max(0, r.y0); y < Math.min(c.height, r.y1); y++) for (let x = Math.max(0, r.x0); x < Math.min(c.width, r.x1); x++) {
+          if (others.some((o) => x >= o.x0 && x < o.x1 && y >= o.y0 && y < o.y1)) continue;
+          own++; const j = (y * c.width + x) * 4; if (Math.abs(px[j] - nx[j]) + Math.abs(px[j + 1] - nx[j + 1]) + Math.abs(px[j + 2] - nx[j + 2]) > 60) ink++;
+        }
+        if (own >= 40 && ink < own * 0.004) hidden.add(r.it);
+      }
+    }
     const chars = [];
     for (const it of tc.items) {
       if (!it.str || !it.transform) continue;
       const t = pdfjs.Util.transform(vp.transform, it.transform);
       if (Math.abs(t[1]) > 0.01 || Math.abs(t[2]) > 0.01) continue;   // 세로·기운 글은 건너뜀
       const fs = Math.hypot(t[2], t[3]) || Math.abs(t[3]) || 10, base = t[5], x0 = t[4], W = it.width * (vp.scale || 1);
+      if (useInk && hidden.has(it)) continue;   // 안 보이는 글 (흰 네모 밑에 깔림)
       const font = fname(it.fontName), list = [...it.str];
       const wt = list.map((ch) => (/\s/.test(ch) ? 0.33 : /[ᄀ-ᇿ　-鿿가-힯＀-￯]/.test(ch) ? 1 : /[MW@%]/.test(ch) ? 0.85 : /[il.,:;'|!]/.test(ch) ? 0.3 : 0.56));
       const sum = wt.reduce((a, b) => a + b, 0) || 1;
@@ -169,6 +204,9 @@ function nameOf(f, fixedLines, page, all) {
   let rowHead = rowHeadOf(same, o.x, fs, f.page, all, f.base, page);
   const right = same ? groupsOf(same.cs).filter((g) => g.x0 >= o.x + o.w - 1) : [];
   const titleNext = right.length && right[0].x0 - (o.x + o.w) < fs * 2.5 && TITLE_RE.test(right[0].t.split(" ")[0]);
+  if (!rowHead) {   // 이름표가 칸 가운데 높이에 찍힌 표(설교자 줄이 '설교' 이름표보다 조금 위): 위아래 한 줄 안에서 가까운 이름표
+    for (const l of fixedLines.filter((l) => Math.abs(l.base - f.base) < fs * 1.05).sort((a, b) => Math.abs(a.base - f.base) - Math.abs(b.base - f.base))) { rowHead = rowHeadOf(l, o.x, fs, f.page, all, l.base, page); if (rowHead) break; }
+  }
   if (!rowHead) {   // 이 줄 왼쪽에 이름표가 없음(설교 둘째 줄 등): 바로 윗줄(2줄 안)의 이름표
     for (const l of fixedLines.filter((l) => l.base < f.base - fs * 0.5 && f.base - l.base < fs * 4.2).reverse()) { rowHead = rowHeadOf(l, o.x, fs, f.page, all, l.base, page); if (rowHead) break; }
   }
@@ -303,6 +341,32 @@ export function findFields(filled, blank) {
     const o = f.orig || f;
     const nx = out.filter((g) => g !== f && g.page === f.page && (g.orig || g).x >= o.x + o.w - 0.5 && g.y < f.y + f.h && g.y + g.h > f.y);
     if (nx.length) { const lim = Math.min(...nx.map((g) => (g.orig || g).x)) - f.fs * 0.4; if (f.x + f.w > lim) f.w = Math.max(o.x + o.w - f.x, lim - f.x); }
+  }
+  // 이름 앞 표시(*·•)와 뒤 직분·단위(집사·권사·장·원…)가 공란본에 남아 있으면 칸에 넣음
+  // → 칸을 비우거나 다른 직분으로 고쳐도 남은 '* … 집사'가 찍히지 않음 (값 = 표시·직분까지 통째)
+  for (const f of out) {
+    const B = blank.pages[f.page], F = filled.pages[f.page], o = f.orig; if (!B || !F || !o || f.pixel) continue;
+    const fs = f.fs, nL = Math.max(1, f.lines || 1), bases = Array.from({ length: nL }, (_, i) => f.base + i * (f.lh || fs * 1.3));
+    const onLine = (c) => bases.some((b) => Math.abs(c.base - b) < fs * 0.5);
+    const bc = B.chars.filter((c) => !sp(c.ch) && onLine(c));
+    let x0 = o.x, x1 = o.x + o.w;
+    for (let k = 0; k < 3; k++) {   // 바로 앞 표시
+      const m = bc.filter((c) => /[*＊•●·※❋◦○\-]/.test(c.ch) && c.x + c.w <= x0 + 0.5 && x0 - (c.x + c.w) < fs * 1.2);
+      if (!m.length) break; x0 = Math.min(...m.map((c) => c.x));
+    }
+    for (let k = 0; k < 2; k++) {   // 바로 뒤 직분·단위 낱말
+      const nx = bc.filter((c) => c.x >= x1 - 0.5 && c.x - x1 < fs * 1.2).sort((a, b) => a.x - b.x);
+      if (!nx.length) break;
+      const w = [nx[0]]; for (const c of bc.filter((c) => c.x > nx[0].x).sort((a, b) => a.x - b.x)) { const q = w[w.length - 1]; if (c.x - (q.x + q.w) < fs * 0.3) w.push(c); else break; }
+      if (!/^((목사|전도사|강도사|선교사|장로|권사|집사|성도|형제|자매|청년|장|번|원|명|호|권|절)([(（][^)）]{0,6}[)）])?|[(（][^)）]{0,6}[)）])$/.test(w.map((c) => c.ch).join(""))) break;
+      x1 = Math.max(...w.map((c) => c.x + c.w));
+    }
+    if (x0 >= o.x - 0.1 && x1 <= o.x + o.w + 0.1) continue;
+    const grow = (o.x - x0), right = Math.max(0, x1 - (o.x + o.w));
+    f.orig = { ...o, x: x0, w: x1 - x0 }; f.x = Math.min(f.x, x0); f.w = Math.max(f.w + grow, x1 - f.x, f.w + grow + right);
+    // 견본 글 = 기입본의 그 자리 글 통째 ('*김순이 권사')
+    const rows = bases.map((b) => textOf(F.chars.filter((c) => Math.abs(c.base - b) < fs * 0.5 && c.x >= x0 - 0.5 && c.x + c.w <= Math.max(x1, o.x + o.w) + 0.5).sort((a, b) => a.x - b.x))).filter(Boolean);
+    if (rows.length) f.sample = rows.join("\n");
   }
   // 칸 자리에 공란본 글(지난 값의 일부·이음 글)이 남아 있으면 바탕색으로 가림 → 새 글과 겹쳐 찍히지 않음
   for (const f of out) {
@@ -490,14 +554,90 @@ function betterName(f, pdf) {
 }
 /** 주보 설정에서 쓰는 칸 찾기 전체: 두 PDF 비교(바뀐 곳) + 예배 순서 값·날짜(공란 PDF에 글이 남아 있어도) → 주보 읽는 차례로 이름 붙임.
  *  filled·blank 중 없는 것은 null. 사람 이름이 칸 이름이 되면(옆 글을 이름표로 잘못 봄) '섬기는 분'으로 */
+/** 값 앞에 붙은 나눔표(❙ | :)는 칸에서 뺌 (주보 글로 그대로 두고, 이름은 그 줄 왼쪽 이름표: '주 일 헌 금 ❙' → 주일헌금) */
+const SEP = /^[❙│｜|:：]\s*/;
+function stripSep(f, pdf) {
+  if (f.kind === "img" || !SEP.test(f.sample || "")) return;
+  const P = pdf.pages[f.page]; if (!P) return;
+  const c = P.chars.find((c) => /[❙│｜|:：]/.test(c.ch) && Math.abs(c.base - f.base) < f.fs * 0.6 && c.x >= f.x - 1.5 && c.x < f.x + f.fs);
+  if (!c) return;
+  const nx = c.x + Math.min(c.w, f.fs) + 1, d = nx - f.x;
+  f.x = nx; f.w = Math.max(f.fs, f.w - d); f.sample = f.sample.replace(SEP, "");
+  if (f.cover && f.cover.x < nx) { f.cover = { ...f.cover, w: Math.max(1, f.cover.x + f.cover.w - nx), x: nx }; }
+  if (f.orig) f.orig = { ...f.orig, x: f.x, w: f.w };
+  const lab = cleanLabel(textOf(P.chars.filter((q) => !sp(q.ch) && q.x + q.w <= c.x + 0.5 && Math.abs(q.base - f.base) < f.fs * 0.6 && q.x > c.x - f.fs * 12).sort((a, b) => a.x - b.x))).replace(/\s+/g, "");
+  if (okLabel(lab)) f.name = lab;
+}
+/** 표 칸 이름 = 줄 머리(왼쪽 첫 칸, 세로 가운데가 가장 가까운 것) + 열 머리(위쪽 머리 줄에서 가로로 겹치는 말). 예: '다음 주 봉헌' */
+function tableName(f, pdf) {
+  if (f.kind === "img" || f.auto && !(f.auto === "block" && (f.lines || 1) === 1 && String(f.sample || "").length <= 14)) return "";
+  const nm = String(f.name).replace(/\d+$/, "").replace(/\s/g, "");
+  if (CANON.has(nm) || /^(설교자|섬기는분|날짜|호수)$/.test(nm) || nm.length <= 8 && splitLabels(nm)) return "";   // 예배 순서 칸은 그 이름 그대로   // 예배 순서 칸은 그 이름 그대로
+  const P = pdf.pages[f.page]; if (!P) return "";
+  const cx = f.x + f.w / 2, fs = f.fs;
+  const lines = linesOfChars(P.chars.filter((c) => !sp(c.ch)), fs);
+  // 머리 줄: 칸 위 7줄 안, 낱말 셋 이상, 그중 하나가 칸 가운데 위
+  for (const l of lines.filter((l) => l.base < f.y && f.y - l.base < fs * 7).reverse()) {
+    const gs0 = groupsOf(l.cs), gs = gs0.filter((g) => Math.abs((g.x0 + g.x1) / 2 - cx) < fs * 30); if (gs.length < 3) continue;
+    const b = f.cover || f, ov = (g) => Math.min(b.x + b.w, g.x1 + fs) - Math.max(b.x, g.x0 - fs);
+    const col = gs.filter((g) => okLabel(g.t) && !/\d/.test(g.t) && ov(g) > 0).sort((p, q) => ov(q) - ov(p) || Math.abs((p.x0 + p.x1) / 2 - cx) - Math.abs((q.x0 + q.x1) / 2 - cx))[0];
+    if (!col) continue;
+    const L = Math.min(...gs.map((g) => g.x0));
+    // 줄 머리: 머리 줄 첫 낱말보다 왼쪽에 있는 글 중 세로 가운데가 칸과 가장 가까운 것
+    const cy = f.y + f.h / 2;
+    const heads = lines.filter((h) => h.base > l.base + fs * 0.5 && Math.abs(h.base - cy) < fs * 3).map((h) => { const g = groupsOf(h.cs.filter((c) => c.x < L - 2)).filter((g) => g.x1 > L - fs * 14).pop(); return { h, t: g ? cleanLabel(textOf(g.cs).replace(/[(（][^)）]*[)）]/g, "")) : "" }; }).filter((x) => okLabel(x.t));
+    const d = (a) => Math.abs(a.h.base - fs * 0.35 - cy), rh = heads.sort((a, b) => d(a) - d(b) || a.h.base - b.h.base)[0];
+    if (!rh) return "";   // 줄 머리·열 머리가 다 있는 표만
+    return (rh.t + " " + col.t).trim();
+  }
+  return "";
+}
+/** 같은 줄 왼쪽 이름표 글 ('지난 주 헌금합계 4,445,500원' → '지난 주 헌금합계') */
+function leftLabel(f, pdf) {
+  const P = pdf.pages[f.page]; if (!P) return "";
+  const cs = P.chars.filter((q) => !sp(q.ch) && q.x + q.w <= f.x + 0.5 && q.x > f.x - f.fs * 40 && Math.abs(q.base - f.base) < f.fs * 0.6).sort((a, b) => a.x - b.x);
+  const g = groupsOf(cs).pop(), t = g ? g.t : ""; return t.length >= 2 && t.length <= 16 && /[가-힣]/.test(t) && !/\d/.test(t) ? t : "";
+}
+function linesOfChars(cs, fs) {
+  const out = [];
+  for (const c of [...cs].sort((a, b) => a.base - b.base || a.x - b.x)) { const l = out.find((l) => Math.abs(l.base - c.base) < fs * 0.4); if (l) l.cs.push(c); else out.push({ base: c.base, cs: [c] }); }
+  for (const l of out) l.cs.sort((a, b) => a.x - b.x);
+  return out.sort((a, b) => a.base - b.base);
+}
+/** 줄마다 '이름표 ❙ 값'이 셋 넘게 세로로 늘어선 칸(헌금 명단 등)은 모두 같은 너비로, 그 단 끝까지 길게 */
+function evenLists(all, pdf) {
+  // 왼쪽 같은 줄에 이름표가 있는 한 줄 칸만 (이름표 덩어리 자체는 그대로)
+  const hasLab = (f) => { const P = pdf.pages[f.page]; return P && P.chars.some((c) => !sp(c.ch) && /[가-힣A-Za-z]/.test(c.ch) && c.x + c.w <= f.x + 0.5 && c.x > f.x - f.fs * 12 && Math.abs(c.base - f.base) < f.fs * 0.6); };
+  const txt = all.filter((f) => f.kind !== "img" && (f.lines || 1) === 1 && hasLab(f));
+  const done = new Set();
+  for (const f of txt) {
+    if (done.has(f)) continue;
+    const grp = txt.filter((g) => g.page === f.page && Math.abs(g.x - f.x) < 2.5 && Math.abs(g.fs - f.fs) < f.fs * 0.25).sort((a, b) => a.y - b.y);
+    const run = [grp[0]]; for (const g of grp.slice(1)) { if (g.y - run[run.length - 1].y < f.fs * 3.2) run.push(g); else if (run.length < 3) { run.length = 0; run.push(g); } else break; }
+    if (run.length < 3 || !run.includes(f)) continue;
+    const P = pdf.pages[f.page], cuts = columnsOf(P.chars.filter((c) => !sp(c.ch)), P.w, P.h);
+    const end = Math.min(...cuts.filter((c) => c > f.x + f.fs).map((c) => c - 8), P.w - 18);
+    // 같은 줄 오른쪽에 다른 글(인도자 등)이나 다른 칸이 있으면 그 앞까지만
+    const lim = (g) => { const o = g.orig || g, r = o.x + o.w; const xs = [...P.chars.filter((c) => !sp(c.ch) && c.x > r + 0.5 && Math.abs(c.base - g.base) < g.fs * 0.6).map((c) => c.x), ...all.filter((h) => h !== g && h.page === g.page && h.x > r && Math.abs(h.y - g.y) < g.fs * 0.8).map((h) => h.x)]; return xs.length ? Math.min(...xs) - g.fs * 0.6 : Infinity; };
+    const w = Math.max(...run.map((g) => g.w), Math.min(end, ...run.map(lim)) - f.x);
+    for (const g of run) { g.w = w; done.add(g); if (g.orig) g.orig = { ...g.orig, w }; }
+  }
+}
 export function findAllFields(filled, blank, opt = {}) {
   const found = filled && blank ? findFields(filled, blank) : [];
   const base = blank || filled, more = base ? orderFields(base, found) : [];
   const all = [...found, ...more];
   for (const f of all) if (/^[가-힣]{2,4}\s?(목사|장로|권사|집사|전도사|성도)\d*$/.test(f.name)) f.name = "섬기는 분";
   for (const f of all) if (WHERE_NAME.test(f.name) || /^찬송\d*$/.test(f.name) && !/\d/.test(f.sample || "")) f.name = betterName(f, base);   // 숫자 없는 '찬송'(기도자 이름 등)도 다시
+  // 같은 세로줄의 다른 칸들이 왼쪽 맞춤이면 이 칸도 (뒤에 '장(1절)'이 남아 오른쪽 맞춤으로 잘못 본 칸)
+  for (const f of all) {
+    if (f.align !== "right" || !f.orig) continue;
+    const mates = all.filter((g) => g !== f && g.page === f.page && g.align === "left" && Math.abs((g.orig || g).x - f.orig.x) < 2);
+    if (mates.length >= 2) { const r = f.x + f.w; f.align = "left"; f.x = f.orig.x; f.w = Math.max(r - f.x, ...mates.map((g) => g.w)); }
+  }
+  if (base) for (const f of all) { f.name = String(f.name).replace(/^[❋*＊※■◼▪●•\s]+/, "") || f.name; stripSep(f, base); const t = tableName(f, base); if (t) f.name = t; else if (/\d/.test(f.name) && /\d/.test(f.sample || "") && f.name.replace(/\d+$/, "") && String(f.sample).includes(f.name.replace(/[…\d]+$/, "").slice(0, 4))) { const l = leftLabel(f, base); if (l) f.name = l; } }
   // 그 밖의 글 덩어리 전부(광고·명단·안내…)와 사진도 칸으로 — 안 고치면 원본 그대로 찍힘
-  if (base) { all.push(...blockFields(base, all, opt.fixed || [])); all.push(...imageFields(base, all)); }
+  if (base) { all.push(...blockFields(base, all, opt.fixed || [])); all.push(...imageFields(base, all)); evenLists(all, base); }
   const side = (f) => { const P = base.pages[f.page]; return P && P.w > P.h * 1.05 ? Math.floor(f.x / (P.w / 3)) : 0; };
   all.sort((a, b) => a.page - b.page || side(a) - side(b) || a.y - b.y || a.x - b.x);
   return uniqueNames(all);
@@ -593,7 +733,12 @@ export function drawPage(ctx, fields, values, k, opt = {}) {
     if (f.kind === "img") { drawImg(ctx, f, v, k, opt); st[f.id] = {}; continue; }
     // 바탕에 원래 글이 있는 칸(가리고 얹는 칸): 글을 안 고쳤으면 아무것도 안 그림 → 인쇄물이 원본 그대로
     if (keepsOrig(f, v)) { boxOnly(ctx, f, k, opt); st[f.id] = {}; continue; }
-    if (f.cover) { ctx.fillStyle = f.cover.c || "#fff"; ctx.fillRect(f.cover.x, f.cover.y, f.cover.w, f.cover.h); }
+    if (f.cover) {
+      ctx.fillStyle = f.cover.c || "#fff";
+      // 둘레에 거의 투명한 같은 색을 한 겹 → 인쇄 PDF를 확대·인쇄할 때 네모 둘레에 회색 테가 생기지 않게
+      const b = 3 / k; ctx.globalAlpha = 1 / 255; ctx.fillRect(f.cover.x - b, f.cover.y - b, f.cover.w + b * 2, f.cover.h + b * 2); ctx.globalAlpha = 1;
+      ctx.fillRect(f.cover.x, f.cover.y, f.cover.w, f.cover.h);
+    }
     const L = layout(ctx, f, v); st[f.id] = { over: L.over, shrunk: L.shrunk };
     ctx.fillStyle = f.color || "#000"; ctx.font = `${boldOf(f)} ${L.fs}px ${famOf(f)}`;
     if (opt.boxes) { ctx.globalAlpha = values[f.id] == null && opt.sample ? 0.45 : 1; }

@@ -82,7 +82,9 @@ async function newChurch(ch, edition) {
   await ctx.exposeBinding("__dbGet", () => tree);
   await ctx.exposeBinding("__dbOp", async (src, o) => { if (o.k === "set") setAt(o.p, o.v); else for (const k in o.v) setAt((o.p ? o.p + "/" : "") + k, o.v[k]); for (const pg of ctx.pages()) pg.evaluate((t) => window.__dbPush && window.__dbPush(t), tree).catch(() => {}); });
   const tpl = () => { const t = [...store.values()].filter((v) => v.kind === "tpl").pop(); return t ? JSON.parse(Buffer.from(t.b64, "base64").toString()) : null; };
-  return { ctx, made, madePdf, tree: () => tree, tpl };
+  // 예전 판(칸 찾기 판 4)으로 저장된 틀을 흉내: 시험이 틀을 바꿔 넣음
+  const setTpl = (t) => { const e = [...store.entries()].filter(([, v]) => v.kind === "tpl").pop(); if (e) e[1].b64 = Buffer.from(JSON.stringify(t)).toString("base64"); };
+  return { ctx, made, madePdf, tree: () => tree, tpl, setTpl };
 }
 
 /* ---------- 한 교회 흐름 ---------- */
@@ -155,6 +157,10 @@ async function runChurch(ch, edition) {
     await shot("1-설정");
     if (!ok((C.tree().private || {}).bulletinTpl, "주보 설정 저장: " + (C.tree().private || {}).bulletinTpl)) throw new Error("설정 실패");
 
+    // ①-1 예전에 설정해 둔 틀(칸 찾기 판 4: 헌금 칸 이름에 ❙, 표시·직분 빠짐)도 열 때 새로 찾는지
+    if (ch.upgrade && ch.kind === "pdf") {
+      const t = C.tpl(); t.fv = 4; t.fields = t.fields.filter((f) => f.auto !== "block").map((f) => ({ ...f, name: "❙" + f.name })); C.setTpl(t);
+    }
     // ② 홈 → 주보 → 날짜 → 만들기
     await pg.goto(base + "index.html"); await pg.waitForSelector("#admin:not([hidden])", { timeout: 20000 }); await pg.waitForTimeout(600);
     if (edition === "simple") ok((await pg.locator(".flow.simple-only .flow-step:visible").count()) === 3, "베이직 홈: 세 단계");
@@ -165,8 +171,9 @@ async function runChurch(ch, edition) {
     if (bg) { await pg.waitForFunction(() => document.querySelector("#wk-pages canvas"), null, { timeout: 90000 }); await pg.waitForTimeout(2500); }
     else await waitFor(() => ((C.tree().bulletins || {})[DATE] || {}).values, 180000, 1000);
     await shot("2-주보");
+    if (ch.upgrade && bg) { const t = C.tpl(); ok(t.fv >= 5 && !t.fields.some((f) => /^❙/.test(f.name)) && t.fields.length >= (ch.expectFields || {}).min, `예전에 설정한 틀도 열 때 새로 찾아 저장 (판 ${t.fv}, 칸 ${t.fields.length}개)`); }
     // ②-1 PDF 배경 주보: 그 밖의 글 덩어리·사진도 고쳐 봄 (교회 소식·명단·안내… 아무 글이나)
-    let edited = [];
+    let edited = [], cleared = [];
     if (bg && ch.kind === "pdf") {
       const F = await pg.evaluate(() => window.__bgWk.fields());
       const sqz = (t) => String(t || "").replace(/\s+/g, "");
@@ -176,10 +183,34 @@ async function runChurch(ch, edition) {
       if (pick.length < 2) pick.push(...blocks.filter((f) => !pick.includes(f) && !/예배/.test(f.sample)).slice(-(2 - pick.length)));
       if (process.env.DEBUG) res.notes.push("덩어리: " + blocks.map((f) => f.name + "=" + f.sample.slice(0, 20).replace(/\n/g, "⏎")).join(" / "));
       ok(blocks.length >= 3, `그 밖의 글 덩어리 ${blocks.length}곳이 칸으로 잡힘`);
-      await pg.evaluate(() => { for (const d of ["wk-more", "wk-imgs"]) { const e = document.getElementById(d); if (e) e.open = true; } });
-      for (const [i, f] of pick.entries()) { await pg.fill(`#in-${f.id}`, `고친 글${i + 1}` + (/\n/.test(f.sample) ? "\n둘째 줄" : "")); edited.push(f.name); }   // 칸에 들어가는 길이 (넘치면 앱이 경고)
+      ok(!(await pg.isVisible("#wk-fields")), "긴 칸 목록은 접혀 있음 (주보 그림만 보임)");
+      // 주보 그림에서 글을 눌러 → 그 자리 큰 글씨 칸에 적고 → 엔터로 끝
+      const tapField = async (f) => {
+        let at = await pg.evaluate((id) => window.__bgWk.at(id), f.id); if (!at) return false;
+        await pg.evaluate((y) => window.scrollBy(0, y - innerHeight / 3), at.y); await pg.waitForTimeout(250);
+        at = await pg.evaluate((id) => window.__bgWk.at(id), f.id);
+        if (PHONE) await pg.touchscreen.tap(at.x, at.y); else await pg.mouse.click(at.x, at.y);
+        await pg.waitForTimeout(300);
+        return (await pg.evaluate(() => window.__bgWk.open())) === f.id;
+      };
+      const typeIn = async (f, text) => {
+        if (!(await tapField(f))) return false;
+        await pg.fill(".ied textarea", text); if (!edited.length) await shot("2b-그림에서고치기");
+        await pg.keyboard.press("Enter");
+        if (/\n/.test(text)) await pg.keyboard.press("Enter");   // 여러 줄: 빈 줄에서 엔터 한 번 더 = 끝
+        await pg.waitForTimeout(300);
+        return !(await pg.isVisible(".ied")) && (await pg.evaluate((id) => window.__bgWk.vals()[id], f.id)) === text;
+      };
+      for (const [i, f] of pick.entries()) { const t = `고친 글${i + 1}` + (/\n/.test(f.sample) ? "\n둘째 줄" : ""); ok(await typeIn(f, t), `그림에서 '${f.name}' 눌러 적고 엔터로 끝`); edited.push(f.name); }   // 칸에 들어가는 길이 (넘치면 앱이 경고)
       const im = F.find((f) => f.kind === "img");
-      if (im) { await pg.setInputFiles(`[data-img="${im.id}"]`, { name: "새사진.png", mimeType: "image/png", buffer: Buffer.from(RED, "base64") }); await pg.waitForTimeout(800); edited.push(im.name); }
+      if (im) { ok(await tapField(im), `그림에서 사진 '${im.name}' 누름`); await pg.setInputFiles(".ied input[type=file]", { name: "새사진.png", mimeType: "image/png", buffer: Buffer.from(RED, "base64") }); await pg.waitForTimeout(1200); edited.push(im.name); }
+      // 공란에 남은 표시·직분(* … 집사)까지 칸에 들어가 있어 비우면 아무것도 안 남는지
+      for (const want of ch.expectClear || []) {
+        const f = F.find((x) => sqz(x.sample).startsWith(sqz(want)));
+        ok(f && await typeIn(f, ""), `'${want}' 칸 비우기`); if (f) { cleared.push(f); edited.push(f.name); }
+      }
+      // 헌금처럼 줄마다 늘어선 칸은 모두 같은 너비
+      if (ch.expectEven) { const ws = ch.expectEven.map((n) => (F.find((f) => f.name === n) || {}).w || 0); ok(ws.every((w) => w > 0 && Math.abs(w - ws[0]) < 1.5), `같은 너비: ${ch.expectEven.join("·")} (${ws.map(Math.round).join("/")})`); }
       ok(edited.length >= 1, "고친 칸: " + edited.join(", "));
       await pg.waitForTimeout(800);
     }
@@ -205,16 +236,20 @@ async function runChurch(ch, edition) {
     ok(vals.some((v) => v[0] === "#txt") && b.pdfUrl, "주보 글(#txt)·PDF 주소 저장");
     // ②-2 인쇄 PDF = 원본(배경 PDF) 그대로, 고친 칸 자리만 바뀜
     if (bg && ch.kind === "pdf" && C.madePdf.at(-1)) {
-      const r = await pg.evaluate(async (made) => {
+      const r = await pg.evaluate(async ([made, clr]) => {
         const BG = await import("./js/bgform.js"), u8 = (x) => Uint8Array.from(atob(x), (c) => c.charCodeAt(0));
         const A = await BG.openPdf(window.__bgWk.bg()), B = await BG.openPdf(u8(made)), F = window.__bgWk.fields(), V = window.__bgWk.vals();
         // 바탕 글이 없는 칸(두 PDF 비교로 찾은 칸)은 늘 그림, 가리고 얹는 칸은 고쳤을 때만
-        const draws = F.filter((f) => f.kind === "img" ? !!V[f.id] : f.keep ? !BG.unchanged({ sample: f.sample }, V[f.id]) : !!String(V[f.id] || "").trim());
-        const out = { pages: A.pages.length === B.pages.length, outside: 0, edited: {} };
+        const draws = F.filter((f) => f.kind === "img" ? !!V[f.id] : f.keep ? !BG.unchanged({ sample: f.sample }, V[f.id]) : f.cover || !!String(V[f.id] || "").trim());
+        const out = { pages: A.pages.length === B.pages.length, outside: 0, edited: {}, ink: {} };
         for (let i = 0; i < A.pages.length; i++) {
           const W = 1000, ca = await BG.pageImage(A, i, W), cb = await BG.pageImage(B, i, W), k = W / A.pages[i].w;
           const da = ca.getContext("2d").getImageData(0, 0, ca.width, ca.height).data, db = cb.getContext("2d").getImageData(0, 0, cb.width, cb.height).data;
           const rects = draws.filter((f) => f.page === i).map((f) => ({ f, x0: (f.box.x - 4) * k, y0: (f.box.y - 4) * k, x1: (f.box.x + f.box.w + 4) * k, y1: (f.box.y + f.box.h + 4) * k }));
+          for (const f of clr.filter((f) => f.page === i)) {   // 비운 칸: 그 자리에 어두운 점이 없어야 (남은 '*', '집사' 없음)
+            let n = 0; for (let y = Math.floor(f.box.y * k); y < (f.box.y + f.box.h) * k; y++) for (let x = Math.floor(f.box.x * k); x < (f.box.x + f.box.w) * k; x++) { const j = (y * cb.width + x) * 4; if (db[j] + db[j + 1] + db[j + 2] < 300) n++; }
+            out.ink[f.name] = n;
+          }
           for (let y = 0; y < ca.height; y++) for (let x = 0; x < ca.width; x++) {
             const j = (y * ca.width + x) * 4, d = Math.abs(da[j] - db[j]) + Math.abs(da[j + 1] - db[j + 1]) + Math.abs(da[j + 2] - db[j + 2]);
             if (d < 60) continue;
@@ -223,7 +258,8 @@ async function runChurch(ch, edition) {
           }
         }
         return out;
-      }, C.madePdf.at(-1));
+      }, [C.madePdf.at(-1), cleared]);
+      for (const f of cleared) ok((r.ink[f.name] ?? 99) < 4, `비운 '${f.name}' 자리에 남은 글자 없음 (어두운 점 ${r.ink[f.name]})`);
       if (process.env.DEBUG) res.notes.push("다른 점 자리(pt): " + JSON.stringify(r.ob || {}));
       ok(r.pages && r.outside < 30, `인쇄 PDF: 고친 칸 밖은 원본 그대로 (다른 점 ${r.outside}개)`);
       for (const n of edited) ok((r.edited[n] || 0) > 20, `인쇄 PDF: 고친 '${n}' 자리가 바뀜`);
@@ -247,6 +283,7 @@ async function runChurch(ch, edition) {
       const B = r.bands || [];
       ok(r.pages && r.n > 20 && B.length >= 1 && B.length <= ch.editText.length * 2 && B.every((h) => h < 0.04), `한글 주보 인쇄 PDF: 고친 줄만 바뀜 (바뀐 쪽 ${r.pg.map((i) => i + 1).join(",") || "없음"}, 바뀐 띠 ${B.length}곳 · 높이 ${B.map((h) => (h * 100).toFixed(1) + "%").join("/")})`);
     }
+    if (SHOTS && C.madePdf.at(-1)) fs.writeFileSync(`${SHOTS}/${ch.id}-${edition}-made.pdf`, Buffer.from(C.madePdf.at(-1), "base64"));
     if (process.env.DEBUG) res.notes.push("주보 글:\n" + vals.filter((v) => v[0] === "#txt").map((v) => v[1]).join(""));
     await shot("3-만듦");
 
@@ -268,6 +305,9 @@ async function runChurch(ch, edition) {
     if (E.prayer) ok(has(E.prayer), "기도 " + E.prayer);
     if (E.sermon) ok(has(E.sermon), "설교 제목 " + E.sermon);
     if (E.passage) ok(has(E.passage), "본문 " + E.passage);
+    // 설교: 주보 설교 칸처럼 한 항목에 제목 + 작은 글씨(본문·설교자)
+    if (E.preacher) { const sm = items.find((it) => /설\s*교|말\s*씀/.test(it.section || "") && it.type === "title"); ok(sm && String(sm.subtitle || "").replace(/\s+/g, "").includes(E.preacher.replace(/\s+/g, "")), `설교 항목 작은 글씨에 설교자 '${E.preacher}' (${sm ? sm.subtitle : "설교 항목 없음"})`); }
+    if (E.noReading) ok(!items.some((it) => /성경\s*봉독/.test(it.section || "")), "주보에 없는 '성경봉독'을 따로 만들지 않음 (설교 칸에 본문)");
 
     // ④ ✔ 완성 → 발표자 화면
     await pg.click("#done");
